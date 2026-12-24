@@ -1,0 +1,16 @@
+.alerts-note{margin:0 var(--pad) 12px}
+.alerts-pick{text-align:left;min-height:var(--hit);align-content:center}
+.alerts-pick:focus-visible{outline-offset:2px;border-radius:4px}
+.alerts-scope{display:grid;flex:1;min-width:160px} .alerts-scope small{color:var(--mut);font-size:var(--fs2)}
+.setrow.alerts-flat{border:0;padding:0} html.phone .setrow.alerts-flat{flex-wrap:nowrap}
+.alerts-sheet{overflow:auto;min-height:0}
+.alerts-stack{display:grid;gap:8px;justify-items:start}
+.alerts-num{width:96px}
+.alerts-event{flex-wrap:wrap;padding-top:10px;padding-bottom:10px} .alerts-event .badge{width:72px;align-self:flex-start} .alerts-event .two{min-width:220px;overflow-wrap:anywhere}
+html.phone .alerts-event .badge,html.phone .alerts-event .two{width:100%;flex:1 0 100%}
+.alerts-form{display:grid;gap:12px;justify-items:start;width:100%}
+.alerts-done{display:block;font-size:var(--fs2)}
+.alerts-topic dd{overflow-wrap:anywhere;user-select:all;font-family:var(--mono)}
+.wzb code{font-family:var(--mono)}
+.form .frm small.c-red{color:var(--red)} .form .kv{margin:0}
+.li .two small.c-amber{color:var(--amber)} .li .two small.c-red{color:var(--red)}

@@ -1,0 +1,11 @@
+/target
+/.archify
+*.db
+*.db-wal
+*.db-shm
+node_modules
+/web/dist
+# Private notes
+/docs/reference
+/docs/superpowers/specs/*-worker-rules.md
+/.impeccable

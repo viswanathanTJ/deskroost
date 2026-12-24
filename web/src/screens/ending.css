@@ -1,0 +1,9 @@
+/* Closing tabs and splits, ending programs. */
+.endlist{max-height:min(300px,38vh);overflow:auto}
+.endlist .mut{margin-left:6px}
+dialog .note b{color:var(--fg)}
+.phead .btn.close{margin-right:2px}
+.arow[aria-selected=true]{background:var(--s2)}
+.arow .an button{max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:left}
+#abar{flex:none}
+td.act{width:1%;padding-top:0;padding-bottom:0}

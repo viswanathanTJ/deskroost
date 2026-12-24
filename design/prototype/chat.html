@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>DeskRoost chat mock</title>
+<style>
+[data-theme=night]{color-scheme:dark;--bg:#1a1b26;--bar:#16161e;--s1:#1f2133;--s2:#262a40;--s3:#30364f;--bd:#262a3d;--bd2:#3b4261;--fg:#c8d0f5;--fg2:#b0b9df;--mut:#a1abd2;--blue:#7aa2f7;--purple:#bb9af7;--cyan:#7dcfff;--green:#9ece6a;--amber:#e0af68;--red:#f98499;--on:#16161e;--add:#9ece6a1f;--del:#f984991f;--shadow:0 16px 48px #00000080}
+[data-theme=day]{color-scheme:light;--bg:#f6f7fb;--bar:#eceef5;--s1:#eef0f7;--s2:#e4e7f1;--s3:#d6dbea;--bd:#dde1ec;--bd2:#b9c0d6;--fg:#1f2540;--fg2:#3a4365;--mut:#4d5678;--blue:#184bb0;--purple:#6f38c5;--cyan:#005f78;--green:#2b6419;--amber:#7c4f00;--red:#b3203f;--on:#fff;--add:#2b64191c;--del:#b3203f17;--shadow:0 16px 40px #1f25402e}
+:root{--ui:system-ui,'Segoe UI','Inter','Noto Sans','Ubuntu',sans-serif;--mono:'FiraCode Nerd Font Mono','Fira Code','JetBrains Mono','DejaVu Sans Mono',ui-monospace,monospace;--ease:cubic-bezier(.2,.7,.2,1)}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;background:var(--bg);color:var(--fg);font:15px/1.6 var(--ui);overflow:hidden}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mut{color:var(--mut)}.grow{flex:1;min-width:0}.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+kbd{font:11.5px var(--mono);background:var(--s2);border:1px solid var(--bd2);border-radius:5px;padding:1px 5px;color:var(--fg2)}
+.app{display:grid;grid-template:48px 1fr/176px 1fr;height:100%}
+.top{grid-column:1/-1;display:flex;align-items:center;gap:22px;padding:0 16px;background:var(--bar);border-bottom:1px solid var(--bd);font-size:13.5px}
+.logo{font-weight:700;font-size:16px;width:154px}.logo i{font-style:normal;color:var(--blue)}
+.pcb{display:flex;align-items:center;gap:8px;border:1px solid var(--bd2);border-radius:20px;padding:4px 14px 4px 6px}
+.pcb b{width:24px;height:24px;border-radius:50%;background:var(--s3);display:grid;place-items:center;font-size:12px}
+nav{background:var(--bar);border-right:1px solid var(--bd);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+nav button{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:8px;text-align:left;color:var(--fg2);font-size:14px}
+nav button:hover{background:var(--s1)}nav button[aria-current=page]{background:var(--s2);color:var(--fg);font-weight:600}
+.count{margin-left:auto;background:var(--amber);color:var(--on);border-radius:10px;font-size:11.5px;font-weight:700;padding:0 7px}
+main{min-width:0;min-height:0;display:none}main.on{display:grid}
+/* chat list */
+#chat{grid-template-columns:276px 1fr auto}
+.list{border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+.list header{display:flex;gap:8px;padding:12px}
+.find{display:flex;align-items:center;gap:8px;background:var(--s1);border:1px solid var(--bd2);border-radius:9px;padding:0 10px;height:38px}
+.find input{background:none;border:0;outline:0;width:100%}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:38px;padding:0 13px;border-radius:9px;border:1px solid var(--bd2);font-size:14px;white-space:nowrap}
+.btn:hover{background:var(--s2)}.btn.pri{background:var(--blue);border-color:var(--blue);color:var(--on);font-weight:600}.btn.gh{border-color:transparent}.btn.ic{width:38px;padding:0}
+.rows{overflow:auto;padding:0 8px 12px}
+.rows h2{font-size:12px;font-weight:600;color:var(--mut);margin:12px 8px 4px}
+.row{display:grid;grid-template-columns:18px 1fr auto;gap:0 8px;width:100%;text-align:left;padding:9px 8px;border-radius:9px;align-items:center}
+.row:hover{background:var(--s1)}.row[aria-current=true]{background:var(--s2)}
+.row small{grid-column:2/-1;color:var(--mut);font-size:12.5px}.row time{font-size:12px;color:var(--mut)}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--mut)}.dot.wait{background:var(--amber);border-color:var(--amber);border-radius:2px;transform:rotate(45deg)}
+.dot.run{border-color:var(--s3);border-top-color:var(--blue);width:13px;height:13px;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+/* conversation */
+.conv{display:grid;grid-template-rows:auto 1fr auto;min-width:0;min-height:0;position:relative}
+.chead{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid var(--bd)}
+.chead h1{font-size:15.5px;margin:0;line-height:1.3}.chead p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.35}
+.scroll{overflow:auto;overscroll-behavior:contain;scroll-behavior:smooth}
+.msgs{max-width:820px;margin:0 auto;padding:22px 24px 30px;display:flex;flex-direction:column;gap:18px}
+.me{align-self:flex-end;max-width:82%;background:var(--s2);border-radius:16px 16px 4px 16px;padding:9px 15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.me.q{opacity:.65;border:1px dashed var(--bd2)}
+.ai{min-width:0;overflow-wrap:break-word}.ai p{margin:0 0 .7em}.ai p:last-child{margin:0}
+.ai code{font:13px var(--mono);background:var(--s2);border-radius:5px;padding:1px 5px}
+.turn{position:relative}
+.acts{display:flex;gap:2px;margin-top:4px;opacity:0;transition:opacity .15s}
+.turn:hover .acts,.turn:focus-within .acts{opacity:1}.me+.acts{justify-content:flex-end}
+.turn.mine{display:flex;flex-direction:column}
+.acts button{display:flex;align-items:center;gap:5px;color:var(--mut);font-size:12.5px;border-radius:7px;padding:4px 8px}.acts button:hover{background:var(--s2);color:var(--fg)}.acts svg{width:15px;height:15px}
+details.work{border:1px solid var(--bd);border-radius:11px;background:var(--s1)}
+details.work>summary{display:flex;align-items:center;gap:9px;padding:9px 13px;cursor:pointer;list-style:none;font-size:14px;color:var(--fg2)}
+summary::-webkit-details-marker{display:none}summary .chev{transition:transform .15s;color:var(--mut)}details[open]>summary .chev{transform:rotate(90deg)}
+.steps{border-top:1px solid var(--bd);padding:4px 0}
+.step>summary{display:flex;gap:9px;align-items:center;padding:6px 13px;font-size:13.5px;cursor:pointer;list-style:none}.step>summary:hover{background:var(--s2)}
+.step b{font-weight:600;min-width:44px}.step code{font:12.5px var(--mono);color:var(--fg2)}
+.ok{color:var(--green)}.plus{color:var(--green)}.minus{color:var(--red)}
+pre{margin:0;font:13px/1.55 var(--mono);overflow:auto}
+.out{padding:8px 13px 10px 40px;color:var(--fg2)}
+.code{border:1px solid var(--bd);border-radius:11px;overflow:hidden;margin:.7em 0;background:var(--bar)}
+.code header{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 13px;font-size:12.5px;color:var(--mut);border-bottom:1px solid var(--bd)}
+.code header button{display:flex;gap:5px;align-items:center;padding:3px 8px;border-radius:6px;color:var(--fg2)}.code header button:hover{background:var(--s2)}.code header svg{width:14px;height:14px}
+.code pre{padding:10px 0}.code pre span{display:block;padding:0 14px}.code .a{background:var(--add)}.code .d{background:var(--del)}
+.think{font-size:13.5px;color:var(--mut)}.think summary{cursor:pointer;list-style:none;display:flex;gap:7px;align-items:center}.think p{border-left:2px solid var(--bd2);margin:6px 0 0 7px;padding-left:14px}
+.ask{border:1px solid var(--amber);border-radius:13px;overflow:hidden;background:color-mix(in srgb,var(--amber) 6%,var(--bg))}
+.ask h2{margin:0;padding:12px 15px 0;font-size:15px}.ask pre{margin:9px 15px;padding:10px 12px;background:var(--bar);border-radius:8px}
+.ask .opts{display:flex;gap:8px;flex-wrap:wrap;padding:2px 15px 14px}.ask .btn kbd{margin-left:3px;background:transparent;border-color:currentColor;color:inherit;opacity:.65}
+.live{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13.5px}
+.caret::after{content:"";display:inline-block;width:8px;height:1.05em;background:var(--blue);vertical-align:-2px;margin-left:2px;border-radius:2px;animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:0}}
+.note{align-self:center;font-size:12.5px;color:var(--mut);display:flex;gap:8px;align-items:center}
+.down{position:absolute;right:50%;transform:translateX(50%);bottom:calc(100% + 10px);border-radius:20px;background:var(--s2);box-shadow:var(--shadow);height:34px;display:none}
+/* composer */
+.comp{padding:0 24px 14px;position:relative}.box{max-width:820px;margin:0 auto;border:1px solid var(--bd2);border-radius:15px;background:var(--s1);position:relative}
+.box:focus-within{border-color:var(--blue)}
+textarea:focus-visible,.find input:focus-visible{outline:0}
+*{scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}
+textarea{display:block;width:100%;resize:none;border:0;outline:0;background:none;padding:13px 16px 5px;max-height:38dvh;line-height:1.55;min-height:46px}
+.tools{display:flex;align-items:center;gap:4px;padding:5px 8px 8px}
+.chip{white-space:nowrap;display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--fg2)}.chip:hover{background:var(--s2)}.chip svg{width:16px;height:16px}
+.send{width:36px;height:36px;border-radius:10px;background:var(--blue);color:var(--on);display:grid;place-items:center}.send.stop{background:var(--red)}.send:disabled{background:var(--s3);color:var(--mut)}
+.files{display:flex;gap:8px;padding:10px 12px 0;flex-wrap:wrap}.files:empty{display:none}
+.fchip{display:flex;gap:7px;align-items:center;background:var(--s2);border-radius:8px;padding:4px 6px 4px 9px;font-size:13px}
+.pop{position:absolute;left:0;right:0;bottom:calc(100% + 8px);background:var(--s1);border:1px solid var(--bd2);border-radius:13px;box-shadow:var(--shadow);max-height:min(370px,48dvh);overflow:auto;padding:6px;z-index:5;display:none}.pop.on{display:block}
+.pop h2{margin:8px 10px 3px;font-size:12px;color:var(--mut);font-weight:600}
+.pop button{display:grid;grid-template-columns:minmax(132px,auto) 1fr auto;gap:12px;width:100%;text-align:left;padding:7px 10px;border-radius:8px;align-items:center}.pop button[aria-selected=true]{background:var(--s3)}
+.pop button b{font:600 13.5px var(--mono)}.pop button span{color:var(--mut);font-size:13px}
+.menu{position:fixed;z-index:20;min-width:210px;background:var(--s1);border:1px solid var(--bd2);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:none}.menu.on{display:block}
+.menu button{display:flex;gap:10px;align-items:center;width:100%;padding:8px 10px;border-radius:8px;text-align:left;font-size:14px}.menu button:hover{background:var(--s3)}.menu small{color:var(--mut);margin-left:auto}
+.pick{position:fixed;z-index:15;display:none;background:var(--s3);border:1px solid var(--bd2);border-radius:10px;box-shadow:var(--shadow);padding:3px}.pick.on{display:flex}.pick button{padding:5px 11px;border-radius:7px;font-size:13px}.pick button:hover{background:var(--s1)}
+.ring{width:20px;height:20px;border-radius:50%;background:conic-gradient(var(--blue) 38%,var(--s3) 0);mask:radial-gradient(circle,#0000 5.5px,#000 6px)}
+.side{width:290px;border-left:1px solid var(--bd);overflow:auto;padding:14px;font-size:14px}.side[hidden]{display:none}
+.side h2{font-size:13px;margin:16px 0 7px;color:var(--fg2)}.side h2:first-child{margin-top:0}
+.side li{display:flex;gap:9px;padding:4px 0;align-items:center}.side ul{list-style:none;margin:0;padding:0}.side .done{color:var(--mut);text-decoration:line-through}
+.toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,12px);background:var(--s3);padding:8px 16px;border-radius:10px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.2s var(--ease);z-index:30;font-size:14px}.toast.on{opacity:1;transform:translate(-50%,0)}
+/* terminal */
+#term{grid-template-rows:42px 1fr}
+.tabs{display:flex;align-items:end;gap:2px;padding:0 10px;background:var(--bar)}.tabs button{padding:8px 16px;border-radius:9px 9px 0 0;font:13px var(--mono);color:var(--mut);display:flex;gap:8px;align-items:center}.tabs .on{background:var(--blue);color:var(--on);font-weight:600}
+.panes{display:grid;grid-template-columns:1.5fr 1fr;gap:1px;background:var(--bd2);min-height:0}.pane{background:var(--bg);display:grid;grid-template-rows:auto 1fr;min-height:0}
+.pane header{display:flex;gap:8px;align-items:center;padding:4px 12px;font:12.5px var(--mono);color:var(--mut);background:var(--bar)}.pane header button{margin-left:auto;color:var(--blue);padding:3px 8px;border-radius:6px;font-family:var(--ui)}.pane pre{padding:10px 14px;font-size:14px}
+.bottom{display:none}
+.only-p{display:none!important}
+@media(max-width:1180px){.side{display:none}}
+@media(max-width:760px){
+ .only-p{display:inline-flex!important}.only-d{display:none!important}
+ .app{grid-template:50px 1fr auto/1fr}.logo{width:auto}nav{display:none}.top{gap:12px;padding:0 12px}
+ #chat{grid-template-columns:1fr}.list{border:0}.conv{display:none}
+ body.open .top,body.open .bottom{display:none}body.open .app{grid-template:1fr/1fr}body.open .list{display:none}body.open .conv{display:grid}
+ .bottom{display:grid;grid-template-columns:repeat(4,1fr);background:var(--bar);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}.bottom button{display:grid;justify-items:center;gap:1px;padding:8px 0;font-size:12px;color:var(--mut)}.bottom button[aria-current=page]{color:var(--blue)}
+ .btn,.find{height:44px}.btn.ic{width:44px}.chead{padding:4px 6px}.msgs{padding:16px 14px 22px}.comp{padding:0 8px 8px}
+ .me{max-width:88%}.acts{opacity:1}textarea{font-size:16px}.chip{height:40px}.send{width:44px;height:40px}.row{padding:12px 10px}
+ .tools{gap:0}.chip{padding:0 8px}#slash{display:none}
+ .ask .opts{flex-direction:column}.ask .opts .btn{height:46px;justify-content:space-between}
+ .pop button{grid-template-columns:auto 1fr;padding:10px}.pop button kbd{display:none}
+ .panes{grid-template-columns:1fr}.pane+.pane{display:none}.pane pre{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){*{animation-duration:0s!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol><symbol id="i-term" viewBox="0 0 24 24"><path d="M4 7l5 5-5 5M12 18h8"/></symbol><symbol id="i-act" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol><symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 13l3-8h10l3 8v6H4zM4 13h16M16 16h1"/></symbol><symbol id="i-desk" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM9 20h6M12 16v4"/></symbol><symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1116 0M12 14l4-5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol><symbol id="i-fork" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7c0 6 6 4 6 10M18 7c0 6-6 4-6 10"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 16V4h12"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z" fill="currentColor"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11l-8.5 8.5a5 5 0 01-7-7L13 4a3.3 3.3 0 015 5l-8.500 8.500a1.700 1.700 0 01-2.500-2.500L15 7"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 9h10a6 6 0 010 12H9M8 5L4 9l4 4"/></symbol><symbol id="i-panel" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM15 5v14"/></symbol><symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 000-16" fill="currentColor"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol><symbol id="i-slash" viewBox="0 0 24 24"><path d="M15 4L9 20"/></symbol>
+</defs></svg>
+<div class="app">
+ <div class="top"><span class="logo">Desk<i>Roost</i></span><span class="only-d">CPU <b>22%</b></span><span class="only-d">RAM <b>51%</b></span><span class="only-d" style="color:var(--purple)">5h <b>17%</b> &nbsp; Week <b>36%</b></span><span class="grow"></span><button class="btn ic gh" id="theme" aria-label="Light or dark"><svg><use href="#i-theme"/></svg></button><span class="pcb"><b>L</b>lark</span></div>
+ <nav aria-label="Screens">
+  <button data-go="chat" aria-current="page"><svg><use href="#i-chat"/></svg>Chats<span class="count">1</span></button>
+  <button data-go="term"><svg><use href="#i-term"/></svg>Terminal</button>
+  <button><svg><use href="#i-act"/></svg>Resources</button><button><svg><use href="#i-disk"/></svg>Disk</button><button><svg><use href="#i-desk"/></svg>Desktop</button><button><svg><use href="#i-gauge"/></svg>Claude usage</button>
+ </nav>
+ <main id="chat" class="on">
+  <section class="list" aria-label="Chats"><header><label class="find grow"><svg class="mut"><use href="#i-find"/></svg><input id="q" placeholder="Search all chats" aria-label="Search all chats"></label><button class="btn pri ic" id="new" aria-label="New chat"><svg><use href="#i-plus"/></svg></button></header><div class="rows" id="rows"></div></section>
+  <section class="conv" aria-label="Conversation">
+   <div class="chead">
+    <button class="btn ic gh only-p" id="back" aria-label="All chats"><svg><use href="#i-back"/></svg></button>
+    <div class="grow"><h1 class="ell" id="title"></h1><p class="ell" id="sub"></p></div>
+    <button class="btn gh only-d" id="fork" title="Continue in a copy, this chat stays"><svg><use href="#i-fork"/></svg>Fork</button>
+    <button class="btn gh only-d" data-go="term" title="The same chat in the terminal"><svg><use href="#i-term"/></svg>Terminal</button>
+    <button class="btn ic gh only-d" id="panel" aria-label="Tasks and changes" title="Tasks and changes"><svg><use href="#i-panel"/></svg></button>
+    <button class="btn ic gh" id="more" aria-label="More"><svg><use href="#i-more"/></svg></button>
+   </div>
+   <div class="scroll" id="scroll"><div class="msgs" id="msgs" role="log"></div></div>
+   <div class="comp"><button class="btn down" id="down"><svg><use href="#i-down"/></svg>Newest</button>
+    <form class="box" id="form"><div class="pop" id="pop" role="listbox" aria-label="Commands"></div><div class="files" id="files"></div>
+     <textarea id="t" rows="1" placeholder="Message Claude.  / commands   @ files" aria-label="Message"></textarea>
+     <div class="tools"><button type="button" class="chip" id="attach" aria-label="Add a picture or file"><svg><use href="#i-clip"/></svg></button><button type="button" class="chip" id="slash" aria-label="Commands"><svg><use href="#i-slash"/></svg></button><button type="button" class="chip" id="mode" title="Shift+Tab"><svg><use href="#i-shield"/></svg><span>Ask first</span></button><button type="button" class="chip" id="model">Opus 5.6 · medium</button><span class="grow"></span><span class="chip only-d" title="76k of 200k tokens used"><span class="ring"></span>38%</span><button class="send" id="send" aria-label="Send" disabled><svg><use href="#i-up"/></svg></button></div>
+    </form></div>
+  </section>
+  <aside class="side" id="side" aria-label="Tasks and changes">
+   <h2>Tasks · 2 of 4</h2><ul><li class="done"><svg class="ok"><use href="#i-check"/></svg>Find the slow query</li><li class="done"><svg class="ok"><use href="#i-check"/></svg>Load all items at once</li><li><span class="dot run"></span>Measure with 400 orders</li><li><span class="dot"></span>Write the release note</li></ul>
+   <h2>Changed files</h2><ul><li><svg class="mut"><use href="#i-file"/></svg><span class="grow ell">src/orders/list.rs</span><span class="plus">+2</span><span class="minus">−3</span></li><li><svg class="mut"><use href="#i-file"/></svg><span class="grow ell">src/db/items.rs</span><span class="plus">+14</span></li></ul>
+   <h2>Helpers at work</h2><ul><li><span class="dot run"></span><span class="grow">Check other slow queries</span><span class="mut">1 min</span></li></ul>
+   <h2>Versions of this chat</h2><ul id="forks"><li><svg class="mut"><use href="#i-chat"/></svg>Original</li></ul>
+  </aside>
+ </main>
+ <main id="term"><div class="tabs"><button class="on">1 orders</button><button>2 checkout</button><button>3 docs</button><button>4 shell</button></div><div class="panes"><div class="pane"><header>claude ~/code/shop-api <button data-go="chat">Open as chat</button></header><pre>&gt; The orders page takes 4 seconds. Find out why.
+
+<span class="ok">●</span> <b>Edit</b> src/orders/list.rs
+  <span class="minus">61 -  for order in &amp;mut orders {</span>
+  <span class="plus">61 +  let items = items_of_all(&amp;db, &amp;ids).await?;</span>
+
+<span class="ok">●</span> <b>Run</b> cargo test orders
+  test result: ok. 23 passed; 0 failed
+
+<span style="color:var(--amber)">Do you want to run this command?</span>
+  cargo bench --bench orders
+<span style="color:var(--blue)">❯ 1. Yes</span>
+  2. Yes, and don't ask again
+  3. No</pre></div><div class="pane"><header>bash ~/code/shop-api</header><pre>sam@lark:~/code/shop-api$ ▮</pre></div></div></main>
+ <div class="bottom"><button data-go="chat" aria-current="page"><svg><use href="#i-chat"/></svg>Chats</button><button data-go="term"><svg><use href="#i-term"/></svg>Terminal</button><button><svg><use href="#i-act"/></svg>Resources</button><button><svg><use href="#i-more"/></svg>More</button></div>
+</div>
+<div class="menu" id="menu"></div><div class="pick" id="pick"><button data-p="copy">Copy</button><button data-p="quote">Quote in reply</button></div><div class="toast" id="toast" role="status"></div>
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],ic=n=>`<svg><use href="#i-${n}"/></svg>`,esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const chats=[
+ {id:1,g:"Waiting for you",s:"wait",n:"Orders page is slow",f:"~/code/shop-api",t:"now",b:"main"},
+ {id:2,g:"Running",s:"run",n:"Apple Pay in the checkout",f:"~/code/shop-web",t:"2 min",b:"apple-pay"},
+ {id:3,g:"Running",s:"run",n:"CSV parser with quotes",f:"~/code/csv-parser",t:"6 min",b:"main"},
+ {id:4,g:"Idle",s:"idle",n:"Handbook, chapter on releases",f:"~/code/handbook",t:"46 min",b:"docs"},
+ {id:5,g:"Earlier",s:"idle",n:"Why the build is red",f:"~/code/shop-api",t:"Mon",b:"main"},
+ {id:6,g:"Earlier",s:"idle",n:"Move to Postgres 18",f:"~/code/shop-api",t:"Dec 12",b:"pg18"}];
+let cur=1,busy=0,queue=[],mode=0,model="Opus 5.6 · medium";
+const code=(lang,html)=>`<div class="code"><header><span class="grow">${lang}</span><button data-copy>${ic("copy")}Copy</button></header><pre>${html}</pre></div>`;
+const acts=(mine)=>`<div class="acts"><button data-a="copy">${ic("copy")}Copy</button><button data-a="fork">${ic("fork")}Fork from here</button>${mine?`<button data-a="rewind">${ic("undo")}Go back to here</button>`:""}</div>`;
+const mine=(t,q)=>`<div class="turn mine"><div class="me ${q?"q":""}">${esc(t)}</div>${q?"":acts(1)}</div>`;
+const ai=h=>`<div class="turn"><div class="ai">${h}</div>${acts()}</div>`;
+const step=(k,c,o="")=>`<details class="step"><summary><span class="ok">${ic("check")}</span><b>${k}</b><code class="ell grow">${c}</code></summary>${o?`<pre class="out">${o}</pre>`:""}</details>`;
+const work=(t,steps)=>`<details class="work"><summary><span class="chev">${ic("chev")}</span><span class="grow">${t}</span><span class="mut">24 s</span></summary><div class="steps">${steps}</div></details>`;
+const diff='<span class="mut">src/orders/list.rs</span><span class="d">61 -  for order in &amp;mut orders {</span><span class="d">62 -      order.items = items_of(&amp;db, order.id).await?;</span><span class="d">63 -  }</span><span class="a">61 +  let items = items_of_all(&amp;db, &amp;ids).await?;</span><span class="a">62 +  attach(&amp;mut orders, items);</span>';
+const first=()=>mine("The orders page takes 4 seconds. Find out why.")+
+ `<details class="think"><summary>${ic("chev")}Thought for 8 s</summary><p>The list may load the items of each order one by one. I should check the query log first.</p></details>`+
+ work("Read 3 files, searched twice, ran 1 command",step("Read","src/orders/list.rs","118 lines")+step("Find","items_of in src/","src/orders/list.rs:62\nsrc/db/items.rs:14")+step("Read","src/db/items.rs","64 lines")+step("Run","just query-log /orders","401 queries, 3.8 s"))+
+ ai(`<p>Found it. The page asks the database <b>once for each order</b>. With 400 orders that is 401 queries. I'll load all items in a single one.</p>${code("Change · +2 −3",diff)}<p>All 23 tests of <code>orders</code> pass.</p>`)+
+ `<div class="ask" id="ask"><h2>Run this command?</h2><pre>cargo bench --bench orders</pre><div class="opts"><button class="btn pri" data-y="Allowed once">Yes<kbd>1</kbd></button><button class="btn" data-y="Always allowed in this folder">Yes, always here<kbd>2</kbd></button><button class="btn" data-y="no">No, do this instead…<kbd>3</kbd></button></div></div>`;
+const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1600)};
+const copy=t=>{navigator.clipboard?.writeText(t).catch(()=>{});toast("Copied")};
+const box=$("#scroll"),msgs=$("#msgs"),ta=$("#t");
+const near=()=>box.scrollHeight-box.scrollTop-box.clientHeight<90,bottom=()=>box.scrollTop=box.scrollHeight;
+function rows(){const q=$("#q").value.toLowerCase();let g="";$("#rows").innerHTML=chats.filter(c=>(c.n+c.f).toLowerCase().includes(q)).map(c=>`${c.g!==g?`<h2>${g=c.g}</h2>`:""}<button class="row" data-id="${c.id}" aria-current="${c.id===cur}"><span class="dot ${c.s}"></span><b class="ell" style="font-weight:600">${esc(c.n)}</b><time>${c.t}</time><small class="ell">${c.f}${c.fork?" · fork":""}</small></button>`).join("")||'<p class="mut" style="padding:12px">No chat matches.</p>'}
+function show(id){cur=id;const c=chats.find(c=>c.id===id);$("#title").textContent=c.n;$("#sub").textContent=`${c.f} · ${c.b}`;msgs.innerHTML=c.h??(id===1?first():c.new?'<div class="note">New chat. Write below to begin.</div>':mine("Go on with "+c.n.toLowerCase()+".")+ai("<p>Working on it. This chat is only a stand-in in the mock. Open <b>Orders page is slow</b> for the full example.</p>"));rows();box.style.scrollBehavior="auto";bottom();box.style.scrollBehavior=""}
+function keep(){chats.find(c=>c.id===cur).h=msgs.innerHTML}
+const button=()=>{const s=$("#send"),stop=busy&&!ta.value.trim();s.disabled=!busy&&!ta.value.trim();s.classList.toggle("stop",!!stop);s.innerHTML=ic(stop?"stop":"up");s.setAttribute("aria-label",stop?"Stop":"Send")};
+function reply(html){busy=1;button();const l=document.createElement("div");l.className="live";l.innerHTML='<span class="dot run"></span>Working… <kbd>Esc</kbd> stops';msgs.append(l);bottom();
+ const words=html.split(/(?<= )/);let i=0;const d=document.createElement("div");d.className="turn";d.innerHTML='<div class="ai caret"></div>';
+ reply.t=setTimeout(function next(){if(!d.isConnected)l.before(d);const n=near();i+=2;d.firstChild.innerHTML=words.slice(0,i).join("");if(n)bottom();if(i<words.length)reply.t=setTimeout(next,38);else end()},700);
+ function end(){d.firstChild.classList.remove("caret");d.insertAdjacentHTML("beforeend",acts());l.remove();busy=0;button();keep();if(queue.length){$$(".me.q").forEach(e=>e.closest(".turn").remove());const t=queue.join("\n");queue=[];say(t)}}
+ reply.stop=()=>{clearTimeout(reply.t);if(i)d.firstChild.classList.remove("caret");l.outerHTML='<div class="note">Stopped. Write what to do instead.</div>';busy=0;queue=[];button()}}
+function say(t){msgs.insertAdjacentHTML("beforeend",mine(t));bottom();reply("Sure. You wrote: <b>"+esc(t.slice(0,80))+"</b>. In the real page this text comes from the running chat, and the terminal shows the same words at the same time.")}
+function submit(){const t=ta.value.trim();if(!t){if(busy)reply.stop();return}ta.value="";fit();$("#files").innerHTML="";close();if(t[0]==="/")return command(t);if(busy){queue.push(t);msgs.insertAdjacentHTML("beforeend",mine(t,1));bottom();toast("Sent when Claude is done")}else say(t);button()}
+const note=t=>{msgs.insertAdjacentHTML("beforeend",`<div class="note">${ic("check")}${t}</div>`);bottom();keep()};
+const MODELS=["Opus 5.6 · medium","Opus 5.6 · high","Sonnet 5.6 · medium","Haiku 5.5"],MODES=["Ask first","Accept edits","Plan only","Auto"];
+const setMode=n=>{mode=n%MODES.length;$("#mode span").textContent=MODES[mode];toast(MODES[mode])};
+const CMDS=[["This chat","/fork","Continue in a copy"],["This chat","/rewind","Go back to an earlier message"],["This chat","/rename","Give it another name"],["This chat","/export","Copy or save the whole chat"],["This chat","/clear","Start over in the same folder"],["Context","/compact","Shorten the history to free space"],["Context","/context","What fills the context"],["Context","/memory","Edit the memory files"],["Settings","/model","Model and effort"],["Settings","/permissions","What Claude may do unasked"],["Settings","/mcp","Connected servers"],["Settings","/usage","Limits and use"],["Your skills","/code-review","Review the current change"],["Your skills","/simplify","Clean up the change"],["Your skills","/archify","Draw a diagram"],["Your skills","/pr-review","Review a pull request"]];
+const FILES=["src/orders/list.rs","src/orders/mod.rs","src/db/items.rs","benches/orders.rs","README.md","Cargo.toml"];
+function command(t){const c=t.split(" ")[0];if(c==="/fork")fork();else if(c==="/model")models($("#model"));else if(c==="/clear"){msgs.innerHTML="";note("Started over. The old chat is under Earlier.")}else if(c==="/compact")note("History shortened: 38% → 9% of the context");else if(c==="/rewind")toast("Point at one of your messages: Go back to here");else reply(`<code>${esc(c)}</code> runs in the real chat, and its answer appears here.`)}
+let at=0,shown=[];
+function pop(){const v=ta.value.slice(0,ta.selectionStart),s=/^\/(\S*)$/.exec(v),f=/(?:^|\s)@(\S*)$/.exec(v);if(!s&&!f)return close();shown=s?CMDS.filter(c=>(c[1]+c[2]).toLowerCase().includes(s[1].toLowerCase())):FILES.filter(x=>x.includes(f[1])).map(x=>["Files","@"+x,""]);if(!shown.length)return close();at=Math.min(at,shown.length-1);let g="";$("#pop").innerHTML=shown.map((c,i)=>`${c[0]!==g?`<h2>${g=c[0]}</h2>`:""}<button type="button" role="option" data-i="${i}" aria-selected="${i===at}"><b>${c[1]}</b><span class="ell">${c[2]}</span>${i===at?"<kbd>Enter</kbd>":""}</button>`).join("");$("#pop").classList.add("on");$("#pop [aria-selected=true]").scrollIntoView({block:"nearest"})}
+const close=()=>{$("#pop").classList.remove("on");at=0};
+const take=i=>{const c=shown[i][1];if(c[0]==="/"){ta.value=c;close();submit()}else{ta.value=ta.value.replace(/@\S*$/,c+" ");close();ta.focus();button()}};
+const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};
+function fork(){const c=chats.find(c=>c.id===cur);keep();const n={...c,id:Date.now(),n:c.n+" (fork)",g:"Idle",s:"idle",t:"now",fork:1,h:c.h.replace(/<div class="ask"[\s\S]*$/,"")+`<div class="note">${ic("fork")}Fork of “${esc(c.n)}”. The original goes on by itself.</div>`};chats.splice(3,0,n);$("#forks").insertAdjacentHTML("beforeend",`<li>${ic("fork")}Fork, just now</li>`);show(n.id);toast("Forked");ta.focus()}
+function menu(el,items){const m=$("#menu");m.innerHTML=items.map((x,i)=>`<button data-i="${i}">${x[0]}${x[1]}<small>${x[2]??""}</small></button>`).join("");m.classList.add("on");const r=el.getBoundingClientRect();m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+"px";const y=r.bottom+6;m.style.top=(y+m.offsetHeight>innerHeight?r.top-m.offsetHeight-6:y)+"px";m.onclick=e=>{const b=e.target.closest("button");m.classList.remove("on");if(b)items[b.dataset.i][3]?.()}}
+const models=el=>menu(el,MODELS.map(x=>[x===model?ic("check"):"<svg></svg>",x,"",()=>{model=x;$("#model").textContent=x;toast(x)}]));
+function answer(b){const a=$("#ask");if(!a)return;if(b==="no"){a.remove();ta.placeholder="Tell Claude what to do instead";ta.focus();const c=chats[0];c.s="idle";rows();return}a.outerHTML=`<div class="note">${ic("check")}${b}: cargo bench --bench orders</div>`;chats[0].s="run";chats[0].g="Running";$$(".count").forEach(e=>e.remove());rows();reply("Done. The page now takes <b>90 ms</b> instead of 3.8 s, about 40 times faster. The number of queries went from 401 to 2. Shall I write the release note?")}
+document.addEventListener("click",e=>{const t=e.target,go=t.closest("[data-go]"),r=t.closest(".row"),a=t.closest("[data-a]"),y=t.closest("[data-y]"),c=t.closest("[data-copy]"),o=t.closest("#pop [data-i]");
+ if(!t.closest("#menu,#more,#model"))$("#menu").classList.remove("on");
+ if(go){$$("main").forEach(m=>m.classList.toggle("on",m.id===go.dataset.go));$$("nav [data-go],.bottom [data-go]").forEach(b=>b.dataset.go===go.dataset.go?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));document.body.classList.remove("open")}
+ if(r){if(!busy){keep();show(+r.dataset.id)}else toast("Mock: let the answer finish first");document.body.classList.add("open");bottom()}
+ if(y)answer(y.dataset.y);if(c)copy(c.closest(".code").querySelector("pre").innerText);if(o)take(+o.dataset.i);
+ if(a){const turn=a.closest(".turn");if(a.dataset.a==="copy")copy(turn.firstElementChild.innerText);if(a.dataset.a==="fork"){fork()}if(a.dataset.a==="rewind"){const text=turn.firstElementChild.innerText;while(turn.nextSibling)turn.nextSibling.remove();turn.remove();ta.value=text;fit();button();ta.focus();toast("Back at this message. Files can be restored too.")}}});
+$("#form").onsubmit=e=>{e.preventDefault();submit()};$("#q").oninput=rows;$("#back").onclick=()=>document.body.classList.remove("open");$("#fork").onclick=fork;$("#model").onclick=e=>models(e.currentTarget);$("#mode").onclick=()=>setMode(mode+1);$("#panel").onclick=()=>$("#side").hidden=!$("#side").hidden;
+$("#theme").onclick=()=>{const d=document.documentElement;d.dataset.theme=d.dataset.theme==="night"?"day":"night"};
+$("#slash").onclick=()=>{ta.value="/";ta.focus();pop();button()};$("#attach").onclick=()=>{$("#files").insertAdjacentHTML("beforeend",`<span class="fchip">${ic("file")}screenshot.png<button type="button" aria-label="Remove" onclick="this.parentNode.remove()">${ic("x")}</button></span>`);ta.focus()};
+$("#new").onclick=()=>{const n={id:Date.now(),g:"Idle",s:"idle",n:"New chat",f:"~/code/shop-api",t:"now",b:"main",new:1};chats.splice(3,0,n);keep();show(n.id);document.body.classList.add("open");ta.focus()};
+$("#more").onclick=e=>menu(e.currentTarget,[[ic("fork"),"Fork","",fork],[ic("undo"),"Go back…","Esc Esc"],[ic("copy"),"Copy the whole chat","",()=>copy(msgs.innerText)],[ic("term"),"Open in the terminal","",()=>$("[data-go=term]").click()],[ic("stop"),"End this chat"]]);
+ta.oninput=()=>{fit();pop();button()};
+ta.onkeydown=e=>{const on=$("#pop").classList.contains("on");if(on&&["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();at=(at+(e.key==="ArrowDown"?1:-1)+shown.length)%shown.length;pop()}else if(on&&(e.key==="Enter"||e.key==="Tab")){e.preventDefault();take(at)}else if(e.key==="Escape"){if(on)close();else if(busy)reply.stop()}else if(e.key==="Tab"&&e.shiftKey){e.preventDefault();setMode(mode+1)}else if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&innerWidth>760){e.preventDefault();submit()}};
+addEventListener("keydown",e=>{if(e.target.matches("input,textarea")&&ta.value)return;if(["1","2","3"].includes(e.key)&&$("#ask")&&$("#chat").classList.contains("on")&&!e.target.matches("#q")){e.preventDefault();$$("#ask [data-y]")[e.key-1].click()}});
+box.onscroll=()=>$("#down").style.display=near()?"none":"inline-flex";$("#down").onclick=bottom;
+document.addEventListener("selectionchange",()=>{const s=getSelection(),p=$("#pick");if(s.isCollapsed||!msgs.contains(s.anchorNode))return p.classList.remove("on");clearTimeout(p.t);p.t=setTimeout(()=>{if(getSelection().isCollapsed)return;const r=s.getRangeAt(0).getBoundingClientRect();p.classList.add("on");p.style.left=Math.max(8,Math.min(r.left+r.width/2-p.offsetWidth/2,innerWidth-p.offsetWidth-8))+"px";p.style.top=Math.max(8,r.top-44)+"px"},180)});
+$("#pick").onpointerdown=e=>{e.preventDefault();const s=getSelection().toString(),b=e.target.dataset.p;if(b==="copy")copy(s);if(b==="quote"){ta.value="> "+s.replace(/\n/g,"\n> ")+"\n\n"+ta.value;fit();button();ta.focus()}getSelection().removeAllRanges()};
+show(1);
+</script>
+</body>
+</html>

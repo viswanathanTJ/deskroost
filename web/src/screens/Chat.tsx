@@ -1,0 +1,1021 @@
+// One Claude chat as text. It is the chat that runs in tmux: the terminal shows the same one.
+
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { copyText } from "../files-api";
+import { inShell, newChat, startChat as start } from "../keys";
+import type { Chat as Live } from "../proto";
+import { chatsInOrder, go, hub, openChat, openFile, selectPc, showChat, showPane, useApp, useCurrentPc, usePcData, waitingIn } from "../state";
+import {
+  BUILT_IN,
+  type Command,
+  diffOf,
+  type Item,
+  type Key,
+  matching,
+  type Place,
+  type Row,
+  arrived,
+  rowsOf,
+  withoutMarks,
+  type Screen,
+  type Seat,
+  type AgentAct,
+  type Step,
+  stepText,
+  workText,
+} from "../talk";
+import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
+import { bytes, chatName, duration, Icon, modelName, shortPath, StateMark, toast } from "../ui";
+import { below, runningIn, uncovered } from "../claude-view";
+import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "./chat-parts";
+import { type Links, Markdown } from "./disk/Markdown";
+import { askToEnd } from "./ending";
+import { intoSide, RunningButton, Side, type SideState, useSide } from "./Side";
+import "./chat.css";
+
+// ------------------------------------------------------------ data
+
+interface Kept {
+  items: Item[];
+  rows: Row[];
+  older: number | null;
+  next: Place | null;
+  /** Sent from here and not in the chat yet. */
+  sent: { id: number; text: string; pictures: Picture[] }[];
+  draft: string;
+}
+/** Chats that were open stay ready. */
+const KEPT = new Map<string, Kept>();
+const MOST_KEPT = 12;
+/** A page that stays open for days must not grow without end. */
+const MOST_ITEMS = 1500;
+const EMPTY: Kept = { items: [], rows: [], older: null, next: null, sent: [], draft: "" };
+/** What the terminal of a chat showed last. It is one for the chat and all of its agents. */
+const SCREENS = new Map<string, Screen>();
+let numbers = 0;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: number | null }, shows: (s: Screen) => void) {
+  const key = `${pc} ${id}`;
+  const [kept, setKept] = useState<Kept>(() => KEPT.get(key) ?? EMPTY);
+  const now = useRef(kept);
+  const put = useCallback(
+    (change: Partial<Kept>) => {
+      now.current = { ...now.current, ...change };
+      KEPT.delete(key);
+      KEPT.set(key, now.current);
+      for (const k of KEPT.keys()) if (KEPT.size > MOST_KEPT) KEPT.delete(k);
+      setKept(now.current);
+    },
+    [key],
+  );
+  const pane = seat?.pane;
+  const pid = seat?.pid;
+  const [trouble, setTrouble] = useState("");
+  useEffect(() => {
+    let on = true;
+    const at = pane && pid ? { pane, pid } : null;
+    const page = async (before: number | null) => {
+      const r = await hub.request(pc, { op: "talk", do: "page", chat: id, before });
+      if (r.is !== "page") throw new Error("unexpected answer");
+      return r.data;
+    };
+    const run = async () => {
+      let again = false;
+      while (on) {
+        if (document.visibilityState !== "visible") {
+          await new Promise((r) => document.addEventListener("visibilitychange", r, { once: true }));
+          continue;
+        }
+        try {
+          if (!now.current.next || again) {
+            const { items, older, next } = await page(null);
+            if (!on) return;
+            put({ items, rows: rowsOf(items, now.current.rows), older, next, sent: unsent(now.current.sent, items) });
+            again = false;
+          }
+          const after = now.current.next;
+          if (!after) continue;
+          const r = await hub.request(pc, { op: "talk", do: "more", chat: id, after, at, seen: mark.current });
+          if (!on || r.is !== "more") return;
+          setTrouble("");
+          const { items, next, screen } = r.data;
+          again = r.data.again;
+          const change: Partial<Kept> = again ? {} : { next };
+          if (screen) shows(screen);
+          if (items.length) {
+            change.items = [...now.current.items, ...items];
+            if (change.items.length > MOST_ITEMS) {
+              // The start can be loaded again only from a known place, so everything is.
+              again = true;
+            }
+            change.rows = rowsOf(change.items, now.current.rows);
+            change.sent = unsent(now.current.sent, items);
+          }
+          if (Object.keys(change).length > 1 || items.length) put(change);
+          else if (change.next) now.current = { ...now.current, next };
+        } catch (e) {
+          if (!on) return;
+          setTrouble(e instanceof Error ? e.message : "no answer");
+          await pause(1500);
+        }
+      }
+    };
+    void run();
+    return () => {
+      on = false;
+    };
+  }, [pc, id, pane, pid, put, mark, shows]);
+
+  const loading = useRef(false);
+  const loadOlder = useCallback(async () => {
+    const before = now.current.older;
+    if (before === null || loading.current) return;
+    loading.current = true;
+    try {
+      const r = await hub.request(pc, { op: "talk", do: "page", chat: id, before });
+      if (r.is === "page" && now.current.older === before) {
+        const items = [...r.data.items, ...now.current.items];
+        put({ items, rows: rowsOf(items, now.current.rows), older: r.data.older });
+      }
+    } catch {
+      // Scrolling asks again.
+    } finally {
+      loading.current = false;
+    }
+  }, [pc, id, put]);
+  return { kept, put, now, trouble, loadOlder };
+}
+function unsent(sent: Kept["sent"], items: Item[]): Kept["sent"] {
+  let left = sent;
+  for (const i of items) {
+    if (i.kind !== "user" || !left.length) continue;
+    const found = arrived(left.map((s) => s.text), i.text);
+    if (found.length) left = left.filter((_, n) => !found.includes(n));
+  }
+  return left;
+}
+
+// ------------------------------------------------------------ the page
+
+/** `null`: no chat is chosen. */
+export function ChatPage({ id }: { id: string | null }) {
+  const pc = useCurrentPc();
+  const phone = useApp((s) => s.phone);
+  const { chats } = usePcData();
+  const live = chats?.find((c) => c.id && c.id === id) ?? null;
+  // The same program goes on with another chat after /clear or /resume.
+  const last = useRef<Live | null>(null);
+  if (live) last.current = live;
+  const known = live ?? (last.current?.id === id ? last.current : null);
+  useEffect(() => {
+    if (live || !chats || !last.current || last.current.id !== id) return;
+    const next = chats.find((c) => c.pid === last.current?.pid)?.id;
+    if (next) openChat(next, true);
+  }, [chats, live, id]);
+  if (!pc) return null;
+  return (
+    <div className="talk">
+      {(!phone || !id) && <List id={id} />}
+      {id ? (
+        <Conversation key={`${pc.id} ${id}`} pc={pc.id} name={pc.name} online={pc.online} id={id} live={live} known={known} />
+      ) : (
+        !phone && (
+          <section className="tnone">
+            {chats ? (
+              <>
+                <p>No Claude chat is running on {pc.name}.</p>
+                <button className="btn pri" disabled={!pc.online} onClick={newChat}>
+                  <Icon name="plus" />
+                  New chat
+                </button>
+              </>
+            ) : (
+              <p>{pc.online ? "Loading the chats…" : `${pc.name} is offline.`}</p>
+            )}
+          </section>
+        )
+      )}
+    </div>
+  );
+}
+
+/** The chat of a tab on the terminal screen, whose tabs stand in for the list. */
+export function ChatHere({ chat }: { chat: Live }) {
+  const pc = useCurrentPc();
+  if (!pc || !chat.id) return null;
+  return (
+    <div className="talk inTab">
+      <Conversation key={`${pc.id} ${chat.id}`} pc={pc.id} name={pc.name} online={pc.online} id={chat.id} live={chat} known={chat} inTab />
+    </div>
+  );
+}
+
+const endChat = (c: Live) => askToEnd({ kind: "chat", pid: c.pid, name: chatName(c) });
+
+function List({ id }: { id: string | null }) {
+  const [query, setQuery] = useState("");
+  const pc = useCurrentPc();
+  const phone = useApp((s) => s.phone);
+  const pcs = useApp((s) => s.pcs);
+  const all = useApp((s) => s.data);
+  const data = usePcData();
+  const text = query.toLowerCase();
+  const chats = chatsInOrder(data).map((c, i) => ({ c, n: i + 1 }));
+  const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
+  return (
+    <section className="tlist" aria-label={`Chats on ${pc?.name}`}>
+      <header>
+        <label className="field grow">
+          <Icon name="search" />
+          <span className="sr">Search chats</span>
+          <input
+            placeholder="Search chats"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && shown[0]) showChat(shown[0].c);
+              if (e.key === "Escape") setQuery("");
+            }}
+          />
+        </label>
+        <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>
+          <Icon name="plus" />
+        </button>
+      </header>
+      <div className="tlrows">
+        {shown.map(({ c, n }) => (
+          <div className="tlrow" key={c.pid}>
+            <button
+              aria-current={!!c.id && c.id === id}
+              disabled={!c.id && !c.pane}
+              data-key={n < 10 ? n : undefined}
+              title={`${n < 10 ? `Ctrl+${n} · ` : ""}${modelName(c.model)} · ${bytes(c.rss_bytes)}`}
+              onClick={() => {
+                showChat(c);
+                // It is open already, so nothing else takes the keyboard there.
+                if (!phone && c.id === id) document.querySelector<HTMLElement>(".tbox textarea")?.focus();
+              }}
+            >
+              <span className="tlnum num">{n}</span>
+              <StateMark state={c.state} />
+              <span className="two grow">
+                <span className="tlname">
+                  <b className={`ell ${c.state === "waiting" ? "c-amber" : ""}`}>{chatName(c)}</b>
+                  {c.state_since && <time>{duration(Date.now() - c.state_since)}</time>}
+                </span>
+                <small className="ell">
+                  {c.state === "waiting" && <span className="c-amber">Waiting for you · </span>}
+                  {shortPath(c.cwd)}
+                </small>
+              </span>
+            </button>
+            {phone && (
+              <button className="btn ghost icon" aria-label={`End the chat ${chatName(c)}`} disabled={!pc?.online} onClick={() => endChat(c)}>
+                <Icon name="stop" />
+              </button>
+            )}
+          </div>
+        ))}
+        {data.chats && !shown.length && <p className="mut">{chats.length ? "No chats match." : "No chats are running."}</p>}
+      </div>
+      <footer>
+        {pcs
+          .filter((p) => p.id !== pc?.id)
+          .map((p) => {
+            const other = all[p.id]?.chats;
+            const waiting = waitingIn(other).length;
+            return (
+              <button className="tlpc" key={p.id} title={`Show the chats on ${p.name}`} onClick={() => selectPc(p.id)}>
+                <StateMark state={p.online ? "ok" : "off"} />
+                <b className="ell">{p.name}</b>
+                <small className="grow">
+                  {!p.online ? "offline" : other ? `${other.length} ${other.length === 1 ? "chat" : "chats"}` : ""}
+                  {waiting > 0 && <span className="c-amber"> · {waiting} waiting</span>}
+                </small>
+                <Icon name="swap" />
+              </button>
+            );
+          })}
+      </footer>
+    </section>
+  );
+}
+
+interface Chosen {
+  pc: string;
+  /** The PC's name. */
+  name: string;
+  online: boolean;
+  id: string;
+  live: Live | null;
+  known: Live | null;
+  /** On the terminal screen. */
+  inTab?: boolean;
+}
+/** The chat, or the one of its agents that its terminal shows. */
+function Conversation(p: Chosen) {
+  const key = `${p.pc} ${p.id}`;
+  const [screen, setScreen] = useState(() => SCREENS.get(key) ?? null);
+  const mark = useRef(screen?.mark ?? null);
+  const shows = useCallback(
+    (now: Screen) => {
+      const before = SCREENS.get(key)?.foot ?? [];
+      // A question stands in the place of all that is below the input line.
+      const s = { ...now, foot: now.ask.length && !now.foot.length ? before : uncovered(now.foot, before) };
+      mark.current = s.mark;
+      SCREENS.delete(key);
+      SCREENS.set(key, s);
+      for (const k of SCREENS.keys()) if (SCREENS.size > MOST_KEPT) SCREENS.delete(k);
+      setScreen(s);
+    },
+    [key],
+  );
+  const talk = (p.live && screen?.viewing) || p.id;
+  const { pc, live } = p;
+  const seat = useMemo<Seat | null>(() => (live?.pane ? { pane: live.pane, pid: live.pid } : null), [live?.pane, live?.pid]);
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
+  const agent = useCallback(
+    (act: AgentAct, row: number, label: string, total: number) => {
+      if (!seat) return;
+      const said = () => (act === "stop" ? toast("Told this agent to stop") : act === "view" && document.querySelector<HTMLElement>("html:not(.phone) .tbox textarea")?.focus());
+      // Each one looks at Claude's list and moves in it, so two at once would lose their way.
+      const ask = () => hub.request(pc, { op: "talk", do: "agent", at: seat, act, row, label, total });
+      turn.current = turn.current.then(ask).then(said, (e: Error) => toast(`That did not work: ${e.message}`, "err"));
+    },
+    [pc, seat],
+  );
+  const running = runningIn(seat ? screen : null);
+  const side = useSide(running.count);
+  const manage = () => {
+    if (seat) hub.request(pc, { op: "talk", do: "say", at: seat, text: "/tasks", pictures: [] }).catch((e: Error) => toast(`That did not work: ${e.message}`, "err"));
+    if (!side.beside) side.show(false);
+  };
+  return (
+    <div className={`tduo ${side.beside ? "beside" : ""}`} ref={side.box}>
+      <Talk key={talk} {...p} seat={seat} talk={talk} screen={screen} mark={mark} shows={shows} side={side} running={running.count} />
+      {side.open && <Side side={side} running={running} asks={!!screen?.ask.length} manage={manage} agent={agent} />}
+    </div>
+  );
+}
+function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number; talk: string; screen: Screen | null; mark: { current: number | null }; shows(s: Screen): void }) {
+  const { pc, id, live, known, talk, screen, seat } = p;
+  const phone = useApp((s) => s.phone);
+  const link = useApp((s) => s.link);
+  // An open chat has its own title bar, and a phone has no room for two.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("inchat");
+    return () => root.classList.remove("inchat");
+  }, []);
+  const { kept, put, now, trouble, loadOlder } = useTalk(pc, talk, seat, p.mark, p.shows);
+  const { rows, sent, older } = kept;
+  const lastWork = rows.findLastIndex((r) => r.kind === "work");
+  const box = useRef<HTMLDivElement>(null);
+  const stuck = useRef(true);
+  const [away, setAway] = useState(false);
+
+  // Stays at the newest line, or at what is read when older messages come in above.
+  const seen = useRef({ height: 0, first: "" });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const first = rows[0]?.id ?? "";
+    if (stuck.current) el.scrollTop = el.scrollHeight;
+    else if (seen.current.first && first !== seen.current.first) el.scrollTop += el.scrollHeight - seen.current.height;
+    seen.current = { height: el.scrollHeight, first };
+  }, [rows, sent, screen]);
+  useEffect(() => {
+    const el = box.current;
+    const inner = el?.firstElementChild;
+    if (!el || !inner) return;
+    // Pictures, opened steps and the phone keyboard change the height too.
+    const size = new ResizeObserver(() => {
+      if (stuck.current) el.scrollTop = el.scrollHeight;
+      seen.current.height = el.scrollHeight;
+    });
+    size.observe(inner);
+    size.observe(el);
+    return () => size.disconnect();
+  }, []);
+  const scrolled = () => {
+    const el = box.current;
+    if (!el) return;
+    stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    setAway(!stuck.current);
+    if (el.scrollTop < 1200) void loadOlder();
+  };
+  /** While reading, whatever is typed goes to the message box. */
+  const reading = (e: React.KeyboardEvent) => {
+    if (e.target !== box.current || e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
+    const back = e.key === "Enter" || e.key === "Escape";
+    if (!back && (e.key.length !== 1 || e.key === " ")) return;
+    const area = document.querySelector<HTMLElement>(".tbox textarea");
+    if (!area) return;
+    area.focus();
+    if (back) e.preventDefault();
+  };
+  // A short page may not fill the screen, and then nothing can be scrolled.
+  useEffect(() => {
+    const el = box.current;
+    if (el && older !== null && el.scrollHeight < el.clientHeight * 2) void loadOlder();
+  }, [older, rows, loadOlder]);
+
+  const say = useCallback(
+    async (text: string, pictures: Picture[] = []) => {
+      if (!seat) return;
+      const mine = { id: ++numbers, text, pictures };
+      stuck.current = true;
+      put({ sent: [...now.current.sent, mine] });
+      const gone = () => put({ sent: now.current.sent.filter((s) => s.id !== mine.id) });
+      try {
+        await hub.request(pc, { op: "talk", do: "say", at: seat, text, pictures: pictures.flatMap((p) => p.path ?? []) });
+        // A command such as /model answers on Claude's screen, not as a message.
+        if (/^[/!#]/.test(text)) window.setTimeout(gone, 1500);
+      } catch (e) {
+        gone();
+        giveBack(`${pc} ${id}`, pictures);
+        put({ draft: now.current.draft ? `${text}\n${now.current.draft}` : text });
+        toast(`Not sent: ${e instanceof Error ? e.message : "no answer"}`, "err");
+      }
+    },
+    [pc, id, seat, put, now],
+  );
+  const press = useCallback(
+    (key: Key) => {
+      if (seat) hub.request(pc, { op: "talk", do: "press", at: seat, key }).catch((e: Error) => toast(`That did not work: ${e.message}`, "err"));
+    },
+    [pc, seat],
+  );
+  const links = useMemo<Links>(
+    () => ({
+      // Only addresses of this app may be loaded.
+      picture: () => null,
+      open: (href) => {
+        const path = decodeURI(href.replace(/[:#].*$/, ""));
+        const from = known?.cwd ?? "/";
+        openFile(path.startsWith("/") ? path : `${from}/${path.replace(/^\.\//, "")}`);
+      },
+    }),
+    [known?.cwd],
+  );
+  const asks = !!screen?.ask.length && !!seat;
+  const status = live ? screen?.status : null;
+  const name = known ? chatName(known) : "Earlier chat";
+  const inAgent = talk === id ? null : below(screen?.foot ?? []).agents.find((a) => a.here);
+  return (
+    <section className="tconv" aria-label={`Chat ${name}`}>
+      <header className="thead">
+        {phone && !p.inTab && (
+          <button className="btn ghost icon" aria-label="All chats" onClick={() => go("chats")}>
+            <Icon name="back" />
+          </button>
+        )}
+        <div className="two grow">
+          <h1 className="ell">
+            {name}
+            {inAgent && <span className="mut"> › {inAgent.what || inAgent.name}</span>}
+          </h1>
+          <small className="ell mut">
+            {phone && (link === "online" ? `${p.name} · ` : <span className="c-amber">Reconnecting… </span>)}
+            {known ? shortPath(known.cwd) : "Not running"}
+            {status?.branch && ` · ${status.branch}`}
+            {!!status && status.added + status.removed > 0 && (
+              <>
+                {" · "}
+                <span className="c-green">+{status.added}</span> <span className="c-red">−{status.removed}</span>
+              </>
+            )}
+          </small>
+        </div>
+        {live && <StateMark state={live.state} />}
+        <RunningButton side={p.side} count={p.running} />
+        {live?.pane && !p.inTab && (
+          <button className="btn ghost" data-key="W" title="The same chat in the terminal (Ctrl+; then W, or Ctrl+Shift+E)" aria-label="Open in the terminal" onClick={() => live.pane && showPane(live.pane)}>
+            <Icon name="term" />
+            {!phone && "Terminal"}
+          </button>
+        )}
+        {live && !phone && (
+          <button className="btn ghost icon" data-end-chat title="End this chat" aria-label="End this chat" disabled={!p.online} onClick={() => endChat(live)}>
+            <Icon name="x" />
+          </button>
+        )}
+      </header>
+      <div className="tscroll" ref={box} onScroll={scrolled} tabIndex={-1} onKeyDown={reading}>
+        <div className="tmsgs" role="log" aria-label="Messages">
+          {older !== null && <p className="tnote">Loading older messages…</p>}
+          {rows.map((r, i) => (
+            <RowView key={r.id} row={r} links={links} busy={i >= lastWork && live?.state === "running"} newest={i === lastWork} />
+          ))}
+          {sent.map((s) => (
+            <div className="tme waits" key={s.id}>
+              <Chevron />
+              <span>
+              {s.pictures.length > 0 && (
+                <span className="tpics">
+                  {s.pictures.map((p) => (
+                    <img key={p.id} src={p.url} alt="" />
+                  ))}
+                </span>
+              )}
+              {s.text}
+              </span>
+              <small className="mut">waits</small>
+            </div>
+          ))}
+          {!rows.length && !sent.length && (kept.next ? <p className="tnote">No messages yet. Write the first one below.</p> : <p className="tnote">Opening…</p>)}
+          {!!screen?.work.length && <Working lines={screen.work} idle={live?.state === "idle"} />}
+          {!!screen?.work.length && <Notices lines={screen.work} />}
+        </div>
+      </div>
+      <div className="tfoot">
+        {away && (
+          <button
+            className="btn tdown"
+            onClick={() => {
+              stuck.current = true;
+              box.current?.scrollTo({ top: box.current.scrollHeight });
+            }}
+          >
+            <Icon name="down" />
+            Newest
+          </button>
+        )}
+        {trouble && <p className="tnote c-amber">{p.online ? `Reading the chat failed, trying again: ${trouble}` : "This PC is offline."}</p>}
+        {asks && screen && (
+          <Ask
+            screen={screen}
+            press={press}
+            terminal={() => seat && showPane(seat.pane)}
+            write={() => {
+              press("escape");
+              setTimeout(() => document.querySelector<HTMLElement>(".tbox textarea")?.focus(), 400);
+            }}
+          />
+        )}
+        {seat && screen && !asks && live?.state === "waiting" && <Waits terminal={() => showPane(seat.pane)} />}
+        {seat ? (
+          <Composer key={talk} pc={pc} id={id} agent={talk === id ? null : (below(screen?.foot ?? []).agents.find((a) => a.here) ?? null)} cwd={known?.cwd ?? "/"} live={live} screen={screen} asks={asks || (!!screen && live?.state === "waiting" && !screen.foot.length)} side={p.side} draft={kept.draft} keep={(draft) => put({ draft })} say={say} press={press} />
+        ) : (
+          <div className="tended row wrap">
+            <span className="grow">{live ? "This chat runs outside tmux, so it can only be read here." : "This chat is not running."}</span>
+            {!live && known?.profile === "default" && (
+              <button className="btn pri" onClick={() => void start(known.cwd, `claude --resume ${inShell(id)}`)}>
+                Go on with it
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------ messages
+
+const RowView = memo(function RowView({ row, links, busy, newest }: { row: Row; links: Links; busy: boolean; newest: boolean }) {
+  if (row.kind === "work") return <Work steps={row.steps} busy={busy} newest={newest} />;
+  if (row.kind === "note") {
+    const [first, ...rest] = row.text.split("\n");
+    return rest.length ? (
+      <details className="tmore" open={!first?.startsWith("Message from")}>
+        <summary>{first}</summary>
+        <pre>{rest.join("\n")}</pre>
+      </details>
+    ) : (
+      <p className="tnote">{first}</p>
+    );
+  }
+  if (row.kind === "summary")
+    return (
+      <details className="tmore">
+        <summary>What Claude kept from before</summary>
+        <Markdown text={row.text} links={links} />
+      </details>
+    );
+  const mine = row.kind === "user";
+  return (
+    <div className={`tturn ${mine ? "mine" : ""}`}>
+      {mine ? (
+        <div className="tme">
+          <Chevron />
+          <span>
+          {row.pictures > 0 ? withoutMarks(row.text) : row.text}
+          {row.pictures > 0 && <small className="mut"> {row.pictures === 1 ? "1 picture" : `${row.pictures} pictures`}</small>}
+          </span>
+        </div>
+      ) : (
+        <>
+          <span className="tbullet" aria-hidden />
+          <WithLinks>
+            <Markdown text={row.text} links={links} />
+          </WithLinks>
+        </>
+      )}
+      <div className="tacts">
+        <time>{new Date(row.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+      </div>
+    </div>
+  );
+});
+const Chevron = () => (
+  <span className="tprompt" aria-hidden>
+    ❯
+  </span>
+);
+const copied = async (text: string) => {
+  if (await copyText(text)) toast("Copied", "ok");
+};
+
+/** A link that shows other words than its address says where it goes, so the address can be copied. */
+function WithLinks({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ top: number; right: number; to: string } | null>(null);
+  const over = (e: React.SyntheticEvent) => {
+    if (!(e.target instanceof Element) || e.target.closest(".tlink")) return;
+    const a = e.target.closest("a");
+    const box = ref.current?.getBoundingClientRect();
+    const to = a?.getAttribute("href")?.replace(/^mailto:/i, "");
+    const line = a && [...a.getClientRects()].at(-1);
+    if (!to || !box || !line || a.textContent?.trim() === to) return setAt(null);
+    // Right behind the link, or over its end when the line is full.
+    setAt({ top: line.top - box.top - 2, right: Math.max(0, box.right - line.right - 82), to });
+  };
+  return (
+    <div className="tai" ref={ref} onPointerOver={over} onFocus={over} onPointerLeave={() => setAt(null)}>
+      {children}
+      {at && (
+        <button className="tlink" style={{ top: at.top, right: at.right }} title={at.to} onClick={() => void copied(at.to)}>
+          Copy link
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Of a long group only the end is open at first. */
+const LAST_STEPS = 4;
+function Work({ steps, busy, newest }: { steps: Step[]; busy: boolean; newest: boolean }) {
+  // The newest group is open, like in a terminal, until the user says otherwise.
+  const [chosen, setOpen] = useState<boolean | null>(null);
+  const open = chosen ?? false;
+  const failed = steps.filter((s) => s.result?.error).length;
+  const now = busy ? steps.filter((s) => !s.result) : [];
+  const done = newest && chosen === null ? steps.filter((s) => s.result && s.name).slice(-LAST_STEPS) : [];
+  const all = now.length + done.length >= steps.filter((s) => s.name).length && now.length + done.length > 0;
+  return (
+    <div className="tsteps">
+      {!all && (
+        <button className="tgroup" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name="chevr" />
+          <span className="ell">{workText(steps)}</span>
+          {failed > 0 && <span className="c-amber">{failed} failed</span>}
+        </button>
+      )}
+      {open ? steps.filter((s) => !now.includes(s)).map((s) => <StepView key={s.id} step={s} />) : done.map((s) => <Done key={s.id} step={s} />)}
+      {now.map((s) => (
+        <Running key={s.id} step={s} />
+      ))}
+    </div>
+  );
+}
+/** A finished step: what it was and its command, as in a terminal. The output waits behind a button. */
+function Done({ step }: { step: Step }) {
+  const [all, setAll] = useState(false);
+  const [verb, what] = stepText(step);
+  const command = commandOf(step);
+  const failed = !!step.result?.error;
+  const said = (step.result?.text ?? "").trim();
+  const lines = said ? said.split("\n").length : 0;
+  return (
+    <div className="tnow">
+      <button aria-expanded={all} onClick={() => setAll(!all)}>
+        <span className={`tbullet ${failed ? "bad" : "good"}`} role="img" aria-label={failed ? "failed" : "done"} />
+        <span className="ell">
+          {!command && <b>{verb} </b>}
+          {command && what === command ? "Ran a command" : what}
+        </span>
+        <small className="tmoreof">
+          {all ? "Less" : lines > 0 ? `${lines} ${lines === 1 ? "line" : "lines"}` : "Details"}
+          <Icon name="chevr" />
+        </small>
+      </button>
+      {all ? (
+        <StepBody step={step} />
+      ) : (
+        (command || failed) && (
+          <pre className="tout">
+            {command && <span className="cmd ell">$ {command.replace(/\s*\n\s*/g, " ")}</span>}
+            {failed && <span className="c-red">{said.split("\n").slice(-ERROR_LINES).join("\n")}</span>}
+          </pre>
+        )
+      )}
+    </div>
+  );
+}
+/** Why it failed is worth a look without a click. */
+const ERROR_LINES = 3;
+const commandOf = (s: Step) => (s.name === "Bash" && typeof s.input.command === "string" ? s.input.command : "");
+/** The step Claude works on, open without a click. */
+function Running({ step }: { step: Step }) {
+  const [, tick] = useState(0);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const [verb, what] = stepText(step);
+  const command = commandOf(step);
+  const told = !command || what !== command;
+  return (
+    <div className="tnow">
+      <div>
+        <span className="tbullet live" aria-hidden />
+        <span className="grow">
+          {!command && <b>{verb} </b>}
+          {told ? what : "Runs a command"}
+        </span>
+        <small className="mut">{duration(Math.max(0, Date.now() - step.at))}</small>
+      </div>
+      {command && (
+        <pre className={all ? "" : "short"} onClick={() => !getSelection()?.toString() && setAll(!all)} title={all ? "Click for less" : "Click for the whole command"}>
+          $ {command}
+        </pre>
+      )}
+    </div>
+  );
+}
+function StepView({ step }: { step: Step }) {
+  const [open, setOpen] = useState(false);
+  const [verb, what] = stepText(step);
+  return (
+    <div className="tstep">
+      <button aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className={`tbullet ${step.result?.error ? "bad" : step.result ? "good" : "live"}`} role="img" aria-label={step.result?.error ? "failed" : step.result ? "done" : "running"} />
+        <b>{verb}</b>
+        <span className="ell mono grow">{what}</span>
+      </button>
+      {open && <StepBody step={step} />}
+    </div>
+  );
+}
+function StepBody({ step }: { step: Step }) {
+  const { input, result, name } = step;
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  const edits = name === "MultiEdit" && Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : name === "Edit" ? [input] : [];
+  let asked: ReactNode = null;
+  if (edits.length) {
+    asked = edits.map((e, i) => (
+      <pre className="tdiff" key={i}>
+        {diffOf(text(e.old_string), text(e.new_string)).map((l, n) => (
+          <span key={n} className={l.sign === "+" ? "add" : l.sign === "-" ? "del" : ""}>
+            {l.sign} {l.text || " "}
+          </span>
+        ))}
+      </pre>
+    ));
+  } else if (name === "Write") asked = <pre>{text(input.content)}</pre>;
+  else if (name === "Bash") asked = <pre>$ {text(input.command)}</pre>;
+  else if (name && name !== "Read") asked = <pre>{JSON.stringify(input, null, 2)}</pre>;
+  const said = result && (!edits.length || result.error) ? result.text : "";
+  return (
+    <div className="tbody">
+      {asked}
+      {said && <pre className={result?.error ? "c-red" : ""}>{said}</pre>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ writing
+
+const COMMANDS = new Map<string, Command[]>();
+function Composer(p: { pc: string; id: string; agent: { name: string; what: string } | null; cwd: string; live: Live | null; screen: Screen | null; asks: boolean; side: SideState; draft: string; keep(draft: string): void; say(text: string, pictures?: Picture[]): void; press(key: Key): void }) {
+  const { pc, id, cwd, live, asks, press } = p;
+  const phone = useApp((s) => s.phone);
+  const [text, setText] = useState(p.draft);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [at, setAt] = useState(0);
+  const [shut, setShut] = useState(false);
+  const [own, setOwn] = useState<Command[]>(COMMANDS.get(`${pc} ${cwd}`) ?? []);
+  const given = useRef(p.draft);
+  const key = `${pc} ${id}`;
+  const pictures = usePictures(key);
+  const pick = useRef<HTMLInputElement>(null);
+  const coming = pictures.some((x) => !x.path);
+  const opened = useRef(true);
+  /** Enter was pressed while a picture was still on its way. */
+  const [soon, setSoon] = useState(false);
+  const [over, setOver] = useState(false);
+  /** Going through earlier messages with the up arrow. `null`: not doing that. */
+  const past = useRef<{ all: string[]; at: number } | null>(null);
+  const recall = async (by: 1 | -1) => {
+    if (!past.current) {
+      if (by < 0) return;
+      const r = await hub.request(pc, { op: "talk", do: "typed", chat: id, cwd }).catch(() => null);
+      const all = r?.is === "typed" ? r.data.map(withoutMarks).filter(Boolean) : [];
+      // Something may have been typed since.
+      if (!all.length || past.current || given.current) return;
+      past.current = { all, at: -1 };
+    }
+    const p = past.current;
+    const at = Math.min(p.at + by, p.all.length - 1);
+    change(p.all[at] ?? "");
+    past.current = at < 0 ? null : { all: p.all, at };
+    setShut(true);
+    requestAnimationFrame(() => area.current?.setSelectionRange(area.current.value.length, area.current.value.length));
+  };
+  // A message that could not be sent comes back.
+  useEffect(() => {
+    if (p.draft !== given.current) setText(p.draft);
+    given.current = p.draft;
+  }, [p.draft]);
+  const change = (next: string) => {
+    given.current = next;
+    past.current = null;
+    setText(next);
+    setShut(false);
+    setAt(0);
+    p.keep(next);
+  };
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+    // A scrollbar only for what does not fit. Rounding alone would bring one too.
+    el.style.overflowY = el.scrollHeight > el.clientHeight + 2 ? "auto" : "hidden";
+  }, [text, phone]);
+  useEffect(() => {
+    // The question has the keys, and gives them back when it is gone.
+    const on = document.activeElement;
+    if (!phone && !asks && (on === document.body || (opened.current && !on?.closest(".tside")))) area.current?.focus();
+    opened.current = false;
+  }, [phone, asks]);
+  const typed = /^\/(\S*)$/.exec(text)?.[1];
+  const wanted = typed !== undefined;
+  useEffect(() => {
+    const place = `${pc} ${cwd}`;
+    if (!wanted || COMMANDS.has(place)) return;
+    hub.request(pc, { op: "talk", do: "commands", chat: id, cwd }).then(
+      (r) => {
+        if (r.is !== "commands") return;
+        COMMANDS.set(place, r.data);
+        setOwn(r.data);
+      },
+      () => {},
+    );
+  }, [wanted, pc, cwd, id]);
+  const found = useMemo(() => {
+    if (typed === undefined) return [];
+    const names = new Set(own.map((c) => c.name));
+    return matching([...BUILT_IN.filter((c) => !names.has(c.name)), ...own], typed).slice(0, 60);
+  }, [typed, own]);
+  const menu = !shut && found.length > 0;
+  const send = (what = text) => {
+    if (asks || (!what.trim() && !pictures.length)) return;
+    if (coming) return setSoon(true);
+    setSoon(false);
+    change("");
+    p.say(what.trim(), takePictures(key));
+  };
+  useEffect(() => {
+    if (soon && !coming) {
+      if (pictures.length) send();
+      else setSoon(false);
+    }
+  });
+  /** Tab only completes, so that something can be added. */
+  const take = (c: Command | undefined, run: boolean) => {
+    if (!c) return;
+    if (run) send(`/${c.name}`);
+    else change(`/${c.name} `);
+    area.current?.focus();
+  };
+  const busy = live?.state === "running";
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    const does = (f: () => void) => {
+      e.preventDefault();
+      f();
+    };
+    if (menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) return does(() => setAt((at + (e.key === "ArrowDown" ? 1 : -1) + found.length) % found.length));
+    if (menu && e.key === "Tab" && !e.shiftKey) return does(() => take(found[at], false));
+    // What only resembles the name is taken when it was chosen, or another command would run.
+    if (menu && e.key === "Enter" && !e.shiftKey && (at > 0 || found[at]?.name.toLowerCase().startsWith((typed ?? "").toLowerCase()))) return does(() => take(found[at], true));
+    if (menu && e.key === "Escape") return does(() => setShut(true));
+    // Still as it was brought back, or nothing written: the arrows go through earlier messages.
+    if (!e.shiftKey && ((e.key === "ArrowUp" && (!text || past.current)) || (e.key === "ArrowDown" && past.current))) return does(() => void recall(e.key === "ArrowUp" ? 1 : -1));
+    // The way Claude Code goes to its background work.
+    if (e.key === "ArrowDown" && !text && !e.shiftKey) {
+      if (p.side.shows)
+        return does(() => {
+          p.side.show(true);
+          requestAnimationFrame(() => requestAnimationFrame(intoSide));
+        });
+    }
+    // The messages scroll without leaving the box.
+    const messages = document.querySelector(".tscroll");
+    const page = e.key === "PageUp" ? -1 : e.key === "PageDown" ? 1 : 0;
+    const line = e.shiftKey && !text ? (e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0) : 0;
+    if (messages && (page || line)) return does(() => messages.scrollBy({ top: page * messages.clientHeight * 0.85 + line * 80, behavior: e.repeat ? "instant" : "smooth" }));
+    if (e.key === "Tab" && e.shiftKey) return does(() => press("shift_tab"));
+    if (e.key === "Escape") return does(() => (busy ? press("escape") : document.querySelector<HTMLElement>(".tscroll")?.focus()));
+    if (e.key === "Enter" && !e.shiftKey && !phone) return does(() => send());
+  };
+  const stops = busy && !text.trim() && !pictures.length;
+  return (
+    <div
+      className={`tbox ${over ? "over" : ""}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false);
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        addPictures(pc, key, [...e.dataTransfer.files]);
+        area.current?.focus();
+      }}
+    >
+      {menu && <Menu found={found} at={at} take={(c) => take(c, true)} />}
+      {pictures.length > 0 && (
+        <div className="tpics" aria-label="Pictures in this message">
+          {pictures.map((x, i) => (
+            <span key={x.id} className={x.path ? "" : "coming"}>
+              <img src={x.url} alt={`Picture ${i + 1}`} />
+              <button aria-label={`Remove picture ${i + 1}`} title="Remove" onClick={() => (dropPicture(key, x.id), area.current?.focus())}>
+                <Icon name="x" />
+              </button>
+            </span>
+          ))}
+          {soon && <small className="mut">Sends when the picture has arrived…</small>}
+        </div>
+      )}
+      <textarea
+        ref={area}
+        onPaste={(e) => {
+          const files = picturesIn(e.clipboardData);
+          if (!files.length) return;
+          e.preventDefault();
+          addPictures(pc, key, files);
+        }}
+        rows={1}
+        value={text}
+        aria-label="Message to Claude"
+        placeholder={p.agent ? `Message ${p.agent.name}: ${p.agent.what}` : asks ? "Answer above first" : phone ? "Message Claude" : "Message Claude. / for commands, Shift+Enter for a new line"}
+        onChange={(e) => change(e.target.value)}
+        onKeyDown={keys}
+        enterKeyHint="enter"
+        aria-expanded={menu}
+        aria-haspopup="listbox"
+      />
+      <div className="ttools">
+        <button className="btn ghost" title="Add a picture. You can also paste or drop one" aria-label="Add a picture" onClick={() => pick.current?.click()}>
+          <Icon name="image" />
+        </button>
+        <input
+          ref={pick}
+          type="file"
+          accept={ACCEPT}
+          multiple
+          hidden
+          onChange={(e) => {
+            addPictures(pc, key, [...(e.target.files ?? [])]);
+            e.target.value = "";
+            area.current?.focus();
+          }}
+        />
+        <button className="btn ghost" title="Commands and skills" aria-label="Commands and skills" onClick={() => (change("/"), area.current?.focus())}>
+          <b className="mono">/</b>
+        </button>
+        <ModeButton screen={p.screen} press={press} disabled={asks} />
+        <ModelButton name={modelName(live?.model ?? null)} effort={p.screen?.status?.effort ?? null} say={p.say} disabled={asks} />
+        <span className="grow" />
+        <Context status={p.screen?.status} />
+        <button className={`btn icon ${stops ? "tstop" : "pri"}`} aria-label={stops ? (p.agent ? "Stop this agent" : "Stop Claude") : "Send"} title={stops ? (p.agent ? "Stop this agent (Esc)" : "Stop (Esc)") : "Send (Enter)"} disabled={!stops && ((!text.trim() && !pictures.length) || asks)} onClick={() => (stops ? press("escape") : send())}>
+          <Icon name={stops ? "stop" : "send"} />
+        </button>
+      </div>
+    </div>
+  );
+}
+function Menu({ found, at, take }: { found: Command[]; at: number; take(c: Command): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [at, found]);
+  return (
+    <div className="tmenu" role="listbox" aria-label="Commands and skills" ref={ref}>
+      {found.map((c, i) => (
+        <button key={c.name} role="option" aria-selected={i === at} tabIndex={-1} onPointerDown={(e) => e.preventDefault()} onClick={() => take(c)}>
+          <b className="mono ell">/{c.name}</b>
+          <span className="ell mut">{c.about}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

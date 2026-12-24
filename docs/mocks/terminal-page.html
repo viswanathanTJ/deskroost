@@ -1,0 +1,87 @@
+<!doctype html><html lang="en" data-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock: terminal page</title>
+<style>
+:root{--bg:#1a1b26;--bar:#16161e;--s1:#1f2133;--s2:#262a40;--s3:#30364f;--bd:#262a3d;--bd2:#3b4261;--ctl:#69739c;--fg:#c8d0f5;--fg2:#b0b9df;--mut:#a1abd2;--blue:#7aa2f7;--cyan:#7dcfff;--green:#9ece6a;--amber:#e0af68;--purple:#bb9af7;--on:#16161e;color-scheme:dark}
+[data-theme=day]{--bg:#f6f7fb;--bar:#eceef5;--s1:#eef0f7;--s2:#e4e7f1;--s3:#d6dbea;--bd:#dde1ec;--bd2:#b9c0d6;--ctl:#737c9c;--fg:#1f2540;--fg2:#3a4365;--mut:#4d5678;--blue:#184bb0;--cyan:#005f78;--green:#2b6419;--amber:#7c4f00;--purple:#6b3fa8;--on:#fff;color-scheme:light}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}body{display:flex;flex-direction:column;background:#0d0e14;color:var(--fg);font:14px/1.5 system-ui,Ubuntu,"Noto Sans",sans-serif}[data-theme=day] body{background:#cfd4e2}
+button,select{font:inherit;color:inherit;background:none;border:0;padding:0}button{cursor:pointer}:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+kbd{font:12px/18px ui-monospace,monospace;border:1px solid var(--bd2);border-radius:5px;padding:0 6px;color:var(--fg2);background:var(--s1)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 16px;background:var(--bar);border-bottom:1px solid var(--bd2)}
+.seg{display:flex;background:var(--s2);border-radius:9px;padding:3px;flex:none}.seg button{padding:5px 13px;border-radius:7px;color:var(--fg2)}.seg [aria-pressed=true]{background:var(--blue);color:var(--on);font-weight:600}
+.try{display:flex;gap:6px;flex-wrap:wrap}.try button{padding:6px 12px;border:1px solid var(--bd2);border-radius:8px}.try button:hover{background:var(--s2)}
+#stage{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+#win{position:relative;background:var(--bg);display:grid;overflow:hidden;border-radius:10px;box-shadow:0 0 0 1px var(--bd2);flex:none}
+#win.pc{width:1440px;height:820px;grid-template-columns:184px minmax(0,1fr)}#win.phone{width:400px;height:760px;grid-template-rows:minmax(0,1fr) 50px;border-radius:22px}
+.rail{background:var(--bar);padding:14px 10px;display:grid;gap:4px;align-content:start}.rail span{padding:7px 12px;border-radius:8px;color:var(--fg2)}.rail .on{background:var(--s3);color:var(--fg)}
+.phone .rail{order:2;display:flex;padding:0;justify-content:space-around;align-items:center;border-top:1px solid var(--bd)}.phone .rail span{padding:0;background:none;font-size:12px}.phone .rail .on{color:var(--blue);font-weight:600}.phone .rail .x{display:none}
+main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0}
+.strip{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;background:var(--bar);min-width:0}
+.tabs{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.grp{display:flex;align-items:center;gap:2px;padding:2px 3px 2px 4px;border-radius:10px;background:var(--s1);flex:none}
+.grp>.gl{display:flex;gap:6px;align-items:center;height:32px;padding:0 8px;color:var(--mut);font-size:13px;border-radius:7px;white-space:nowrap}.gl:hover{background:var(--s2)}
+.gl i,.kind{font:700 10px/16px ui-monospace,monospace;font-style:normal;border-radius:4px;padding:0 5px;background:var(--s3);color:var(--green)}.plain .gl i,.kind.p{color:var(--cyan)}.kind.c{color:var(--purple)}
+.tab{display:flex;align-items:center;gap:7px;height:32px;padding:0 6px 0 10px;border-radius:7px;color:var(--fg2);white-space:nowrap}.tab:hover{background:var(--s2)}.tab[aria-selected=true]{background:var(--blue);color:var(--on);font-weight:600}
+.tab small{opacity:.75;font-weight:700}.tab .cl{width:20px;height:20px;border-radius:5px;line-height:18px;opacity:.7}.tab .cl:hover{opacity:1;background:#0003}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green)}.dot.w{background:var(--amber)}
+.plus{display:flex;flex:none;border:1px solid var(--bd2);border-radius:9px;overflow:hidden}.plus button{height:34px;padding:0 11px;font-size:16px}.plus button+button{border-left:1px solid var(--bd2);padding:0 9px;font-size:12px}.plus button:hover,.plus [aria-expanded=true]{background:var(--s2)}
+.sp{flex:1}.ib{height:34px;padding:0 10px;border-radius:8px;color:var(--fg2);flex:none}.ib:hover{background:var(--s2)}
+.phone .grp>.gl span,.phone .tabs .cl,.phone .ib{display:none}
+.body{min-height:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.term{font:14px/1.45 "JetBrains Mono",ui-monospace,monospace;padding:12px 16px;white-space:pre-wrap;overflow:auto;min-width:0}.phone .term{font-size:12px;padding:10px}.term+.term{border-left:1px solid var(--bd2)}
+.g{color:var(--green)}.b{color:var(--blue)}.m{color:var(--mut)}.a{color:var(--amber)}.cur{background:var(--fg);color:var(--bg)}
+.chat{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}.msgs{overflow:auto;padding:18px 24px;max-width:900px;width:100%;margin:0 auto;display:grid;gap:14px;align-content:start;font-size:15px}.me{background:var(--s2);border-radius:8px;padding:8px 12px}.msgs p{margin:0}
+.box{max-width:852px;width:calc(100% - 32px);margin:0 auto 14px;border:1px solid var(--ctl);border-radius:14px;padding:12px 14px;background:var(--s1);color:var(--mut)}
+.foot{height:28px;padding:0 14px;display:flex;gap:16px;align-items:center;background:var(--bar);color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden}.phone .foot{display:none}
+.menu{position:absolute;z-index:5;width:430px;background:var(--s1);border:1px solid var(--bd2);border-radius:14px;padding:8px;box-shadow:0 18px 50px #0007}.phone .menu{left:0!important;right:0;top:auto!important;bottom:0;width:auto;border-radius:18px 18px 0 0}
+.menu h3{margin:4px 10px 6px;font-size:12.5px;color:var(--mut);font-weight:600}.mi{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;text-align:left;padding:9px 10px;border-radius:9px}.mi:hover,.mi:focus{background:var(--s2)}.mi b{font-weight:600}.mi small{grid-column:2;color:var(--mut)}.mi .kind{justify-self:center;line-height:20px}
+.fold{display:flex;gap:6px;flex-wrap:wrap;padding:4px 10px 10px}.fold button{border:1px solid var(--bd2);border-radius:99px;padding:4px 12px;font:13px ui-monospace,monospace}.fold [aria-pressed=true]{background:var(--blue);color:var(--on);border-color:var(--blue)}
+.sep{height:1px;background:var(--bd2);margin:6px 8px}
+.start{place-self:center;width:min(680px,94%);display:grid;gap:14px}.start h2{margin:0;font-size:20px}.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}.phone .cards{grid-template-columns:1fr}.cards button{border:1px solid var(--bd2);border-radius:12px;padding:14px;text-align:left;display:grid;gap:3px}.cards button:hover{background:var(--s1);border-color:var(--blue)}.cards small{color:var(--mut)}
+#say{margin-left:auto;color:var(--mut)}
+</style></head><body>
+<div class="ctl"><b>Terminal page</b><div class="seg" id="size"><button data-v="pc" aria-pressed="true">Computer</button><button data-v="phone" aria-pressed="false">Phone</button></div>
+<div class="seg" id="theme"><button data-v="night" aria-pressed="true">Night</button><button data-v="day" aria-pressed="false">Day</button></div>
+<div class="try"><button id="t-menu">Open the New menu</button><button id="t-chat">Chat ⇄ terminal</button><button id="t-empty">Nothing open</button><button id="t-reset">Start again</button></div><span id="say" role="status"></span></div>
+<div id="stage"><div id="win" class="pc"></div></div>
+<script>
+const $=(q,r=document)=>r.querySelector(q),esc=s=>s.replace(/</g,"&lt;");
+const KINDS={plain:["Normal terminal","A plain shell, no tmux. Its own scrollback and keys.","T","SH","p"],tmux:["tmux window","In the session you are in. Also there over ssh.","W","TM",""],session:["New tmux session","A separate group of windows.","S","TM",""],claude:["Claude chat","Opens as chat, in a tmux window.","C","AI","c"]};
+let n,tabs,cur,view,menu,size="pc",folder="~/projects/shop",FOLD=["~/projects/shop","~/projects/api","~/notes","~","Other…"];
+function reset(){n=5;tabs=[{id:1,g:"main",name:"shop",chat:"run",split:0},{id:2,g:"main",name:"server",split:1},{id:3,g:"deploy",name:"logs"},{id:4,g:"",name:"fish"}];cur=1;view="term";menu=false}
+const tab=()=>tabs.find(t=>t.id===cur);
+function add(kind){const now=tab(),id=n++;let t={id,g:"",name:"fish"};
+ if(kind==="tmux")t={id,g:now?.g||tabs.find(x=>x.g)?.g||"main",name:"fish"};
+ if(kind==="session"){let i=2;while(tabs.some(x=>x.g==="session "+i))i++;t={id,g:"session "+i,name:"fish"}}
+ if(kind==="claude")t={id,g:now?.g||"main",name:"new chat",chat:"new"};
+ t.dir=folder;const last=tabs.map(x=>x.g).lastIndexOf(t.g);if(last<0)tabs.push(t);else tabs.splice(last+1,0,t);
+ cur=id;view=kind==="claude"?"chat":"term";menu=false;draw();say(KINDS[kind][0]+" opened in "+folder)}
+const say=t=>$("#say").textContent=t;
+function term(t,second){const p=`<span class="g">you@pc</span> <span class="b">${t.dir||"~/projects/shop"}</span>> `;
+ if(second)return p+`tail -f app.log\n<span class="m">12:04:11 GET /cart 200 8 ms\n12:04:13 GET /pay  200 21 ms</span>\n<span class="cur"> </span>`;
+ if(t.chat==="run")return `<span class="m">❯ add a discount code field to the cart</span>\n\n● I'll look at the cart form first.\n\n● Read(cart/Form.tsx)\n  <span class="m">⎿ 148 lines</span>\n\n● Update(cart/Form.tsx)\n  <span class="m">⎿ 12 lines added</span>\n\n<span class="a">✻ Running the tests… (24s · esc to interrupt)</span>\n\n────────────────────────────────\n❯ <span class="cur"> </span>\n────────────────────────────────`;
+ if(t.chat)return `<span class="a">✻ Welcome to Claude Code</span>\n\n  ${t.dir}\n\n────────────────────────────────\n❯ <span class="cur"> </span>`;
+ if(t.id===2)return p+`npm run dev\n<span class="m">ready on http://localhost:3000</span>\n<span class="cur"> </span>`;
+ return p+`<span class="cur"> </span>`}
+const chat=t=>`<div class="chat"><div class="msgs">${t.chat==="run"?`<div class="me">❯ add a discount code field to the cart</div><p>I'll look at the cart form first.</p><p class="m">● Read 1 file, changed 1 file</p><p class="a">Running the tests… 24 s</p>`:`<p class="m">New chat in ${t.dir}. Write the first message below.</p>`}</div><div class="box">Message Claude…</div></div>`;
+function items(){return Object.entries(KINDS).map(([k,[a,b,key,m,c]])=>`<button class="mi" data-new="${k}" data-k="${key}"><span class="kind ${c}">${m}</span><b>${a}</b><kbd>${key}</kbd><small>${b}</small></button>`).join("")}
+const folds=()=>`<div class="fold" role="group" aria-label="Folder">${FOLD.map(f=>`<button data-fold="${f}" aria-pressed="${f===folder}">${f}</button>`).join("")}</div>`;
+function draw(){const w=$("#win");w.className=size;const t=tab(),groups=[...new Set(tabs.map(x=>x.g))];let i=0;
+ const strip=groups.map(g=>`<div class="grp ${g?"":"plain"}"><button class="gl" title="${g?"tmux session "+g:"Not in tmux"}"><i>${g?"TM":"SH"}</i><span>${g||"normal"}</span></button>${tabs.filter(x=>x.g===g).map(x=>`<button class="tab" role="tab" data-tab="${x.id}" aria-selected="${x.id===cur}"><small>${++i}</small>${x.chat?`<span class="dot"></span>`:""}${esc(x.name)}<span class="cl" data-close="${x.id}" title="Close">×</span></button>`).join("")}</div>`).join("");
+ const sw=t?.chat?`<div class="seg" role="group" aria-label="View"><button data-view="chat" aria-pressed="${view==="chat"}">Chat</button><button data-view="term" aria-pressed="${view==="term"}">Terminal</button></div>`:"";
+ const body=!t?`<div class="start"><h2>Open a terminal</h2>${folds()}<div class="cards">${Object.entries(KINDS).map(([k,[a,b,key]])=>`<button data-new="${k}"><b>${a} <kbd>${key}</kbd></b><small>${b}</small></button>`).join("")}</div></div>`:t.chat&&view==="chat"?chat(t):`<div class="term">${term(t)}</div>${t.split&&size==="pc"?`<div class="term">${term(t,1)}</div>`:""}`;
+ w.innerHTML=`<nav class="rail"><span class="on">Terminal</span><span>Chats</span><span>Resources</span><span>Disk</span><span class="x">Desktop</span><span class="x">Alerts</span></nav><main><div class="strip"><div class="tabs" role="tablist">${strip}</div><div class="plus"><button id="plus" title="Same kind as this tab, same folder (Ctrl+Shift+T)">+</button><button id="more" aria-label="Choose what to open" aria-expanded="${menu}">▾</button></div><span class="sp"></span>${sw}<button class="ib" id="split" title="Split side by side">◫ Split</button></div><div class="body">${body}</div><div class="foot"><span>${t?(t.g?`tmux · ${t.g}`:"normal terminal · not in tmux"):"nothing open"}</span><span>${t?.dir||folder}</span><span style="margin-left:auto"><kbd>Ctrl+;</kbd> then <kbd>N</kbd> new · <kbd>W</kbd> chat ⇄ terminal</span></div></main>${menu?`<div class="menu" role="dialog" aria-label="New"><h3>Open in</h3>${folds()}${items()}</div>`:""}`;
+ if(menu){if(size==="pc"){const r=$(".plus").getBoundingClientRect(),o=w.getBoundingClientRect(),k=o.width/w.offsetWidth;$(".menu").style.cssText=`left:${Math.min((r.left-o.left)/k,w.offsetWidth-440)}px;top:48px`}$(".mi").focus()}
+ $(".tab[aria-selected=true]")?.scrollIntoView({block:"nearest",inline:"nearest"});fit()}
+function swap(){const t=tab();if(!t?.chat){cur=tabs.find(x=>x.chat)?.id??cur}if(tab()?.chat){view=view==="chat"?"term":"chat";draw();say(view==="chat"?"Shown as chat, same tab":"Shown as terminal, same tab")}}
+function fit(){const s=$("#stage"),w=$("#win");w.style.zoom=Math.min(1,(s.clientWidth-16)/w.offsetWidth,(s.clientHeight-16)/w.offsetHeight)}
+document.onclick=e=>{const b=e.target.closest("[data-close],[data-new],[data-fold],[data-tab],[data-view],[data-v],button"),d=b?.dataset??{};
+ if(d.close){const i=tabs.findIndex(t=>t.id==d.close);tabs.splice(i,1);if(cur==d.close)cur=(tabs[i]||tabs[i-1])?.id;return draw()}
+ if(d.new)return add(d.new);if(d.fold){if(d.fold!=="Other…")folder=d.fold;else say("The folder browser of the new chat dialog opens");return draw()}
+ if(d.tab){cur=+d.tab;menu=false;return draw()}if(d.view){view=d.view;return draw()}
+ if(d.v){for(const x of b.parentNode.children)x.setAttribute("aria-pressed",x===b);if(b.parentNode.id==="size")size=d.v;else document.documentElement.dataset.theme=d.v;menu=false;return draw()}
+ switch(b?.id){case"plus":{const t=tab();return add(t&&!t.g?"plain":"tmux")}case"more":case"t-menu":menu=!menu||b.id==="t-menu";return draw();case"t-chat":return swap();case"t-empty":tabs=[];cur=0;menu=false;return draw();case"t-reset":reset();say("");return draw();case"split":{const t=tab();if(t)t.split=t.split?0:1;return draw()}}
+ if(menu&&!e.target.closest(".menu")){menu=false;draw()}};
+document.onkeydown=e=>{if(e.ctrlKey||e.altKey||e.metaKey)return;const m=[...document.querySelectorAll(".mi")];if(!menu&&cur)return;const k=e.key;
+ if(k==="Escape"&&menu){menu=false;return draw()}const d={ArrowDown:1,ArrowUp:-1}[k];if(d&&m.length){e.preventDefault();return m[(m.indexOf(document.activeElement)+d+m.length)%m.length].focus()}
+ const hit=Object.entries(KINDS).find(([,v])=>v[2]===k.toUpperCase());if(hit){e.preventDefault();add(hit[0])}};
+onresize=fit;reset();draw();
+</script></body></html>

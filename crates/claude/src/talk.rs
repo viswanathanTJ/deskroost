@@ -1,0 +1,1513 @@
+//! Reads a chat from the file Claude Code keeps of it. That format is not documented, so anything
+//! unexpected is left out.
+//!
+//! Such a file can have hundreds of megabytes, so it is read from its end and only as far as needed.
+
+use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use deskroost_proto::ChatId;
+use deskroost_proto::talk::{
+    Command, Earlier, From, Item, More, Page, Place, Recent, Screen, Status, What,
+};
+use serde_json::Value;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+const CHUNK: u64 = 256 << 10;
+/// A page ends after this many entries or bytes of text.
+const PAGE_ITEMS: usize = 80;
+const PAGE_BYTES: usize = 200 << 10;
+/// How far to look for the entry a chat went back to.
+pub(crate) const BACK: u64 = 64 << 20;
+/// More than this at once is read as a new page instead.
+const MORE: u64 = 8 << 20;
+/// Characters kept of one long text inside a tool call or its result.
+const LONG: usize = 6000;
+
+const AGENTS: &str = "subagents";
+
+/// `CHAT`, or `CHAT/AGENT` for an agent that the chat started.
+pub fn file<'a>(profiles: impl Iterator<Item = &'a Path>, chat: &ChatId) -> Option<PathBuf> {
+    let plain = |s: &str| {
+        let ok = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        !s.is_empty() && s.chars().all(ok)
+    };
+    let name = match chat.0.split_once('/') {
+        Some((chat, agent)) if plain(chat) && plain(agent) => {
+            format!("{chat}/{AGENTS}/{agent}.jsonl")
+        }
+        None if plain(&chat.0) => format!("{}.jsonl", chat.0),
+        _ => return None,
+    };
+    profiles
+        .filter_map(|p| fs::read_dir(p.join("projects")).ok())
+        .flatten()
+        .flatten()
+        .map(|folder| folder.path().join(&name))
+        .filter_map(|p| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .max_by_key(|(changed, _): &(SystemTime, _)| *changed)
+        .map(|(_, p)| p)
+}
+
+/// How far to look for the folder at the start of a chat.
+const START: u64 = 1 << 20;
+const RECENT: usize = 40;
+
+/// Folders with a chat, the last used first. Those that are gone or temporary are left out.
+pub fn folders<'a>(profiles: impl Iterator<Item = &'a Path>) -> Vec<Recent> {
+    let newest = |dir: PathBuf| {
+        fs::read_dir(dir)
+            .ok()?
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+            .max()
+    };
+    let mut chats: Vec<_> = profiles
+        .filter_map(|p| fs::read_dir(p.join("projects")).ok())
+        .flatten()
+        .flatten()
+        .filter_map(|project| newest(project.path()))
+        .collect();
+    chats.sort_by(|a, b| b.cmp(a));
+    let mut seen = std::collections::HashSet::new();
+    chats
+        .into_iter()
+        .filter_map(|(at, chat)| {
+            let path = started_in(&chat)?;
+            let since = at.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+            Some(Recent {
+                path,
+                at: since.as_millis() as i64,
+            })
+        })
+        .filter(|r| !Path::new(&r.path).starts_with(std::env::temp_dir()))
+        .filter(|r| Path::new(&r.path).is_dir() && seen.insert(r.path.clone()))
+        .take(RECENT)
+        .collect()
+}
+
+const EARLIER: usize = 100;
+/// The names of a chat are written again and again, so the last ones are near its end.
+const END: u64 = 256 << 10;
+
+/// Chats of one profile that were started in `folder`, the last used first.
+pub fn earlier(profile: &Path, folder: &str) -> Vec<Earlier> {
+    // As Claude Code names the folder of a project. Others can have the same name.
+    let plain = |c: char| if c.is_ascii_alphanumeric() { c } else { '-' };
+    let project: String = folder.chars().map(plain).collect();
+    let mut chats: Vec<_> = fs::read_dir(profile.join("projects").join(project))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    chats.sort_by(|a, b| b.cmp(a));
+    chats
+        .into_iter()
+        .filter(|(_, chat)| started_in(chat).is_some_and(|c| c == folder))
+        .filter_map(|(at, chat)| {
+            let since = at.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+            Some(Earlier {
+                id: ChatId(chat.file_stem()?.to_str()?.to_owned()),
+                title: title(&chat)?,
+                at: since.as_millis() as i64,
+            })
+        })
+        .take(EARLIER)
+        .collect()
+}
+
+/// The name the user gave it, else Claude's, else the last message.
+fn title(chat: &Path) -> Option<String> {
+    let kinds = ["customTitle", "aiTitle", "lastPrompt"];
+    let mut found = [None, None, None];
+    for line in tail(chat, END).ok()?.split(|b| *b == b'\n') {
+        let Ok(v) = serde_json::from_slice::<Value>(line) else {
+            continue;
+        };
+        for (kind, found) in kinds.iter().zip(&mut found) {
+            if let Some(t) = text_at(&v, kind).filter(|t| !t.trim().is_empty()) {
+                *found = Some(t.trim().chars().take(200).collect::<String>());
+            }
+        }
+    }
+    found.into_iter().flatten().next()
+}
+
+fn tail(path: &Path, most: u64) -> io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    let from = file.metadata()?.len().saturating_sub(most);
+    file.seek(SeekFrom::Start(from))?;
+    let mut text = Vec::new();
+    file.take(most).read_to_end(&mut text)?;
+    Ok(text)
+}
+
+const TYPED: usize = 200;
+const HISTORY: u64 = 4 << 20;
+
+/// What the up arrow brings back in Claude Code.
+pub fn typed(profile: &Path, chat: &ChatId, cwd: &str) -> Vec<String> {
+    let text = tail(&profile.join("history.jsonl"), HISTORY).unwrap_or_default();
+    let mut all: Vec<_> = text
+        .rsplit(|b| *b == b'\n')
+        .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+        .filter(|v| text_at(v, "project") == Some(cwd))
+        .filter_map(|v| Some((text_at(&v, "sessionId") != Some(&chat.0), written(&v)?)))
+        .collect();
+    all.sort_by_key(|(other, _)| *other);
+    let mut seen = std::collections::HashSet::new();
+    all.into_iter()
+        .map(|(_, text)| text)
+        .filter(|t| seen.insert(t.clone()))
+        .take(TYPED)
+        .collect()
+}
+
+/// Long pasted texts are kept apart. `None` when one of them is gone.
+fn written(v: &Value) -> Option<String> {
+    let mut text = text_at(v, "display")?.to_owned();
+    let pasted = v.get("pastedContents").and_then(Value::as_object);
+    while let Some(from) = text.find("[Pasted text #") {
+        let to = from + text[from..].find(']')?;
+        let number: String = text[from + 14..to]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        let whole = text_at(pasted?.get(&number)?, "content")?;
+        if whole.contains("[Pasted text #") {
+            return None;
+        }
+        text.replace_range(from..=to, whole);
+    }
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn started_in(chat: &Path) -> Option<String> {
+    use std::io::BufRead;
+    io::BufReader::new(File::open(chat).ok()?.take(START))
+        .split(b'\n')
+        .map_while(Result::ok)
+        .filter_map(|line| serde_json::from_slice::<Value>(&line).ok())
+        .find_map(|v| Some(text_at(&v, "cwd")?.to_owned()))
+}
+
+/// Whole lines from `end` towards the start, each with its position.
+pub(crate) struct Backwards {
+    file: File,
+    /// Where `held` starts in the file.
+    start: u64,
+    held: Vec<u8>,
+}
+
+impl Backwards {
+    pub(crate) fn new(file: File, end: u64) -> Self {
+        Self {
+            file,
+            start: end,
+            held: Vec::new(),
+        }
+    }
+
+    pub(crate) fn next(&mut self) -> io::Result<Option<(u64, Vec<u8>)>> {
+        // The last byte held is the end of this line itself.
+        let mut unread = self.held.len().saturating_sub(1);
+        loop {
+            if let Some(i) = self.held[..unread].iter().rposition(|b| *b == b'\n') {
+                let line = self.held.split_off(i + 1);
+                return Ok(Some((self.start + i as u64 + 1, line)));
+            }
+            if self.start == 0 {
+                let line = std::mem::take(&mut self.held);
+                return Ok((!line.is_empty()).then_some((0, line)));
+            }
+            let size = CHUNK.min(self.start);
+            self.start -= size;
+            self.file.seek(SeekFrom::Start(self.start))?;
+            let mut more = vec![0; size as usize];
+            self.file.read_exact(&mut more)?;
+            unread = more.len() - usize::from(self.held.is_empty());
+            more.append(&mut self.held);
+            self.held = more;
+        }
+    }
+}
+
+struct Line {
+    /// Written by an agent.
+    agent: bool,
+    uuid: Option<String>,
+    parent: Option<String>,
+    /// Written by the person, so it can start another branch.
+    prompt: bool,
+    items: Vec<Item>,
+}
+
+/// Position after the last whole line.
+pub(crate) fn whole(file: &mut File) -> io::Result<u64> {
+    let len = file.metadata()?.len();
+    let mut end = len;
+    while end > 0 {
+        let size = CHUNK.min(end);
+        file.seek(SeekFrom::Start(end - size))?;
+        let mut part = vec![0; size as usize];
+        file.read_exact(&mut part)?;
+        if let Some(i) = part.iter().rposition(|b| *b == b'\n') {
+            return Ok(end - size + i as u64 + 1);
+        }
+        end -= size;
+    }
+    Ok(0)
+}
+
+/// The end of the entry `uuid`, looking back from `from`.
+fn end_of(path: &Path, from: u64, uuid: &str) -> io::Result<Option<u64>> {
+    let mut lines = Backwards::new(File::open(path)?, from);
+    while let Some((at, raw)) = lines.next()? {
+        if from - at > BACK {
+            break;
+        }
+        // Reading every line as JSON would take much longer.
+        let named = raw.windows(uuid.len()).any(|w| w == uuid.as_bytes());
+        if named && line(&raw).is_some_and(|l| l.uuid.as_deref() == Some(uuid)) {
+            return Ok(Some(at + raw.len() as u64));
+        }
+    }
+    Ok(None)
+}
+
+/// The chat that a command line such as `claude --resume ID --fork-session` copies.
+pub fn origin(cmdline: &[u8]) -> Option<ChatId> {
+    let args: Vec<&str> = cmdline
+        .split(|b| *b == 0)
+        .filter_map(|a| std::str::from_utf8(a).ok())
+        .collect();
+    args.contains(&"--fork-session").then_some(())?;
+    let id = args.iter().enumerate().find_map(|(i, a)| match *a {
+        "--resume" | "-r" => args.get(i + 1).copied(),
+        a => a.strip_prefix("--resume="),
+    })?;
+    Some(ChatId(id.to_owned()))
+}
+
+pub fn page(path: &Path, before: Option<u64>) -> io::Result<Page> {
+    let mut file = File::open(path)?;
+    let end = whole(&mut file)?;
+    let end = before.map_or(end, |b| b.min(end));
+    let mut lines = Backwards::new(file, end);
+    let agent = of_agent(path);
+    let mut last = None;
+    let mut parts: Vec<Vec<Item>> = Vec::new();
+    let (mut count, mut size) = (0, 0);
+    let mut older = None;
+    // The entry the newest prompt so far answers.
+    let mut follows: Option<String> = None;
+    while let Some((at, raw)) = lines.next()? {
+        let Some(l) = line(&raw).filter(|l| l.agent == agent) else {
+            continue;
+        };
+        if let (Some(uuid), Some(parent)) = (&l.uuid, &follows) {
+            if uuid != parent
+                && let Some(back) = end_of(path, at, parent)?
+            {
+                // What lies between was left behind when the chat went back.
+                follows = None;
+                lines = Backwards::new(File::open(path)?, back);
+                continue;
+            }
+            follows = None;
+        }
+        if l.uuid.is_some() {
+            last = last.or_else(|| l.uuid.clone());
+        }
+        if l.prompt {
+            follows = l.parent;
+        }
+        count += l.items.len();
+        size += l.items.iter().map(weight).sum::<usize>();
+        parts.push(l.items);
+        // A page starts with a message of the person when that is not far.
+        let full = count >= PAGE_ITEMS || size >= PAGE_BYTES;
+        if full && (l.prompt || count >= PAGE_ITEMS * 3 || size >= PAGE_BYTES * 2) {
+            older = (at > 0).then_some(at);
+            // Going back across the edge of a page.
+            if let (Some(at), Some(parent)) = (older, &follows) {
+                older = Some(end_of(path, at, parent)?.unwrap_or(at));
+            }
+            break;
+        }
+    }
+    parts.reverse();
+    Ok(Page {
+        items: parts.into_iter().flatten().collect(),
+        older,
+        next: Place { at: end, last },
+    })
+}
+
+/// `None` when nothing was added.
+pub fn more(path: &Path, after: &Place) -> io::Result<Option<More>> {
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    if len == after.at {
+        return Ok(None);
+    }
+    let again = |next: &Place| {
+        Ok(Some(More {
+            again: true,
+            next: next.clone(),
+            ..More::default()
+        }))
+    };
+    if len < after.at || len - after.at > MORE {
+        return again(after);
+    }
+    file.seek(SeekFrom::Start(after.at))?;
+    let mut raw = Vec::new();
+    file.take(len - after.at).read_to_end(&mut raw)?;
+    let Some(end) = raw.iter().rposition(|b| *b == b'\n') else {
+        return Ok(None);
+    };
+    raw.truncate(end + 1);
+    let mut next = after.clone();
+    next.at += raw.len() as u64;
+    let mut items = Vec::new();
+    let agent = of_agent(path);
+    let lines = raw.split(|b| *b == b'\n').filter_map(line);
+    for l in lines.filter(|l| l.agent == agent) {
+        let elsewhere = l.prompt && l.parent.is_some() && l.parent != next.last;
+        if elsewhere && next.last.is_some() {
+            return again(after);
+        }
+        next.last = l.uuid.or(next.last);
+        items.extend(l.items);
+    }
+    Ok(Some(More {
+        items,
+        next,
+        ..More::default()
+    }))
+}
+
+fn weight(i: &Item) -> usize {
+    match &i.what {
+        What::User { text, .. }
+        | What::Text { text }
+        | What::Thinking { text }
+        | What::Result { text, .. }
+        | What::Note { text }
+        | What::Summary { text } => text.len(),
+        What::Tool { input, .. } => input.to_string().len(),
+    }
+}
+
+pub(crate) fn text_at<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key)?.as_str()
+}
+
+pub(crate) fn millis(time: &str) -> Option<i64> {
+    let t = OffsetDateTime::parse(time, &Rfc3339).ok()?;
+    Some((t.unix_timestamp_nanos() / 1_000_000) as i64)
+}
+
+/// Older chats have lines of agents between their own.
+fn of_agent(path: &Path) -> bool {
+    path.parent().is_some_and(|p| p.ends_with(AGENTS))
+}
+
+fn line(raw: &[u8]) -> Option<Line> {
+    let v: Value = serde_json::from_slice(raw).ok()?;
+    let yes = |key: &str| v.get(key).and_then(Value::as_bool) == Some(true);
+    let agent = yes("isSidechain");
+    let uuid = text_at(&v, "uuid").map(str::to_owned);
+    let at = text_at(&v, "timestamp").and_then(millis).unwrap_or(0);
+    let origin = v.pointer("/origin/kind").and_then(Value::as_str);
+    let mut found = Vec::new();
+    let mut prompt = false;
+    match text_at(&v, "type")? {
+        "user" => {
+            let content = v.pointer("/message/content")?;
+            let results: Vec<&Value> = blocks(content, "tool_result").collect();
+            if yes("isCompactSummary") {
+                found.push(What::Summary {
+                    text: texts(content),
+                });
+            } else if !results.is_empty() {
+                found.extend(results.into_iter().filter_map(result));
+            } else if !yes("isMeta") {
+                prompt = true;
+                let pictures = blocks(content, "image").count() as u32;
+                found.extend(said(&texts(content), pictures, origin));
+            }
+        }
+        "assistant" => {
+            for b in v.pointer("/message/content")?.as_array()? {
+                let what = match text_at(b, "type") {
+                    Some("text") => What::Text {
+                        text: text_at(b, "text")?.to_owned(),
+                    },
+                    // Newer models keep their thoughts to themselves.
+                    Some("thinking") => match text_at(b, "thinking") {
+                        Some(t) if !t.is_empty() => What::Thinking { text: t.to_owned() },
+                        _ => continue,
+                    },
+                    Some("tool_use" | "server_tool_use") => {
+                        let mut input = b.get("input").cloned().unwrap_or_default();
+                        shorten(&mut input);
+                        What::Tool {
+                            call: text_at(b, "id").unwrap_or_default().to_owned(),
+                            name: text_at(b, "name").unwrap_or_default().to_owned(),
+                            input,
+                        }
+                    }
+                    _ => continue,
+                };
+                found.push(what);
+            }
+        }
+        // Sent while Claude was working.
+        "attachment" => {
+            let a = v.get("attachment")?;
+            if text_at(a, "type") == Some("queued_command") {
+                let origin = a.pointer("/origin/kind").and_then(Value::as_str);
+                let words = a.get("prompt")?;
+                let pictures = blocks(words, "image").count() as u32;
+                found.extend(said(&texts(words), pictures, origin));
+            }
+        }
+        "system" => match text_at(&v, "subtype") {
+            Some("compact_boundary") => found.push(note("Claude shortened the chat")),
+            Some("local_command") => {
+                found.extend(said(text_at(&v, "content").unwrap_or_default(), 0, None));
+            }
+            _ => {}
+        },
+        _ => {}
+    }
+    let id = uuid.clone().unwrap_or_default();
+    let items = found
+        .into_iter()
+        .enumerate()
+        .map(|(n, what)| Item {
+            id: format!("{id}.{n}"),
+            at,
+            what,
+        })
+        .collect();
+    Some(Line {
+        agent,
+        uuid,
+        parent: text_at(&v, "parentUuid").map(str::to_owned),
+        prompt,
+        items,
+    })
+}
+
+pub(crate) fn blocks<'a>(content: &'a Value, kind: &'a str) -> impl Iterator<Item = &'a Value> {
+    let all = content.as_array().map_or(&[][..], Vec::as_slice);
+    all.iter().filter(move |b| text_at(b, "type") == Some(kind))
+}
+
+fn texts(content: &Value) -> String {
+    if let Some(s) = content.as_str() {
+        return s.to_owned();
+    }
+    let all: Vec<&str> = blocks(content, "text")
+        .filter_map(|b| text_at(b, "text"))
+        .filter(|t| !t.trim_start().starts_with("<system-reminder>"))
+        .collect();
+    all.join("\n")
+}
+
+fn result(b: &Value) -> Option<What> {
+    let content = b.get("content");
+    let pictures = content.map_or(0, |c| blocks(c, "image").count());
+    let mut text = cut(&no_colours(&content.map(texts).unwrap_or_default()));
+    if pictures > 0 {
+        text.push_str(if text.is_empty() { "" } else { "\n" });
+        text.push_str("[picture]");
+    }
+    Some(What::Result {
+        call: text_at(b, "tool_use_id")?.to_owned(),
+        text,
+        error: b.get("is_error").and_then(Value::as_bool) == Some(true),
+    })
+}
+
+fn note(text: impl Into<String>) -> What {
+    What::Note { text: text.into() }
+}
+
+fn between<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+    let (_, rest) = text.split_once(&format!("<{tag}>"))?;
+    let (inner, _) = rest.split_once(&format!("</{tag}>"))?;
+    Some(inner.trim())
+}
+
+/// What stands in the place of a message, which is not always one.
+fn said(text: &str, pictures: u32, origin: Option<&str>) -> Option<What> {
+    let text = text.trim();
+    let user = |text: String| Some(What::User { text, pictures });
+    if let Some(name) = between(text, "command-name") {
+        let args = between(text, "command-args").unwrap_or_default();
+        return user(format!("{name} {args}").trim().to_owned());
+    }
+    for tag in [
+        "local-command-stdout",
+        "local-command-stderr",
+        "bash-stdout",
+    ] {
+        if let Some(out) = between(text, tag) {
+            let out = no_colours(out);
+            return (!out.trim().is_empty()).then(|| note(cut(out.trim())));
+        }
+    }
+    if let Some(run) = between(text, "bash-input") {
+        return user(format!("! {run}"));
+    }
+    if text.starts_with("<task-notification>") {
+        let what = between(text, "summary").unwrap_or("A background task has news");
+        return Some(note(what));
+    }
+    if let Some(stopped) = text.strip_prefix("[Request interrupted by user") {
+        let tool = stopped.contains("tool use");
+        return Some(note(if tool {
+            "You said no"
+        } else {
+            "You stopped Claude"
+        }));
+    }
+    if origin.is_some_and(|o| o != "human") {
+        let from = if origin == Some("peer") {
+            "another agent"
+        } else {
+            "a program"
+        };
+        return Some(note(format!("Message from {from}\n{}", cut(text))));
+    }
+    if text.is_empty() && pictures == 0 {
+        return None;
+    }
+    user(text.to_owned())
+}
+
+/// The start and the end, where the important things are.
+fn cut(text: &str) -> String {
+    let count = text.chars().count();
+    if count <= LONG {
+        return text.to_owned();
+    }
+    let tail = LONG / 4;
+    let head: String = text.chars().take(LONG - tail).collect();
+    let end: String = text.chars().skip(count - tail).collect();
+    format!("{head}\n… {} characters left out …\n{end}", count - LONG)
+}
+
+fn shorten(v: &mut Value) {
+    match v {
+        Value::String(s) => *s = cut(s),
+        Value::Array(all) => all.iter_mut().for_each(shorten),
+        Value::Object(all) => all.values_mut().for_each(shorten),
+        _ => {}
+    }
+}
+
+fn no_colours(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            out.push(c);
+        } else if chars.next_if_eq(&'[').is_some() {
+            while chars
+                .next()
+                .is_some_and(|c| !('\x40'..='\x7e').contains(&c))
+            {}
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------- screen
+
+/// Reads the parts around the input line from what a terminal shows.
+pub fn screen(text: &str, status: Option<Status>) -> Screen {
+    let lines: Vec<&str> = text.trim_end().lines().collect();
+    let plain: Vec<String> = lines.iter().map(|l| no_colours(l)).collect();
+    let rule = |i: &usize| plain[*i].trim_start().starts_with("──────────");
+    let rules: Vec<usize> = (0..lines.len()).filter(rule).collect();
+    let kept = |part: &[&str]| -> Vec<String> {
+        let mut part = part;
+        while let [rest @ .., last] = part
+            && no_colours(last).trim().is_empty()
+        {
+            part = rest;
+        }
+        while let [first, rest @ ..] = part
+            && no_colours(first).trim().is_empty()
+        {
+            part = rest;
+        }
+        part.iter().map(|l| l.trim_end().to_owned()).collect()
+    };
+    let input = |a: usize, b: usize| {
+        let first = plain.get(a + 1).map_or("", |l| l.trim_start());
+        // A menu has a marked line too, but then a number or name follows.
+        b > a + 1 && (first.starts_with(['❯', '>', '!']))
+    };
+    let boxed = rules
+        .windows(2)
+        .rev()
+        .find(|w| input(w[0], w[1]))
+        .map(|w| (w[0], w[1]));
+    let mut out = Screen {
+        status,
+        ..Screen::default()
+    };
+    if let Some((top, bottom)) = boxed {
+        out.foot = kept(&lines[bottom + 1..]);
+        // The block right above, when it tells what goes on or how it ended.
+        let told = |l: &String| {
+            let mut c = l.chars();
+            let Some(mark) = c.next() else { return false };
+            c.next() == Some(' ')
+                && !mark.is_alphanumeric()
+                && !mark.is_whitespace()
+                && !"●⏺❯>".contains(mark)
+                && (l.contains('…') || "✻✽✶✳✢✺*".contains(mark))
+        };
+        // Text or a message after it: the block belongs to something older.
+        let older = |l: &String| l.starts_with(['●', '⏺', '❯', '>']);
+        // Notices stand at the right, in the line that is empty otherwise.
+        let notice = top.checked_sub(1).filter(|i| {
+            let l = &plain[*i];
+            !l.trim().is_empty() && l.starts_with(&" ".repeat(12))
+        });
+        let from = top.saturating_sub(16);
+        let block = (from..top)
+            .rev()
+            .take_while(|i| !older(&plain[*i]))
+            .find(|i| told(&plain[*i]));
+        if let Some(i) = block.or(notice) {
+            out.work = kept(&lines[i..top]);
+        }
+    } else {
+        out.ask = kept(&lines[question(&plain)]);
+    }
+    let mut mark = DefaultHasher::new();
+    (&out.work, &out.foot, &out.ask).hash(&mut mark);
+    format!("{:?}", out.status).hash(&mut mark);
+    // JavaScript has no larger whole numbers.
+    out.mark = mark.finish() >> 11;
+    out
+}
+
+/// The agents below the input line. The first row is the chat itself.
+#[derive(Debug, Default, PartialEq)]
+pub struct Agents {
+    pub rows: Vec<Agent>,
+    /// Arrows, Enter and `x` belong to the list now, not to the input line.
+    pub focused: bool,
+    /// `x` would stop the marked one.
+    pub stoppable: bool,
+    /// Agents out of sight before and after those in `rows`.
+    pub above: usize,
+    pub below: usize,
+}
+#[derive(Debug, PartialEq)]
+pub struct Agent {
+    pub label: String,
+    /// Its messages are shown, and it gets what is typed.
+    pub here: bool,
+    pub marked: bool,
+}
+impl Agents {
+    pub fn total(&self) -> usize {
+        self.rows.len() + self.above + self.below
+    }
+    /// The place in the whole list of a row in sight. The chat itself never scrolls away.
+    pub fn place(&self, seen: usize) -> usize {
+        if seen == 0 { 0 } else { seen + self.above }
+    }
+    pub fn marked(&self) -> Option<usize> {
+        let seen = self.rows.iter().position(|r| r.marked)?;
+        Some(self.place(seen))
+    }
+    /// The place of the row that was meant. What an agent does changes all the time, so its name is
+    /// enough while the list is as long as it was. No name: only the place counts. `None`: it is gone.
+    pub fn find(&self, place: usize, label: &str, total: usize) -> Option<usize> {
+        let seen = (0..self.rows.len()).find(|i| self.place(*i) == place);
+        let name = |l: &str| l.split("  ").next().map(str::to_owned);
+        match seen.map(|i| &self.rows[i].label) {
+            Some(l) if label.is_empty() || alike(l, label) => return Some(place),
+            Some(l) if name(l) == name(label) && self.total() == total => return Some(place),
+            // Not in sight yet.
+            None if place < self.total() && self.total() == total => return Some(place),
+            _ => {}
+        }
+        let same: Vec<usize> = (0..self.rows.len())
+            .filter(|i| alike(&self.rows[*i].label, label))
+            .collect();
+        match same[..] {
+            [one] => Some(self.place(one)),
+            _ => None,
+        }
+    }
+}
+
+/// Long tasks are cut off at the end, more so when there is less room.
+fn alike(a: &str, b: &str) -> bool {
+    match (a.strip_suffix('…'), b.strip_suffix('…')) {
+        (None, None) => a == b,
+        (Some(a), None) => b.starts_with(a),
+        (None, Some(b)) => a.starts_with(b),
+        (Some(a), Some(b)) => a.starts_with(b) || b.starts_with(a),
+    }
+}
+
+pub fn agents(foot: &[String]) -> Agents {
+    let plain: Vec<String> = foot.iter().map(|l| no_colours(l)).collect();
+    let row = |l: &String| {
+        let l = l.trim();
+        let (marked, l) = l.strip_prefix('❯').map_or((false, l), |l| (true, l.trim()));
+        let mut c = l.chars();
+        let here = match c.next()? {
+            '●' | '⏺' | '◉' => true,
+            '○' | '◯' => false,
+            _ => return None,
+        };
+        let rest = c.as_str().strip_prefix(' ')?;
+        // Name, task, then time and tokens.
+        let parts = rest.split("  ").map(str::trim).filter(|p| !p.is_empty());
+        let mut label = parts.take(2).collect::<Vec<_>>().join("  ");
+        // A long task leaves one space before the time.
+        if let Some(cut) = label.find("… ") {
+            label.truncate(cut + '…'.len_utf8());
+        }
+        Some(Agent {
+            label,
+            here,
+            marked,
+        })
+    };
+    // `↓ 2 more` is a line of its own, `↑ 1 more` stands behind the first row.
+    let more = |l: &str, arrow: char| -> Option<usize> {
+        let (_, n) = l.trim_end().strip_suffix(" more")?.rsplit_once(arrow)?;
+        n.trim().parse().ok()
+    };
+    let mut end = plain.len();
+    while end > 0 && plain[end - 1].trim().is_empty() {
+        end -= 1;
+    }
+    let below = plain[..end]
+        .last()
+        .filter(|l| l.trim_start().starts_with('↓'))
+        .and_then(|l| more(l, '↓'));
+    end -= usize::from(below.is_some());
+    let mut rows: Vec<Agent> = plain[..end].iter().rev().map_while(row).collect();
+    rows.reverse();
+    let first = end - rows.len();
+    let above = plain.get(first).and_then(|l| more(l, '↑'));
+    if above.is_some()
+        && let Some(r) = rows.first_mut()
+        && let Some((name, _)) = r.label.split_once("  ")
+    {
+        r.label = name.to_owned();
+    }
+    let hint = plain[..first]
+        .iter()
+        .rfind(|l| !l.trim().is_empty())
+        .map_or("", String::as_str);
+    let has = |what: &[&str]| what.iter().any(|w| hint.contains(w));
+    Agents {
+        focused: rows.iter().any(|r| r.marked) || has(&["↑/↓ to select", "enter to view"]),
+        stoppable: has(&["x to stop"]),
+        above: above.unwrap_or(0),
+        below: below.unwrap_or(0),
+        rows,
+    }
+}
+
+/// What stands in the line above the input: the name of the chat, or the task of the agent in view.
+pub fn title_above(text: &str) -> Option<String> {
+    let line = text.lines().map(no_colours).rfind(|l| {
+        let l = l.trim_end();
+        l.starts_with("──────") && l.ends_with(" ─")
+    })?;
+    let name = line.trim_end().trim_end_matches('─').trim_end();
+    let name = name.trim_start_matches('─').trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// The messages of an agent of this chat, by its name and task.
+pub fn agent_chat(chat_file: &Path, label: &str) -> Option<ChatId> {
+    let (name, task) = label.split_once("  ")?;
+    let chat = chat_file.file_stem()?.to_str()?;
+    let mut found = Vec::new();
+    for entry in fs::read_dir(chat_file.with_extension("").join(AGENTS))
+        .ok()?
+        .flatten()
+    {
+        let file = entry.file_name();
+        let Some(id) = file.to_str().and_then(|n| n.strip_suffix(".meta.json")) else {
+            continue;
+        };
+        let about = fs::read(entry.path()).ok();
+        let Some(v) = about.and_then(|raw| serde_json::from_slice::<Value>(&raw).ok()) else {
+            continue;
+        };
+        if text_at(&v, "agentType") == Some(name)
+            && text_at(&v, "description").is_some_and(|d| alike(d, task))
+            && let Ok(changed) = entry
+                .path()
+                .with_file_name(format!("{id}.jsonl"))
+                .metadata()
+                .and_then(|m| m.modified())
+        {
+            found.push((changed, id.to_owned()));
+        }
+    }
+    let (_, id) = found.into_iter().max()?;
+    Some(ChatId(format!("{chat}/{id}")))
+}
+
+/// Where a question or menu stands. It starts with a line across the screen, and a chat with a name
+/// has another line below it. Lines inside of it are indented.
+fn question(plain: &[String]) -> std::ops::Range<usize> {
+    let across = |l: &str| l.starts_with("──────────") || l.starts_with("▔▔▔▔▔▔▔▔▔▔");
+    let mut rules: Vec<usize> = (0..plain.len()).filter(|i| across(&plain[*i])).collect();
+    let empty = |from: usize| plain[from..].iter().all(|l| l.trim().is_empty());
+    let end = rules.pop_if(|last| empty(*last + 1)).unwrap_or(plain.len());
+    let first = |l: &String| {
+        l.trim_start_matches(['❯', '>', ' ', '│'])
+            .starts_with("1. ")
+    };
+    let one = plain[..end].iter().rposition(first);
+    // Its start may be cut off in a low window. Then all that is left belongs to it.
+    let start = match rules.iter().rfind(|r| one.is_none_or(|one| **r < one)) {
+        Some(r) => r + 1,
+        None if one.is_some() || end < plain.len() => 0,
+        None => end.saturating_sub(24),
+    };
+    start..end
+}
+
+// ---------------------------------------------------------------- commands
+
+pub fn commands(profile: &Path, cwd: &Path) -> Vec<Command> {
+    let mut all = Vec::new();
+    folder(&cwd.join(".claude"), "", From::Project, &mut all);
+    folder(profile, "", From::User, &mut all);
+    let plugins = fs::read(profile.join("plugins/installed_plugins.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+    let on = fs::read(profile.join("settings.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+    let plugins = plugins.as_ref().and_then(|p| p.get("plugins")?.as_object());
+    for (id, places) in plugins.into_iter().flatten() {
+        let enabled = on.as_ref().and_then(|s| s.get("enabledPlugins")?.get(id));
+        if enabled.and_then(Value::as_bool) == Some(false) {
+            continue;
+        }
+        let name = id.split('@').next().unwrap_or(id);
+        let at = places
+            .as_array()
+            .and_then(|p| text_at(p.last()?, "installPath"));
+        if let Some(at) = at {
+            folder(Path::new(at), &format!("{name}:"), From::Plugin, &mut all);
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    all.retain(|c| seen.insert(c.name.clone()));
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    all
+}
+
+fn folder(dir: &Path, before: &str, from: From, out: &mut Vec<Command>) {
+    let entries = |d: &str| {
+        let all = fs::read_dir(dir.join(d)).into_iter().flatten().flatten();
+        all.map(|e| e.path()).collect::<Vec<_>>()
+    };
+    let mut add = |file: &Path, name: Option<&str>| {
+        if let (Some(name), Ok(text)) = (name, fs::read_to_string(file)) {
+            out.push(Command {
+                name: format!("{before}{name}"),
+                about: about(&text),
+                from,
+            });
+        }
+    };
+    for p in entries("skills") {
+        add(&p.join("SKILL.md"), p.file_name().and_then(|n| n.to_str()));
+    }
+    for p in entries("commands") {
+        if p.extension().is_some_and(|e| e == "md") {
+            add(&p, p.file_stem().and_then(|n| n.to_str()));
+        }
+    }
+}
+
+/// The start of `description` at the top of a skill.
+fn about(text: &str) -> String {
+    let Some(head) = text
+        .strip_prefix("---")
+        .and_then(|t| t.split_once("\n---").map(|(h, _)| h))
+    else {
+        return String::new();
+    };
+    let mut lines = head.lines();
+    let Some(first) = lines.find_map(|l| l.strip_prefix("description:")) else {
+        return String::new();
+    };
+    let mut words = first.trim().to_owned();
+    if matches!(words.as_str(), "" | "|" | ">" | "|-" | ">-") {
+        let more = lines.take_while(|l| l.starts_with(' ')).map(str::trim);
+        words = more.collect::<Vec<_>>().join(" ");
+    }
+    let words = words.trim_matches(['"', '\'']);
+    let short: String = words.chars().take(160).collect();
+    if short.len() < words.len() {
+        format!("{short}…")
+    } else {
+        short
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use serde_json::json;
+    use std::io::Write;
+
+    struct Chat(tempfile::NamedTempFile);
+    impl Chat {
+        fn new() -> Self {
+            Self(tempfile::NamedTempFile::new().unwrap())
+        }
+        fn put(&mut self, uuid: &str, parent: Option<&str>, mut v: Value) {
+            v["uuid"] = json!(uuid);
+            v["parentUuid"] = json!(parent);
+            v["timestamp"] = json!("2026-12-23T10:00:00.5Z");
+            writeln!(self.0, "{v}").unwrap();
+        }
+        fn ask(&mut self, uuid: &str, parent: Option<&str>, text: &str) {
+            let v = json!({"type": "user", "message": {"content": text}});
+            self.put(uuid, parent, v);
+        }
+        fn answer(&mut self, uuid: &str, parent: Option<&str>, text: &str) {
+            let v = json!({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}});
+            self.put(uuid, parent, v);
+        }
+        fn page(&self, before: Option<u64>) -> Page {
+            page(self.0.path(), before).unwrap()
+        }
+    }
+    fn words(items: &[Item]) -> Vec<String> {
+        let text = |i: &Item| match &i.what {
+            What::User { text, .. } => format!("> {text}"),
+            What::Text { text } => text.clone(),
+            What::Note { text } => format!("({text})"),
+            What::Result { text, .. } => format!("= {text}"),
+            other => format!("{other:?}"),
+        };
+        items.iter().map(text).collect()
+    }
+
+    #[test]
+    fn a_chat_reads_from_its_end_and_goes_on() {
+        let mut c = Chat::new();
+        c.ask("a", None, "hello");
+        c.answer("b", Some("a"), "hi");
+        writeln!(c.0, "not json\n{{\"type\":\"mode\"}}").unwrap();
+        let p = c.page(None);
+        assert_eq!(words(&p.items), ["> hello", "hi"]);
+        assert_eq!((p.older, p.next.last.as_deref()), (None, Some("b")));
+        assert_eq!(p.items[0].at % 1000, 500);
+        assert_eq!(more(c.0.path(), &p.next).unwrap(), None);
+        // Half a line is not read yet.
+        write!(c.0, "{{\"type\":").unwrap();
+        assert_eq!(more(c.0.path(), &p.next).unwrap(), None);
+        assert_eq!(c.page(None).next, p.next);
+        writeln!(c.0, "1}}").unwrap();
+        c.ask("c", Some("b"), "more");
+        let m = more(c.0.path(), &p.next).unwrap().unwrap();
+        assert_eq!(
+            (words(&m.items), m.again),
+            (vec!["> more".to_owned()], false)
+        );
+        assert_eq!(more(c.0.path(), &m.next).unwrap(), None);
+    }
+
+    #[test]
+    fn long_chats_come_in_pages_without_gaps() {
+        let mut c = Chat::new();
+        let mut last: Option<String> = None;
+        for n in 0..300 {
+            let (q, a) = (format!("q{n}"), format!("a{n}"));
+            c.ask(&q, last.as_deref(), &q);
+            // Longer than a piece that is read at once.
+            c.answer(
+                &a,
+                Some(&q),
+                &format!("{a} {}", "x".repeat(if n == 150 { 600_000 } else { 9 })),
+            );
+            last = Some(a);
+        }
+        let (mut all, mut before, mut pages) = (Vec::new(), None, 0);
+        loop {
+            let p = c.page(before);
+            let mut now = words(&p.items);
+            now.append(&mut all);
+            all = now;
+            pages += 1;
+            before = p.older;
+            if before.is_none() {
+                break;
+            }
+        }
+        assert_eq!(all.len(), 600);
+        assert_eq!(all[0], "> q0");
+        assert!(all[599].starts_with("a299"));
+        assert!((6..10).contains(&pages), "{pages}");
+    }
+
+    #[test]
+    fn what_was_taken_back_is_not_shown() {
+        let mut c = Chat::new();
+        c.ask("a", None, "one");
+        c.answer("b", Some("a"), "first");
+        c.ask("c", Some("b"), "wrong way");
+        c.answer("d", Some("c"), "lost");
+        let before = c.page(None).next;
+        c.ask("e", Some("b"), "right way");
+        assert!(more(c.0.path(), &before).unwrap().unwrap().again);
+        assert_eq!(
+            words(&c.page(None).items),
+            ["> one", "first", "> right way"]
+        );
+        // An entry that cannot be found hides nothing.
+        c.ask("f", Some("elsewhere"), "go on");
+        assert_eq!(c.page(None).items.len(), 4);
+    }
+
+    #[test]
+    fn everything_that_is_not_a_message() {
+        let user = |text: &str| said(text, 0, None).unwrap();
+        let mine = |text: &str| What::User {
+            text: text.into(),
+            pictures: 0,
+        };
+        assert_eq!(
+            user("<command-name>/model</command-name>\n<command-args>opus</command-args>"),
+            mine("/model opus")
+        );
+        assert_eq!(
+            user("<local-command-stdout>\x1b[1mSet\x1b[0m</local-command-stdout>"),
+            note("Set")
+        );
+        assert_eq!(
+            said("<local-command-stdout></local-command-stdout>", 0, None),
+            None
+        );
+        assert_eq!(
+            user("<task-notification><summary>Tests ended</summary></task-notification>"),
+            note("Tests ended")
+        );
+        assert_eq!(
+            user("[Request interrupted by user]"),
+            note("You stopped Claude")
+        );
+        assert!(matches!(
+            said("do it", 0, Some("peer")),
+            Some(What::Note { .. })
+        ));
+
+        let mut c = Chat::new();
+        c.put(
+            "a",
+            None,
+            json!({"type": "user", "isMeta": true, "message": {"content": "hidden"}}),
+        );
+        c.put("b", Some("a"), json!({"type": "assistant", "message": {"content": [
+            {"type": "thinking", "thinking": ""},
+            {"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "x".repeat(9000)}}]}}));
+        c.put("c", Some("b"), json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "done"}]}}));
+        c.put("d", Some("c"), json!({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "also this", "origin": {"kind": "human"}}}));
+        let items = c.page(None).items;
+        assert_eq!(items.len(), 3);
+        let What::Tool { input, .. } = &items[0].what else {
+            panic!()
+        };
+        assert!(input["command"].as_str().unwrap().len() < 6100);
+        assert_eq!(words(&items[1..]), ["= done", "> also this"]);
+    }
+
+    #[test]
+    fn the_screen_around_the_input_line() {
+        let line = "─".repeat(60);
+        let s = screen(
+            &format!(
+                "● Text with … dots\n\n\x1b[31m✻\x1b[0m Smooshing… (20s · 794 tokens)\n  ⎿  Tip: one\n\n{line} vps-ops ─\n❯ \n{line}\n  Model: Opus\n  auto mode on\n\n  ● main\n  ○ agent  23m\n\n\n"
+            ),
+            None,
+        );
+        assert_eq!(
+            s.work,
+            [
+                "\x1b[31m✻\x1b[0m Smooshing… (20s · 794 tokens)",
+                "  ⎿  Tip: one"
+            ]
+        );
+        assert_eq!(
+            s.foot,
+            [
+                "  Model: Opus",
+                "  auto mode on",
+                "",
+                "  ● main",
+                "  ○ agent  23m"
+            ]
+        );
+        assert_eq!(s.ask, [""; 0]);
+        assert!(s.mark < 1 << 53);
+        let idle = screen(
+            &format!("● Text with … dots\n\n{line}\n❯ \n{line}\n  Model"),
+            None,
+        );
+        assert_eq!((idle.work.len(), idle.foot.len()), (0, 1));
+        let above = |text: &str| screen(&format!("{text}\n{line}\n❯ \n{line}\n  Model"), None).work;
+        let notice = format!("{}✔ Update installed", " ".repeat(34));
+        assert_eq!(
+            above(&format!(
+                "● Text\n\n✻ Waiting for 1 background agent to finish\n{notice}"
+            )),
+            [
+                "✻ Waiting for 1 background agent to finish",
+                notice.as_str()
+            ]
+        );
+        assert_eq!(above(&format!("● Text\n{notice}")), [notice.as_str()]);
+        assert_eq!(above("✻ Worked for 3s · done 12:18 PM\n").len(), 1);
+        // Something was said since.
+        assert_eq!(above("✻ Worked for 3s\n\n❯ next\n\n● Text\n"), [""; 0]);
+
+        let s = screen(
+            &format!("● Text\n\n{line}\n Run this?\n\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n"),
+            None,
+        );
+        assert_eq!(
+            s.ask,
+            [
+                " Run this?",
+                "",
+                " ❯ 1. Yes",
+                "   2. No",
+                "",
+                " Esc to cancel"
+            ]
+        );
+        assert!(s.foot.is_empty());
+    }
+
+    /// Screens of Claude Code 2.1.358, and what the page gets of each. `WRITE_SCREENS=1` writes the latter.
+    #[test]
+    fn questions_on_real_screens() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/screens");
+        let mut seen = 0;
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "txt") {
+                continue;
+            }
+            let s = screen(&fs::read_to_string(&path).unwrap(), None);
+            assert!(s.foot.is_empty() && s.work.is_empty(), "{path:?}");
+            let ask = s.ask.join("\n") + "\n";
+            let wanted = path.with_extension("ask");
+            if std::env::var_os("WRITE_SCREENS").is_some() {
+                fs::write(&wanted, &ask).unwrap();
+            }
+            assert_eq!(ask, fs::read_to_string(&wanted).unwrap(), "{path:?}");
+            seen += 1;
+        }
+        assert!(seen >= 11);
+    }
+
+    #[test]
+    fn what_a_chat_is_a_copy_of() {
+        let of = |line: &str| origin(line.replace(' ', "\0").as_bytes()).map(|c| c.0);
+        assert_eq!(
+            of("claude --resume ab-1 --fork-session").as_deref(),
+            Some("ab-1")
+        );
+        assert_eq!(
+            of("claude --fork-session --resume=ab-1 -n x").as_deref(),
+            Some("ab-1")
+        );
+        assert_eq!(of("claude --resume ab-1"), None);
+        assert_eq!(of("claude --fork-session --resume"), None);
+    }
+
+    #[test]
+    fn agents_below_the_input_line() {
+        let foot = |lines: &[&str]| lines.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let a = agents(&foot(&[
+            "  ● my own status line",
+            "  \x1b[33m⏵⏵ auto mode on\x1b[0m · 3 background tasks · ← 9 agents · ↓ to manage",
+            "",
+            "  \x1b[1m● main\x1b[0m",
+            "  ◯ general-purpose  One: sleep 45 then done        11s · ↓ 35.2k tokens",
+            "  ◯ general-purpose  Measuring agent opera… 5h 32m 29s · ↓ 210.9k tokens",
+        ]));
+        assert!(!a.focused && !a.stoppable);
+        assert_eq!(a.rows.len(), 3);
+        assert!(a.rows[0].here && !a.rows[1].here);
+        assert_eq!(a.rows[1].label, "general-purpose  One: sleep 45 then done");
+        assert_eq!(a.find(2, "general-purpose  One: sleep 45 th…", 9), Some(1));
+        // It does something else by now, or another one took its place.
+        assert_eq!(a.find(1, "general-purpose  Two", 3), Some(1));
+        assert_eq!(a.find(1, "general-purpose  Two", 4), None);
+        assert_eq!(a.find(1, "Explore  Two", 3), None);
+        assert_eq!(a.rows[2].label, "general-purpose  Measuring agent opera…");
+        let a = agents(&foot(&[
+            "  enter to view · x to stop · ctrl+x ctrl+k to stop all agents",
+            "",
+            "  ● main",
+            "❯ ◯ general-purpose  One: sleep 45 then done   13s",
+        ]));
+        assert!(a.focused && a.stoppable && a.rows[1].marked);
+        assert!(
+            agents(&foot(&[
+                "  ⏵⏵ auto mode on · 1 shell · enter to view tasks"
+            ]))
+            .focused
+        );
+        assert_eq!(agents(&foot(&["  ⏸ manual mode on"])), Agents::default());
+        assert_eq!(agents(&[]), Agents::default());
+    }
+
+    #[test]
+    fn a_long_list_of_agents_scrolls() {
+        let foot = |lines: &[&str]| lines.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let a = agents(&foot(&[
+            "  ⏵⏵ auto mode on · 8 background tasks · ← 2 agents · ↓ to manage",
+            "",
+            "  ● main",
+            "  ○ general-purpose  Waiting for fixed build      6m 36s · ↓ 299.1k tokens",
+            "  ○ general-purpose  Reading route gate tests      1m 8s · ↓ 208.3k tokens",
+            "  ↓ 1 more",
+            "",
+        ]));
+        assert_eq!((a.rows.len(), a.above, a.below, a.total()), (3, 0, 1, 4));
+        assert_eq!(a.find(3, "", 4), Some(3));
+        assert_eq!(a.find(4, "", 4), None);
+        let a = agents(&foot(&[
+            "  enter to view · x to stop · ctrl+x ctrl+k to stop all agents",
+            "",
+            "  ● main                                                  ↑ 2 more",
+            "  ◯ general-purpose  T3                         8s · ↓ 35.3k tokens",
+            "❯ ◯ general-purpose  T4                         8s · ↓ 35.3k tokens",
+        ]));
+        assert_eq!((a.above, a.below, a.marked()), (2, 0, Some(4)));
+        assert_eq!(a.rows[0].label, "main");
+        assert_eq!(a.find(1, "general-purpose  T4", 5), Some(1));
+        assert_eq!(a.find(1, "general-purpose  T4", 6), Some(4));
+        assert_eq!(a.find(3, "", 5), Some(3));
+    }
+
+    #[test]
+    fn the_title_above_the_input_line() {
+        let text = "────────── old ─\nhello\n\x1b[2m──────────────── Write M3c part A: env ─\x1b[0m\n❯ \n────────────────\n  ● main";
+        assert_eq!(title_above(text).as_deref(), Some("Write M3c part A: env"));
+        assert_eq!(title_above("──────────\n❯ \n──────────"), None);
+    }
+
+    #[test]
+    fn an_agent_has_its_own_messages() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("projects/-w");
+        let agents = project.join("c1/subagents");
+        fs::create_dir_all(&agents).unwrap();
+        let said = |agent: bool, text: &str| {
+            json!({"type": "user", "uuid": text, "isSidechain": agent, "message": {"content": text}}).to_string() + "\n"
+        };
+        fs::write(
+            project.join("c1.jsonl"),
+            said(false, "mine") + &said(true, "old agent"),
+        )
+        .unwrap();
+        fs::write(agents.join("agent-a1.jsonl"), said(true, "do it")).unwrap();
+        fs::write(
+            agents.join("agent-a1.meta.json"),
+            r#"{"agentType":"general-purpose","description":"Measuring agent operations"}"#,
+        )
+        .unwrap();
+        let find = |id: &str| file([dir.path()].into_iter(), &ChatId(id.into()));
+        let main = find("c1").unwrap();
+        let id = agent_chat(&main, "general-purpose  Measuring agent opera…").unwrap();
+        assert_eq!(id.0, "c1/agent-a1");
+        assert_eq!(agent_chat(&main, "general-purpose  Another"), None);
+        assert_eq!(page(&main, None).unwrap().items.len(), 1);
+        let own = page(&find(&id.0).unwrap(), None).unwrap();
+        assert_eq!(own.items.len(), 1);
+        for bad in ["c1/../c1", "c1/", "/agent-a1", "c1/subagents/agent-a1"] {
+            assert_eq!(find(bad), None);
+        }
+    }
+
+    #[test]
+    fn only_ids_name_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("projects/-home-x");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join("ab-1.jsonl"), "").unwrap();
+        fs::write(dir.path().join("projects/secret.jsonl"), "").unwrap();
+        let find = |id: &str| file([dir.path()].into_iter(), &ChatId(id.into()));
+        assert_eq!(find("ab-1"), Some(project.join("ab-1.jsonl")));
+        for bad in ["../secret", "", "ab.1", "nobody"] {
+            assert_eq!(find(bad), None);
+        }
+    }
+
+    #[test]
+    fn folders_of_earlier_chats() {
+        // Not below the temporary folder: those are left out.
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let (shop, docs) = (dir.path().join("shop"), dir.path().join("docs"));
+        fs::create_dir_all(&shop).unwrap();
+        fs::create_dir_all(&docs).unwrap();
+        let chat = |project: &str, name: &str, cwd: &Path, age: u64| {
+            let project = dir.path().join("projects").join(project);
+            fs::create_dir_all(&project).unwrap();
+            let path = project.join(name);
+            let text =
+                format!("{{\"type\":\"mode\"}}\n{{\"cwd\":{cwd:?}}}\n{{\"cwd\":\"/etc\"}}\n");
+            fs::write(&path, text).unwrap();
+            let at = SystemTime::now() - std::time::Duration::from_secs(age);
+            File::options()
+                .append(true)
+                .open(path)
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+        };
+        chat("a", "old.jsonl", &docs, 900);
+        chat("b", "1.jsonl", &shop, 500);
+        chat("b", "2.jsonl", &shop, 5);
+        chat("c", "3.jsonl", &dir.path().join("gone"), 1);
+        chat("d", "4.jsonl", &std::env::temp_dir(), 1);
+        fs::create_dir_all(dir.path().join("projects/empty")).unwrap();
+        let found = folders([dir.path()].into_iter());
+        let paths: Vec<_> = found.iter().map(|r| Path::new(&r.path)).collect();
+        assert_eq!(paths, [&shop, &docs]);
+        assert!(found[0].at > found[1].at);
+    }
+
+    #[test]
+    fn earlier_chats_of_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("projects/-w-my-shop");
+        fs::create_dir_all(&project).unwrap();
+        let chat = |id: &str, cwd: &str, rest: &str, age: u64| {
+            let path = project.join(format!("{id}.jsonl"));
+            fs::write(&path, format!("{{\"cwd\":\"{cwd}\"}}\n{rest}\n")).unwrap();
+            let at = SystemTime::now() - std::time::Duration::from_secs(age);
+            let file = File::options().append(true).open(path).unwrap();
+            file.set_modified(at).unwrap();
+        };
+        let named = r#"{"customTitle":"old"}
+{"customTitle":"work"}
+{"aiTitle":"Fix the cart"}"#;
+        chat("a", "/w/my-shop", named, 50);
+        chat("b", "/w/my-shop", r#"{"lastPrompt":"hello"}"#, 5);
+        chat("c", "/w/my/shop", named, 1);
+        chat("d", "/w/my-shop", r#"{"type":"mode"}"#, 1);
+        let found = earlier(dir.path(), "/w/my-shop");
+        let found: Vec<_> = found.iter().map(|e| (&*e.id.0, &*e.title)).collect();
+        assert_eq!(found, [("b", "hello"), ("a", "work")]);
+        assert!(earlier(dir.path(), "/nowhere").is_empty());
+    }
+
+    #[test]
+    fn what_was_typed_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let lines = [
+            r#"{"display":"first","project":"/w","sessionId":"me"}"#,
+            r#"{"display":"look [Pasted text #1 +2 lines]","pastedContents":{"1":{"content":"a\nb"}},"project":"/w","sessionId":"me"}"#,
+            r#"{"display":"gone [Pasted text #1 +2 lines]","pastedContents":{},"project":"/w","sessionId":"me"}"#,
+            r#"{"display":"first","project":"/w","sessionId":"you"}"#,
+            r#"{"display":"theirs","project":"/w","sessionId":"you"}"#,
+            r#"{"display":"elsewhere","project":"/x","sessionId":"me"}"#,
+        ];
+        fs::write(dir.path().join("history.jsonl"), lines.join("\n")).unwrap();
+        let found = typed(dir.path(), &ChatId("me".into()), "/w");
+        assert_eq!(found, ["look a\nb", "first", "theirs"]);
+    }
+
+    #[test]
+    fn commands_and_skills() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |path: &str, text: &str| {
+            let p = dir.path().join(path);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        put(
+            "p/skills/ship/SKILL.md",
+            "---\nname: ship\ndescription: >\n  Sends it\n  out\n---\n",
+        );
+        put("p/commands/hi.md", "Say hi");
+        put(
+            "w/.claude/commands/hi.md",
+            "---\ndescription: \"Hi here\"\n---\n",
+        );
+        put(
+            "plug/skills/x/SKILL.md",
+            "---\ndescription: From a plugin\n---\n",
+        );
+        let at = dir.path().join("plug");
+        put(
+            "p/plugins/installed_plugins.json",
+            &json!({"plugins": {"pl@m": [{"installPath": at}]}}).to_string(),
+        );
+        let all = commands(&dir.path().join("p"), &dir.path().join("w"));
+        let all: Vec<_> = all
+            .iter()
+            .map(|c| (c.name.as_str(), c.about.as_str()))
+            .collect();
+        assert_eq!(
+            all,
+            [
+                ("hi", "Hi here"),
+                ("pl:x", "From a plugin"),
+                ("ship", "Sends it out")
+            ]
+        );
+    }
+
+    /// Times reading a real chat. Prints sizes and counts only.
+    #[test]
+    #[ignore]
+    fn speed() {
+        let path = PathBuf::from(std::env::var("CHAT").unwrap());
+        for _ in 0..2 {
+            let t = std::time::Instant::now();
+            let p = page(&path, None).unwrap();
+            let took = t.elapsed();
+            let size = serde_json::to_vec(&p).unwrap().len();
+            println!(
+                "{} items, {size} bytes, {took:?}, more: {}",
+                p.items.len(),
+                p.older.is_some()
+            );
+        }
+    }
+}

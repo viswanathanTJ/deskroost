@@ -1,0 +1,30 @@
+
+  ✉ You've got mail · a letter from the Claude Code team ·
+  /letter to open
+
+❯ Use AskUserQuestion once: a long question of 25 words
+  about which database to use, 3 options with a preview
+  field each, and descriptions of 15 words
+
+────────────────────────────────────────────────────────────
+  Ask · Database
+
+  │ Which database should our new service use to store
+  │ customer orders, considering transaction guarantees,
+  │ horizontal scale, reporting queries, and our team's
+  │ existing familiarity with tools?
+  ❯ 1. PostgreSQL (Recommended)
+       Mature relational database with strong ACID
+       transactions, rich SQL support, and a wide
+       ecosystem.
+    2. MongoDB
+       Document database with flexible schemas and
+       horizontal sharding, suited to evolving data models
+       and simple scaling.
+    3. DynamoDB
+       Fully managed key-value and document store with
+       predictable latency at any scale but limited query
+       flexibility.
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

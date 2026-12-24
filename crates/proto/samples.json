@@ -1,0 +1,703 @@
+{
+  "frames": [
+    [
+      0,
+      1,
+      17,
+      112,
+      1,
+      27,
+      91,
+      51,
+      49,
+      109,
+      255
+    ],
+    [
+      0,
+      1,
+      17,
+      112,
+      6,
+      1,
+      27,
+      91,
+      51,
+      49,
+      109,
+      255
+    ],
+    [
+      0,
+      1,
+      17,
+      112,
+      2
+    ],
+    [
+      0,
+      1,
+      17,
+      112,
+      3,
+      27,
+      91,
+      51,
+      49,
+      109,
+      255
+    ],
+    [
+      0,
+      1,
+      17,
+      112,
+      4,
+      0,
+      157,
+      0,
+      44,
+      27,
+      91,
+      51,
+      49,
+      109,
+      255
+    ],
+    [
+      0,
+      1,
+      17,
+      112,
+      5
+    ],
+    [
+      0,
+      1,
+      17,
+      112,
+      7,
+      0,
+      157,
+      0,
+      44
+    ],
+    [
+      0,
+      1,
+      17,
+      112,
+      7
+    ]
+  ],
+  "messages": [
+    {
+      "pcs": [
+        {
+          "id": "a",
+          "last_seen": null,
+          "name": "lark",
+          "online": true,
+          "os": "Ubuntu"
+        }
+      ],
+      "type": "pcs"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": {
+            "sessions": [
+              {
+                "id": "$0",
+                "name": "main",
+                "other_clients": 1,
+                "windows": [
+                  {
+                    "active": true,
+                    "cols": 120,
+                    "id": "@0",
+                    "index": 1,
+                    "name": "api",
+                    "panes": [
+                      {
+                        "active": true,
+                        "cols": 120,
+                        "command": "claude",
+                        "cwd": "/srv/api",
+                        "id": "%1",
+                        "left": 0,
+                        "pid": 42,
+                        "rows": 40,
+                        "title": "api",
+                        "top": 0
+                      }
+                    ],
+                    "rows": 40
+                  }
+                ]
+              }
+            ]
+          },
+          "op": "tmux"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": [
+            {
+              "cwd": "/srv/api",
+              "id": null,
+              "model": "claude-opus-5-6",
+              "name": "works",
+              "pane": "%1",
+              "pid": 42,
+              "profile": "work",
+              "rss_bytes": 536870912,
+              "state": "unknown",
+              "state_since": null
+            }
+          ],
+          "op": "chats"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": [
+            {
+              "chat": "c",
+              "hour": 3600000,
+              "model": "claude-opus-5-6",
+              "profile": "work",
+              "project": "/srv/api",
+              "tokens": {
+                "cache_read": 3,
+                "cache_write": 4,
+                "input": 1,
+                "output": 2,
+                "replies": 5
+              }
+            }
+          ],
+          "op": "usage"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": [
+            {
+              "five_hour": {
+                "resets_at": 9,
+                "used_percent": 12.5
+              },
+              "profile": "work",
+              "seven_day": null,
+              "updated_at": 1
+            }
+          ],
+          "op": "limits"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": {
+            "at": 1,
+            "cores_percent": [
+              12.5
+            ],
+            "cpu_percent": 12.5,
+            "cpu_temp_c": null,
+            "drives": [
+              {
+                "available": 40,
+                "device": "sda1",
+                "fs": "ext4",
+                "mount": "/",
+                "read_bps": 1,
+                "total": 100,
+                "write_bps": null
+              }
+            ],
+            "fans": [],
+            "gpu_percent": null,
+            "load1": null,
+            "mem_available": 8589934592,
+            "mem_total": 17179869184,
+            "nets": [
+              {
+                "kind": "wifi",
+                "name": "wlan0",
+                "rx_bps": 1,
+                "rx_total": 5,
+                "tx_bps": null,
+                "tx_total": 6,
+                "up": true
+              }
+            ],
+            "swap_total": 0,
+            "swap_used": 0,
+            "temps": [
+              {
+                "name": "Processor",
+                "value": 61.0
+              }
+            ]
+          },
+          "op": "sample"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": [
+            {
+              "app": "Node",
+              "cpu_percent": 150.5,
+              "name": "node",
+              "pid": 1,
+              "ppid": 0,
+              "read_bps": null,
+              "rss_bytes": 4096,
+              "start_ticks": 7,
+              "user": "me",
+              "write_bps": 0
+            }
+          ],
+          "op": "processes"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": {
+            "resolution": "quarter",
+            "samples": [
+              {
+                "at": 1,
+                "cores_percent": [
+                  12.5
+                ],
+                "cpu_percent": 12.5,
+                "cpu_temp_c": null,
+                "drives": [
+                  {
+                    "available": 40,
+                    "device": "sda1",
+                    "fs": "ext4",
+                    "mount": "/",
+                    "read_bps": 1,
+                    "total": 100,
+                    "write_bps": null
+                  }
+                ],
+                "fans": [],
+                "gpu_percent": null,
+                "load1": null,
+                "mem_available": 8589934592,
+                "mem_total": 17179869184,
+                "nets": [
+                  {
+                    "kind": "wifi",
+                    "name": "wlan0",
+                    "rx_bps": 1,
+                    "rx_total": 5,
+                    "tx_bps": null,
+                    "tx_total": 6,
+                    "up": true
+                  }
+                ],
+                "swap_total": 0,
+                "swap_used": 0,
+                "temps": [
+                  {
+                    "name": "Processor",
+                    "value": 61.0
+                  }
+                ]
+              }
+            ]
+          },
+          "op": "history"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": {
+            "at": 1,
+            "processes": [
+              {
+                "app": "Node",
+                "cpu_percent": 150.5,
+                "name": "node",
+                "pid": 1,
+                "ppid": 0,
+                "read_bps": null,
+                "rss_bytes": 4096,
+                "start_ticks": 7,
+                "user": "me",
+                "write_bps": 0
+              }
+            ]
+          },
+          "op": "processes_at"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": "%1",
+          "op": "created"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 2,
+      "result": {
+        "Err": {
+          "code": "not_found",
+          "message": "pane %9"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "result": {
+        "Ok": null
+      },
+      "stream": 3,
+      "type": "opened"
+    },
+    {
+      "result": {
+        "Err": {
+          "code": "offline"
+        }
+      },
+      "stream": 3,
+      "type": "opened"
+    },
+    {
+      "event": {
+        "data": {
+          "sessions": [
+            {
+              "id": "$0",
+              "name": "main",
+              "other_clients": 1,
+              "windows": [
+                {
+                  "active": true,
+                  "cols": 120,
+                  "id": "@0",
+                  "index": 1,
+                  "name": "api",
+                  "panes": [
+                    {
+                      "active": true,
+                      "cols": 120,
+                      "command": "claude",
+                      "cwd": "/srv/api",
+                      "id": "%1",
+                      "left": 0,
+                      "pid": 42,
+                      "rows": 40,
+                      "title": "api",
+                      "top": 0
+                    }
+                  ],
+                  "rows": 40
+                }
+              ]
+            }
+          ]
+        },
+        "event": "tmux"
+      },
+      "pc": "a",
+      "type": "event"
+    },
+    {
+      "event": {
+        "data": [
+          {
+            "cwd": "/srv/api",
+            "id": null,
+            "model": "claude-opus-5-6",
+            "name": "works",
+            "pane": "%1",
+            "pid": 42,
+            "profile": "work",
+            "rss_bytes": 536870912,
+            "state": "unknown",
+            "state_since": null
+          }
+        ],
+        "event": "chats"
+      },
+      "pc": "a",
+      "type": "event"
+    },
+    {
+      "event": {
+        "data": [
+          {
+            "five_hour": {
+              "resets_at": 9,
+              "used_percent": 12.5
+            },
+            "profile": "work",
+            "seven_day": null,
+            "updated_at": 1
+          }
+        ],
+        "event": "limits"
+      },
+      "pc": "a",
+      "type": "event"
+    },
+    {
+      "event": {
+        "data": {
+          "at": 1,
+          "cores_percent": [
+            12.5
+          ],
+          "cpu_percent": 12.5,
+          "cpu_temp_c": null,
+          "drives": [
+            {
+              "available": 40,
+              "device": "sda1",
+              "fs": "ext4",
+              "mount": "/",
+              "read_bps": 1,
+              "total": 100,
+              "write_bps": null
+            }
+          ],
+          "fans": [],
+          "gpu_percent": null,
+          "load1": null,
+          "mem_available": 8589934592,
+          "mem_total": 17179869184,
+          "nets": [
+            {
+              "kind": "wifi",
+              "name": "wlan0",
+              "rx_bps": 1,
+              "rx_total": 5,
+              "tx_bps": null,
+              "tx_total": 6,
+              "up": true
+            }
+          ],
+          "swap_total": 0,
+          "swap_used": 0,
+          "temps": [
+            {
+              "name": "Processor",
+              "value": 61.0
+            }
+          ]
+        },
+        "event": "sample"
+      },
+      "pc": "a",
+      "type": "event"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "op": "done"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "id": 1,
+      "result": {
+        "Ok": {
+          "data": {
+            "is": "done"
+          },
+          "op": "files"
+        }
+      },
+      "type": "reply"
+    },
+    {
+      "event": {
+        "data": {
+          "awake": {
+            "auto": false,
+            "battery": null,
+            "held": false,
+            "keep": null,
+            "lid": false,
+            "low_battery": false,
+            "problem": null,
+            "screen": false,
+            "screen_unsupported": false,
+            "stopped": null,
+            "until": null
+          },
+          "can": {
+            "fix": null,
+            "power_off": "unknown",
+            "restart": "unknown",
+            "suspend": "unknown"
+          },
+          "history": [],
+          "others": [],
+          "pending": [],
+          "runs_hub": false,
+          "schedules": [],
+          "zone": null
+        },
+        "event": "power"
+      },
+      "pc": "a",
+      "type": "event"
+    }
+  ],
+  "requests": [
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "op": "tmux"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "from": 1,
+        "op": "usage",
+        "to": 2
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "at": 1,
+        "op": "processes_at"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "beside": "%1",
+        "folder": null,
+        "op": "new_window",
+        "session": "$0"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "beside": "%1",
+        "folder": null,
+        "op": "new_session"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "beside": null,
+        "folder": "/home",
+        "op": "new_shell"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "below": true,
+        "op": "split_pane",
+        "pane": "%1"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "op": "close_window",
+        "window": "@0"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "op": "close_pane",
+        "pane": "%1"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "force": false,
+        "op": "end_process",
+        "pid": 1,
+        "start_ticks": 2
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "do": "state",
+        "op": "files"
+      },
+      "type": "request"
+    }
+  ]
+}

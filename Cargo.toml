@@ -1,0 +1,69 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+flate2 = "1"
+deskroost-proto = { path = "crates/proto" }
+deskroost-tmux = { path = "crates/tmux" }
+deskroost-claude = { path = "crates/claude" }
+deskroost-metrics = { path = "crates/metrics" }
+deskroost-hub = { path = "crates/hub" }
+deskroost-files = { path = "crates/files" }
+deskroost-space = { path = "crates/space" }
+deskroost-power = { path = "crates/power" }
+deskroost-alerts = { path = "crates/alerts" }
+deskroost-screen = { path = "crates/screen" }
+deskroost-shell = { path = "crates/shell" }
+anyhow = "1"
+argon2 = { version = "0.5", features = ["std"] }
+async-trait = "0.1"
+base64 = "0.22"
+axum = { version = "0.8", features = ["ws", "macros"] }
+bytes = { version = "1", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+libc = "0.2"
+rand = "0.8"
+ring = "0.17"
+rusqlite = { version = "0.32", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+tempfile = "3"
+thiserror = "2"
+time = { version = "0.3", features = ["formatting", "parsing", "serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "sync", "time", "net", "signal", "fs"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+toml = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["fs", "set-header", "compression-gzip"] }
+tracing = "0.1"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.release]
+lto = "thin"
+strip = true
+
+# Unoptimised, they are so slow that the tests with a flood of output run into time limits.
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.zlib-rs]
+opt-level = 3

@@ -1,0 +1,37 @@
+/* Browse: only what app.css does not have. */
+html:not(.phone) dialog.pop.ctx{width:250px}
+.brtools{padding-top:0;flex-wrap:nowrap;min-height:0}
+.brcrumbs{gap:2px;flex:1 1 200px;overflow:hidden}
+.brcrumbs .btn{padding:0 10px;flex:0 1 auto;min-width:0} .brcrumbs .btn.icon{flex:none;width:var(--hit);padding:0}
+.brcrumb{display:flex;align-items:center;gap:2px;min-width:0;flex:0 1 auto} .brcrumb:last-child{flex-shrink:.3}
+.brcrumb .btn[aria-current]{color:var(--fg);font-weight:650}
+.brsearch{flex:0 1 260px;padding-right:4px}
+.brsearch input:focus-visible{outline:none}
+.brclear{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:6px} .brclear:hover{color:var(--fg);background:var(--s2)}
+.brbar{display:flex;align-items:center;gap:12px;padding:6px 20px;margin:0 8px 6px;background:var(--s1);border-radius:var(--r);font-size:var(--fs2);color:var(--fg2);flex:none}
+.brcenter{justify-content:center;margin-top:16px}
+.flistw .frow{height:var(--row);overflow:hidden}
+.frow .chk{pointer-events:auto}
+.fhead>.r button{width:100%;text-align:right}
+.brname{display:grid;min-width:0;line-height:1.3} .brname small{font-size:var(--fs2)}
+html.compact .brname{display:flex;gap:10px;align-items:baseline}
+.brlock{flex:none;display:flex} .brlock .ic{width:14px;height:14px}
+.brdrop{outline:2px dashed var(--blue);outline-offset:-6px;border-radius:var(--r2)}
+.brwork{flex:none;display:grid;gap:4px;margin:0 8px 8px;padding:6px;background:var(--s1);border-radius:var(--r2);max-height:40%;overflow:auto}
+.brjob{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:4px 6px 4px 12px;min-height:40px}
+.brjob>.grow{flex:1 1 160px} .brjob .prog{flex:0 1 180px}
+.brsub{flex-basis:100%;display:flex;align-items:center;gap:10px;padding-left:32px;font-size:var(--fs2);overflow-wrap:anywhere}
+.brnames{display:grid;gap:4px} .brnames>div{display:flex;align-items:center;gap:10px;min-height:28px;min-width:0}
+.brtick{min-height:var(--hit);cursor:pointer}
+.brplaces{display:flex;gap:6px;padding:0 20px 8px;flex-wrap:wrap;flex:none} .brplaces .btn[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+.brpath{display:flex;align-items:center;gap:6px;padding:0 20px 0 12px;flex:none;min-width:0}
+.brfolders{flex:1 1 320px;min-height:120px;overflow:auto;align-content:start}
+.brfolders .li{flex:none}
+.brside{overflow:auto;padding:0 8px 16px} .brside h3{font-size:var(--fs2);color:var(--mut);padding:12px 12px 6px}
+.db p{overflow-wrap:anywhere}
+html.phone .brtools{flex-wrap:wrap} html.phone .brcrumbs{flex-basis:100%} html.phone .brsearch{flex:1 1 140px}
+html.phone .brclear{width:44px;height:44px}
+html.phone .frow{touch-action:pan-y;-webkit-touch-callout:none}
+html.phone .fhead>span button{width:100%} html.phone .fhead>span:first-of-type button{text-align:left}
+html.phone .brsub .btn{width:44px;height:44px}
+html.phone .selbar{gap:4px} html.phone .selbar .btn{padding:0 10px}

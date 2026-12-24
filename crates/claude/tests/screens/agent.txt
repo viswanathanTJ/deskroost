@@ -1,0 +1,22 @@
+● Everything works.
+
+──────────────────────────────────────────────────────────────
+ Bash command · from the general-purpose agent   ctrl+x r to report
+ Read the result and fix the driver
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ cat /tmp/tasks/br3.output; grep -n "since\|cursor" /home/me/sho
+ │ p/journal.rs | head -12
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ A variable in this command can't be checked before it runs
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these
+      prompts for you
+   3. No
+
+ tab to amend · ctrl+x ctrl+k twice to stop background a… · esc to cancel
+────────────────────────────────────────────────── vps-ops ─
+

@@ -1,0 +1,30 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   /home/me/projects/web/shops/europe/checkout-service-back
+
+  ✉ You've got mail · a letter from the Claude Code team · /letter to open
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Resume session (1 of 10)
+
+  ⌕ type to search
+    work
+
+  ❯ Background sleep test
+    5 minutes ago · HEAD · 478.3KB
+
+    AskUserQuestion tea and fruit test
+    39 minutes ago · HEAD · 486.3KB
+
+    Beverage and fruit preferences
+    47 minutes ago · HEAD · 489.1KB
+
+    Background sleep and AskUserQuestion test
+    48 minutes ago · HEAD · 464.1KB
+
+    Background sleep, task list, and questions test
+    54 minutes ago · HEAD · 476.7KB
+    ↓ 5 more
+
+  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show
+  current branch · ctrl+r to rename · ctrl+e to archive · esc to close

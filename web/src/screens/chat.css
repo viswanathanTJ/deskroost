@@ -1,0 +1,119 @@
+/* one Claude chat as text */
+.talk{display:grid;grid-template-columns:clamp(220px,21vw,310px) minmax(0,1fr);height:100%;min-height:0}
+html.phone .talk{grid-template-columns:minmax(0,1fr)}
+.tlist{border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+.tlist header{display:flex;gap:8px;padding:12px}
+.tlrows{flex:1;overflow:auto;padding:0 8px 12px} .tlrows p{padding:8px}
+.tlrow{display:flex;align-items:center}
+.tlrow>button:first-child{display:flex;gap:9px;align-items:center;flex:1;text-align:left;padding:9px 10px 9px 6px;border-radius:var(--r);min-width:0}
+.tlrow>button:first-child:hover{background:var(--s1)} .tlrow>button[aria-current=true]:first-child{background:var(--s2)}
+.tlnum{width:14px;text-align:right;color:var(--mut);font-size:var(--fs2)} [aria-current=true]>.tlnum{color:var(--blue)}
+.tlrow .two{min-width:0;display:grid} .tlrow b{font-weight:550} .tlrow small,.tlrow time{color:var(--mut);font-size:var(--fs2)}
+.tlname{display:flex;gap:8px;align-items:baseline;min-width:0} .tlname b{flex:1;min-width:0} .tlname time{white-space:nowrap}
+.tlist footer:empty{display:none} .tlist footer{border-top:1px solid var(--bd);padding:6px 8px}
+.tlpc{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:var(--r);text-align:left;min-width:0} .tlpc:hover{background:var(--s1)}
+.tlpc small{color:var(--mut)} .tlpc svg.ic{width:16px;height:16px;color:var(--mut)}
+.tnone{display:grid;place-content:center;justify-items:center;gap:14px;color:var(--mut)}
+html.phone .tlist{border:0} html.phone .tlrow>button:first-child,html.phone .tlpc{min-height:60px} html.phone .tlnum{display:none}
+.tconv{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0}
+.thead{display:flex;align-items:center;gap:4px;padding:6px 12px 6px 18px;border-bottom:1px solid var(--bd);min-width:0}
+.thead h1{font-size:calc(var(--fs) + 2px)} .thead .two{display:grid;min-width:0} .thead .btn{gap:6px}
+html.phone .thead{padding:2px 4px}
+.tscroll{overflow:auto;overscroll-behavior:contain;overflow-anchor:none;outline:none}
+.tmsgs{max-width:880px;margin:0 auto;padding:20px 12px;display:flex;flex-direction:column;gap:14px;font-size:calc(var(--fs) + 1px);line-height:1.6}
+html.phone .tmsgs{padding:14px 6px}
+/* What is out of sight is not laid out, so long chats scroll as short ones do. */
+.tturn,.tsteps,.tmore{content-visibility:auto;contain-intrinsic-size:auto 90px;min-width:0}
+.tai{position:relative;min-width:0}
+.tai .md,.tmore .md{padding:0;max-width:none;margin:0;font-size:inherit;overflow-wrap:break-word}
+.tai .md>:first-child{margin-top:0} .tai .md>:last-child{margin-bottom:0}
+.talk .md pre{margin:0 0 1em}
+.tlink{position:absolute;width:78px;height:26px;border-radius:7px;background:var(--s3);color:var(--fg);font-size:var(--fs2)} .tlink:hover{background:var(--blue);color:var(--on)}
+
+.tnote{text-align:center;color:var(--mut);font-size:var(--fs2)}
+.tmore summary{cursor:pointer;color:var(--mut);font-size:var(--fs2)} .tmore[open] summary{margin-bottom:8px}
+.talk pre{margin:0;font:calc(var(--fs) - 1px)/1.5 var(--mono);overflow:auto}
+.tmore>pre,.tbody pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px}
+.tbody pre{background:var(--bar);border-radius:var(--r);padding:9px 12px}
+.tdiff{padding:9px 0!important} .tdiff span{display:block;padding:0 12px} .tdiff .add{background:color-mix(in srgb,var(--green) 15%,transparent)} .tdiff .del{background:color-mix(in srgb,var(--red) 15%,transparent)}
+.tfoot{position:relative;padding:0 24px 8px;max-width:928px;width:100%;margin:0 auto;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+html.phone .tfoot{padding:0 8px 8px}
+.tdown{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 10px);background:var(--s2);border-radius:20px;box-shadow:var(--shadow);z-index:2}
+.tbox{position:relative;border:1px solid var(--ctl);border-radius:14px;background:var(--s1)} .tbox:focus-within{border-color:var(--blue)}
+.tbox textarea{display:block;width:100%;resize:none;border:0;background:none;outline:none;padding:12px 15px 4px;max-height:36vh;font-size:calc(var(--fs) + 1px);line-height:1.5} html.phone .tbox textarea{font-size:16px}
+.ttools{display:flex;align-items:center;gap:2px;padding:2px 6px 6px} .ttools .btn{font-size:var(--fs2)}
+.tstop{background:var(--red);color:var(--on);border-color:var(--red)}
+.tmenu{position:absolute;left:0;right:0;bottom:calc(100% + 8px);max-height:min(360px,46vh);overflow:auto;background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r2);box-shadow:var(--shadow);padding:6px;z-index:5}
+.tmenu button{display:grid;grid-template-columns:minmax(130px,auto) minmax(0,1fr);gap:14px;width:100%;text-align:left;padding:6px 10px;border-radius:var(--r);align-items:center} .tmenu button:hover{background:var(--s2)} .tmenu button[aria-selected=true]{background:var(--s3)}
+html.phone .tmenu button{min-height:44px;grid-template-columns:auto minmax(0,1fr)}
+.tended{border:1px solid var(--bd2);border-radius:var(--r2);padding:10px 14px;color:var(--fg2)}
+.tpics{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px 0} .tme .tpics{padding:0 0 6px}
+.tpics img{display:block;height:64px;max-width:160px;object-fit:cover;border-radius:8px;border:1px solid var(--bd2)} .tpics>span{position:relative} .tpics .coming img{opacity:.45}
+.tpics button{position:absolute;top:-7px;right:-7px;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:var(--s3);border:1px solid var(--bd2);color:var(--fg)} .tpics button svg.ic{width:13px;height:13px}
+html.phone .tpics button{width:32px;height:32px;top:-10px;right:-10px} .tbox.over{outline:2px dashed var(--blue);outline-offset:3px}
+/* The chat reads like Claude's own screen: what you wrote as a bar, a dot before all the rest. */
+.tturn{flex:none;position:relative;display:grid;grid-template-columns:20px minmax(0,1fr)} .tturn.mine{grid-template-columns:minmax(0,1fr)}
+.tbullet{flex:none;width:8px;height:8px;border-radius:50%;background:var(--fg2);align-self:start;margin:calc(.8em - 4px) 0 0 2px}
+.tbullet.good{background:var(--green)} .tbullet.bad{background:var(--red)} .tbullet.live{background:var(--blue);animation:tlive 1.6s ease-in-out infinite} @keyframes tlive{50%{opacity:.3}}
+.tbullet.spin{width:12px;height:12px;margin:calc(.8em - 6px) 0 0;background:none;border:2px solid color-mix(in srgb,var(--red) 30%,transparent);border-top-color:var(--red);animation:tspin .9s linear infinite} @keyframes tspin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.tbullet{animation:none!important}}
+.tme{display:grid;grid-template-columns:20px minmax(0,1fr) auto;background:var(--s2);border-radius:var(--r);padding:8px 12px;margin:0 -12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg)} html.phone .tme{margin:0 -8px;padding:8px}
+.tprompt{color:var(--blue);font-weight:700} .tme.waits{background:none;box-shadow:inset 0 0 0 1px var(--bd2);color:var(--fg2)}
+.tacts{position:absolute;right:0;top:-4px;display:flex;align-items:center;gap:8px;height:28px;padding:0 4px 0 8px;border-radius:var(--r);background:var(--s2);color:var(--mut);font-size:var(--fs2);opacity:0;transition:opacity var(--t1)} .mine .tacts{right:-8px;top:5px}
+.tturn:hover .tacts,.tturn:focus-within .tacts{opacity:1}
+/* Shown by a tap on the message. Out of sight it takes neither room nor taps. */
+html.phone .tacts{top:auto;bottom:0;height:min(100%,36px);background:var(--s3);pointer-events:none} html.phone .mine .tacts{top:auto;right:0} html.phone .tturn:hover .tacts,html.phone .tturn:focus-within .tacts{pointer-events:auto}
+.tsteps{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);flex:none;font-size:inherit}
+.tsteps button{display:flex;align-items:center;gap:0;width:100%;text-align:left;border-radius:6px;min-width:0;color:var(--fg)} .tsteps button:hover{background:var(--s1)} .tsteps button .tbullet{align-self:center;margin:0 10px 0 2px}
+.tsteps .tgroup{gap:9px;color:var(--mut)} .tgroup svg.ic{width:14px;height:14px;margin-left:-1px;transition:transform var(--t1)} .tgroup[aria-expanded=true] svg.ic{transform:rotate(90deg)}
+html.phone .tsteps button{min-height:40px}
+.tstep b,.tnow b{font-weight:600;flex:none;margin-right:7px} .tstep .mono{color:var(--fg2)}
+.tnow{display:grid;gap:4px;grid-template-columns:minmax(0,1fr)} .tnow>div:first-child{display:flex} .tnow>div:first-child .tbullet{margin-right:10px} .tnow small{flex:none;font-variant-numeric:tabular-nums}
+.tnow>pre,.tbody{margin-left:5px;padding:1px 0 1px 14px;border-left:2px solid var(--bd2)} .tnow>pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg2);cursor:pointer} .tnow>pre.tout{cursor:auto}
+.tnow>pre.short{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden} .tout .cmd{display:block;color:var(--mut)}
+.tbody{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin-top:4px}
+.twork{display:grid;grid-template-columns:20px minmax(0,1fr)} .twhat{color:var(--red);font-weight:550}
+.ttasks{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px} .ttasks li{display:flex;gap:9px;align-items:baseline;color:var(--fg2)} .ttasks li>span{flex:none;width:15px;height:15px;border:1.5px solid var(--ctl);border-radius:4px;font-size:11px;line-height:13px;text-align:center;align-self:center} .ttasks .now{color:var(--fg);font-weight:600} .ttasks .now>span{border-color:var(--blue)} .ttasks .done{color:var(--mut);text-decoration:line-through} .ttasks .done>span{background:var(--green);border-color:var(--green);color:var(--on)}
+.tmode i{width:8px;height:8px;border-radius:50%;background:var(--mut)} .tmode.auto i{background:var(--amber)} .tmode.edits i{background:var(--purple)} .tmode.plan i{background:var(--green)} .tmode.all i{background:var(--red)} .tmode{gap:7px}
+.teffort{margin-left:6px} .tpop{position:relative} .tpop>[role=dialog]{position:absolute;left:0;bottom:calc(100% + 8px);width:250px;padding:8px;background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r2);box-shadow:var(--shadow);z-index:6} html.phone .tpop>[role=dialog]{position:fixed;left:8px;right:8px;width:auto;bottom:calc(84px + var(--sab))}
+.tpop h3{font-size:var(--fs2);color:var(--mut);padding:6px 8px 4px;margin:0} .tpop [role=dialog]>button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:var(--hit);padding:0 8px;border-radius:var(--r);text-align:left} .tpop [role=dialog] button:hover{background:var(--s2)} .tpop svg.ic{width:16px;height:16px;color:var(--blue)}
+.tefforts{display:grid;grid-template-columns:repeat(5,1fr);gap:2px} .tefforts button{min-height:var(--hit);border-radius:var(--r);font-size:var(--fs2)} .tefforts [aria-pressed=true]{background:var(--s3);font-weight:600}
+.task{border:1px solid var(--bd2);border-radius:14px;padding:16px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);background:var(--s1);max-height:70vh;overflow:auto} .task:focus{outline:none;border-color:var(--blue)} .task h2{font-size:calc(var(--fs) + 2px);font-weight:600;margin:0;text-wrap:pretty}
+.task>pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;background:var(--bar);border-radius:var(--r);padding:10px 12px;color:var(--fg2)}
+.tasksteps{display:flex;flex-wrap:wrap;gap:6px 16px;list-style:none;margin:0;padding:0;font-size:var(--fs2);color:var(--mut)} .tasksteps .done{color:var(--green)}
+.tchoices{display:grid;gap:6px} .tchoices button{display:flex;gap:12px;align-items:baseline;text-align:left;padding:10px 12px;border:1px solid var(--bd2);border-radius:var(--r2);min-height:var(--hit)} .tchoices button:hover,.tchoices .at{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 9%,transparent)} .tchoices small{display:block;color:var(--mut);font-size:var(--fs2)}
+.tick{flex:none;width:18px;height:18px;border:1.5px solid var(--ctl);border-radius:5px;text-align:center;font-size:12px;line-height:16px;align-self:center} .tick.on{background:var(--blue);border-color:var(--blue);color:var(--on)}
+.taskend,.tkeys{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tturn,.tsteps,.twork,.tmore{padding-inline:12px} html.phone .tturn,html.phone .tsteps,html.phone .twork,html.phone .tmore{padding-inline:8px}
+.tmsgs>.tme.waits{margin:0} html.phone .tai .md,html.phone .tmore .md{padding:0}
+html.phone .ttools .btn{padding-inline:8px;min-width:0} html.phone .teffort{display:none}
+.twork.waits .twhat{color:var(--fg2)} .twork.over .twhat{color:var(--mut);font-weight:400} .twork.over .tbullet{background:var(--bd2)}
+.tnotices{display:grid;justify-items:end;font-size:var(--fs2);padding-inline:12px}
+.taskmore{color:var(--amber);font-size:var(--fs2);margin:0} .taskmore .link{color:var(--blue);text-decoration:underline}
+.twaits{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 10px 10px 16px;border:1px solid var(--amber);border-radius:14px;background:var(--s1)}
+.tring{flex:none;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--mut);margin:0 9px 0 2px}
+.tctx{position:relative;display:flex;align-items:center;height:36px;padding:0 10px;margin-right:4px;border-radius:99px} .tctx .bar{display:block;width:76px;height:8px;border-radius:99px;background:var(--s3);overflow:hidden} .tctx i{display:block;height:100%;border-radius:99px;background:var(--green);transition:width .3s} .tctx.warn i{background:var(--amber)} .tctx.crit i{background:var(--red)}
+.tctx .tip{position:absolute;right:0;bottom:calc(100% + 4px);padding:6px 12px;border-radius:99px;background:var(--s3);color:var(--fg);font-size:var(--fs2);white-space:nowrap;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity var(--t1);z-index:6} .tctx:hover .tip,.tctx:focus .tip{opacity:1} html.phone .tctx .bar{width:44px} html.phone .tctx{height:44px;padding:0 4px}
+.tmoreof{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:10px;padding:1px 8px;border-radius:99px;background:var(--s2);color:var(--fg2);font-size:var(--fs2);font-variant-numeric:tabular-nums} .tmoreof svg.ic{width:12px;height:12px;transition:transform var(--t1)} button[aria-expanded=true] .tmoreof svg.ic{transform:rotate(90deg)} .tsteps button:hover .tmoreof{background:var(--s3);color:var(--fg)}
+/* A phone: most of the screen for the messages. */
+html.phone.inchat #top{display:none} html.phone.inchat #app{grid-template:"main" minmax(0,1fr) "rail" auto / minmax(0,1fr)} html.phone.inchat #main{padding-top:var(--sat)}
+html.phone.kb.inchat #app{grid-template:"main" minmax(0,1fr) / minmax(0,1fr)}
+html.phone .thead{padding:0 4px;gap:0} html.phone .thead h1{font-size:var(--fs);line-height:1.3} html.phone .thead small{line-height:1.3}
+html.phone .tmsgs{padding:10px 6px;gap:10px;font-size:var(--fs);line-height:1.5}
+html.phone .tfoot{padding:0 8px 4px;gap:2px}
+html.phone .tbox textarea{padding:8px 12px 0;line-height:1.4} html.phone .ttools{padding:0 4px 4px;gap:0} html.phone .ttools .btn,html.phone .tctx{height:38px} html.phone .ttools .btn.icon{width:44px}
+html.phone .tsteps{gap:0} html.phone .tnow{gap:2px} html.phone .tnow>pre,html.phone .tbody{margin-bottom:6px} html.phone .tmoreof svg.ic{width:12px;height:12px} html.phone .tsec svg.ic,html.phone .tgroup svg.ic{width:14px;height:14px}
+/* What runs beside the chat. */
+.tduo{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-width:0;min-height:0} .tduo.beside{grid-template-columns:minmax(0,1fr) auto}
+.tside{position:relative;min-height:0;max-width:60vw;border-left:1px solid var(--bd);display:flex;flex-direction:column;z-index:4} .tsidein{flex:1;overflow:auto;overscroll-behavior:contain;padding:8px;min-height:0}
+.tduo:not(.beside)>.tside{position:absolute;top:54px;right:8px;bottom:108px;max-width:calc(100% - 16px);background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r2);box-shadow:var(--shadow)} .tsidescrim{position:absolute;inset:0;z-index:3}
+.tedge{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none;z-index:1;outline:none} .tedge::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;transition:background-color var(--t1)} .tedge:hover::after,.tedge:active::after,.tedge:focus-visible::after{background:var(--blue)}
+.tsec{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:0 8px;border-radius:6px;text-align:left;color:var(--mut);font-size:var(--fs2);font-weight:600;font-variant-numeric:tabular-nums} .tsec:hover{background:var(--s2);color:var(--fg)} .tsec svg.ic{width:14px;height:14px;transition:transform var(--t1)} .tsec[aria-expanded=true] svg.ic{transform:rotate(90deg)}
+.tside ul{list-style:none;margin:0 0 10px;padding:0} .tside li{display:flex;align-items:center;min-width:0;border-radius:var(--r)} .tside li:hover{background:var(--s2)} .tside .here{background:var(--s3)}
+.tside .trow{display:flex;flex:1;min-width:0;padding:6px 8px;border-radius:var(--r);text-align:left;color:var(--fg)} .tside .trow .two{display:grid;min-width:0;flex:1} .tside small{color:var(--mut);font-size:var(--fs2);font-variant-numeric:tabular-nums} .tside .tring,.tside .tbullet{align-self:flex-start;margin:7px 10px 0 2px} .tside .here .tring{background:var(--fg);box-shadow:none}
+.tside li>.btn{width:30px;min-width:30px;height:30px;margin-right:4px;opacity:0;color:var(--mut)} .tside li:hover>.btn,.tside li:focus-within>.btn{opacity:1} .tside .tmoreag{flex:1;padding:4px 8px 4px 28px;text-align:left;color:var(--mut);font-size:var(--fs2)}
+.tside :disabled{cursor:default} .tchip{gap:8px} .tchip .tbullet{align-self:center;margin:0} .tchip[aria-expanded=true]{color:var(--fg);background:var(--s2)}
+html.phone .tduo>.tside{inset:auto 0 0;width:auto;max-width:none;border-width:1px 0 0;border-radius:18px 18px 0 0;animation:sheet 200ms var(--ease)} html.phone .tsidescrim{background:var(--scrim)}
+html.phone .tedge{position:static;flex:none;width:auto;height:28px;cursor:row-resize;display:grid;place-items:center} html.phone .tedge::after{position:static;width:44px;height:4px;border-radius:9px;background:var(--bd2)}
+html.phone .tsidein{padding:0 8px 8px} html.phone .tsec{min-height:40px} html.phone .tside .trow{min-height:44px;align-items:center} html.phone .tside .tring,html.phone .tside .tbullet{align-self:center;margin-top:0} html.phone .tside li>.btn{opacity:1;width:44px;height:44px;margin:0} html.phone .tside .tmoreag{min-height:40px}
+html.phone .tchip{padding:0 8px;min-width:44px;gap:6px} html.phone .task{max-height:52dvh;padding:12px}

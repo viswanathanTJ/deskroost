@@ -1,0 +1,503 @@
+import { address, chatAddress, fileAddress, readAddress } from "./address";
+import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
+import { useSyncExternalStore } from "react";
+import { Hub, type LinkState, sessionState, type SessionState } from "./hub";
+import type * as files from "./files";
+import { BAR, type Bar, readBar } from "./bar";
+import type * as power from "./power";
+import type * as space from "./space";
+import type {
+  Chat,
+  Limits,
+  PaneId,
+  PcId,
+  PcInfo,
+  Sample,
+  TmuxTree,
+  TmuxWindow,
+  WindowId,
+} from "./proto";
+
+export type Screen = "terminal" | "chats" | "resources" | "disk" | "remote" | "usage" | "alerts" | "power" | "settings";
+export const SCREENS: { id: Screen; label: string; icon: string; key: string }[] = [
+  { id: "terminal", label: "Terminal", icon: "term", key: "T" },
+  { id: "chats", label: "Chats", icon: "chats", key: "C" },
+  { id: "resources", label: "Resources", icon: "act", key: "R" },
+  { id: "disk", label: "Disk", icon: "disk", key: "D" },
+  { id: "remote", label: "Desktop", icon: "monitor", key: "M" },
+  { id: "usage", label: "Claude usage", icon: "gauge", key: "U" },
+  { id: "alerts", label: "Alerts", icon: "bell", key: "A" },
+  { id: "power", label: "Power", icon: "power", key: "P" },
+  { id: "settings", label: "Settings", icon: "set", key: "S" },
+];
+
+/** The bottom bar of a phone has room for these; the rest is under "More". */
+export const PHONE_BAR: Screen[] = ["terminal", "chats", "resources", "disk"];
+
+/** What is known about one PC. `null` until the first answer. */
+export interface PcData {
+  tmux: TmuxTree | null;
+  chats: Chat[] | null;
+  limits: Limits[] | null;
+  sample: Sample | null;
+  /** The last few minutes of samples, oldest first. */
+  recent: Sample[];
+  files: files.State | null;
+  space: space.State | null;
+  power: power.State | null;
+}
+const NOTHING: PcData = { tmux: null, chats: null, limits: null, sample: null, recent: [], files: null, space: null, power: null };
+const RECENT = 150;
+const RECENT_MS = 5 * 60_000;
+
+export type Prefs = "look" | "bar" | "pcs" | "login";
+
+export interface Look extends TermLook {
+  /** A theme name, or `system`. */
+  theme: string;
+  light: string;
+  dark: string;
+  density: "comfortable" | "compact";
+  /** Interface text size in px. */
+  ui: number;
+  /** Let tmux lay a window out for this screen while it is shown here. */
+  fit: boolean;
+  rail: "auto" | "labels" | "icons";
+  /** Keys that show the labels, as [`chordOf`](./chords.ts) writes them. Never empty. */
+  labels: string[];
+  /** Keys that start the tmux keys in a terminal. */
+  prefixes: string[];
+  /** What the top bar shows. */
+  bar: Bar;
+}
+const isPhone = () => innerWidth <= 760 || (innerHeight <= 500 && innerWidth <= 960);
+const LOOK: Look = {
+  theme: "tokyo-night",
+  light: "tokyo-day",
+  dark: "tokyo-night",
+  density: "comfortable",
+  ui: 14,
+  term: isPhone() ? 11 : 16,
+  font: "",
+  own: {},
+  fit: true,
+  labels: ["Ctrl+Semicolon"],
+  // Key remappers turn Ctrl+A into Home in browsers.
+  prefixes: ["Ctrl+KeyA", "Home"],
+  rail: "auto",
+  bar: BAR,
+};
+
+export interface State {
+  auth: SessionState | "unknown";
+  link: LinkState;
+  pcs: PcInfo[];
+  data: Record<PcId, PcData>;
+  pc: PcId | null;
+  screen: Screen;
+  look: Look;
+  /** Last window per PC, and last pane per PC and window. */
+  window: Record<PcId, WindowId>;
+  pane: Record<string, PaneId>;
+  zoomed: boolean;
+  phone: boolean;
+  narrow: boolean;
+  /** The open file, and the ones to step to from it. */
+  file: string | null;
+  around: string[];
+  /** The chat that is open on the chats screen. */
+  chat: string | null;
+  /** Tabs whose chat is shown as text on the terminal screen, by PC and window. */
+  asChat: Record<string, boolean>;
+  /** The part of the settings that is open. */
+  prefs: Prefs;
+}
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    const kept = localStorage.getItem(key);
+    return kept ? { ...fallback, ...(JSON.parse(kept) as T) } : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function keep(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Private mode. The choice lasts until the page closes.
+  }
+}
+
+/** Only choices are kept, so that better defaults reach everybody. */
+function readLook(): Look {
+  const look = read("deskroost-look", LOOK);
+  // The first version kept everything; these were its defaults.
+  if (!("chosen" in look) && look.ui === 15) look.ui = LOOK.ui;
+  if (!("chosen" in look) && look.term === 16) look.term = LOOK.term;
+  if (look.bar !== BAR) look.bar = readBar(look.bar);
+  return look;
+}
+const screenOf = (hash: string): Screen => SCREENS.find((s) => s.id === readAddress(hash).screen)?.id ?? "terminal";
+/** The PC named in the address, until the list of PCs is known. It wins over the last one used. */
+let named = readAddress(location.hash).pc;
+const place = read<{ pc: PcId | null; window: Record<PcId, WindowId> }>("deskroost-place", {
+  pc: null,
+  window: {},
+});
+/** Each browser tab keeps its own terminal tabs, so two of them do not disturb each other. */
+try {
+  const own = sessionStorage.getItem("deskroost-place");
+  if (own) Object.assign(place, JSON.parse(own));
+} catch {
+  // The last place of any tab is used.
+}
+function keepPlace(at: { pc: PcId | null; window: Record<PcId, WindowId> }) {
+  keep("deskroost-place", at);
+  try {
+    sessionStorage.setItem("deskroost-place", JSON.stringify(at));
+  } catch {
+    // As above.
+  }
+}
+
+let state: State = {
+  auth: "unknown",
+  link: "connecting",
+  pcs: [],
+  data: {},
+  pc: place.pc,
+  screen: screenOf(location.hash),
+  look: readLook(),
+  window: place.window,
+  pane: {},
+  zoomed: false,
+  phone: isPhone(),
+  narrow: innerWidth < 1180,
+  file: readAddress(location.hash).file,
+  around: [],
+  chat: readAddress(location.hash).chat,
+  asChat: {},
+  prefs: "look",
+};
+const listeners = new Set<() => void>();
+
+export const getState = () => state;
+export function setState(change: Partial<State>) {
+  state = { ...state, ...change };
+  for (const l of listeners) l();
+}
+export function onChange(l: () => void) {
+  listeners.add(l);
+}
+/** `pick` must return something that keeps its identity while it does not change. */
+export function useApp<T>(pick: (s: State) => T): T {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => pick(state),
+  );
+}
+export const usePcData = (): PcData => useApp((s) => (s.pc && s.data[s.pc]) || NOTHING);
+export const useCurrentPc = (): PcInfo | null => useApp((s) => s.pcs.find((p) => p.id === s.pc) ?? null);
+
+function patch(pc: PcId, change: Partial<PcData>) {
+  const data = { ...(state.data[pc] ?? NOTHING), ...change };
+  setState({ data: { ...state.data, [pc]: data } });
+}
+
+// ------------------------------------------------------------ hub
+
+export const hub = new Hub({
+  link: (link) => {
+    // Whatever changed while the link was down was not reported.
+    if (link !== "online") fresh = true;
+    setState({ link });
+  },
+  loggedOut: () => {
+    // Not "ready", so that a session that still holds starts the hub again.
+    setState({ auth: "unknown" });
+    void checkSession();
+  },
+  pcs: (pcs) => {
+    const before = state.pcs;
+    const current =
+      pcs.find((p) => p.name === named) ?? pcs.find((p) => p.id === state.pc) ?? pcs.find((p) => p.online) ?? pcs[0];
+    const changed = current && current.id !== state.pc;
+    setState({ pcs });
+    if (pcs.length) named = null;
+    if (changed) selectPc(current.id);
+    // The name may be new too.
+    showAddress(false);
+    // The hub says this once after connecting, so it is also the moment to ask for everything.
+    for (const p of pcs) {
+      const was = before.find((b) => b.id === p.id);
+      if (p.online && (!was?.online || fresh)) void refresh(p.id);
+    }
+    fresh = false;
+  },
+  event: (pc, e) => {
+    if (e.event === "sample") addSample(pc, e.data);
+    else patch(pc, { [e.event]: e.data });
+  },
+});
+let fresh = true;
+
+function addSample(pc: PcId, sample: Sample) {
+  const recent = state.data[pc]?.recent ?? [];
+  if ((recent.at(-1)?.at ?? 0) >= sample.at) return;
+  patch(pc, { sample, recent: [...recent, sample].slice(-RECENT) });
+}
+
+/** Events carry changes only, so the current state is asked for. */
+async function refresh(pc: PcId) {
+  if (pc !== state.pc) {
+    await refreshChats(pc);
+    return;
+  }
+  const put = <K extends keyof PcData>(key: K) => (value: PcData[K]) => patch(pc, { [key]: value });
+  // A failure means the link broke again; the next connection asks again.
+  const quiet = () => {};
+  await Promise.all([
+    hub.request(pc, { op: "tmux" }).then(put("tmux"), quiet),
+    hub.request(pc, { op: "chats" }).then(put("chats"), quiet),
+    hub.request(pc, { op: "limits" }).then(put("limits"), quiet),
+    hub.request(pc, { op: "files", do: "state" }).then((r) => r.is === "state" && patch(pc, { files: r.data }), quiet),
+    hub.request(pc, { op: "space", do: "state" }).then((r) => r.is === "state" && patch(pc, { space: r.data }), quiet),
+    hub.request(pc, { op: "power", do: "state" }).then((r) => r.is === "state" && patch(pc, { power: r.data }), quiet),
+    hub.request(pc, { op: "sample" }).then((s) => addSample(pc, s), quiet),
+    hub.request(pc, { op: "history", from: Date.now() - RECENT_MS, to: Date.now() }).then(({ samples }) => {
+      const first = samples.at(0)?.at ?? 0;
+      const last = samples.at(-1)?.at ?? 0;
+      const others = state.data[pc]?.recent.filter((s) => s.at < first || s.at > last) ?? [];
+      patch(pc, { recent: [...others, ...samples].sort((a, b) => a.at - b.at).slice(-RECENT) });
+    }, quiet),
+  ]);
+}
+const refreshChats = (pc: PcId) =>
+  hub.request(pc, { op: "chats" }).then(
+    (chats) => patch(pc, { chats }),
+    () => {},
+  );
+
+// Only the current PC sends events; the others matter for their waiting count.
+setInterval(() => {
+  if (document.visibilityState !== "visible") return;
+  for (const p of state.pcs) if (p.online && p.id !== state.pc) void refreshChats(p.id);
+}, 10_000);
+
+export async function checkSession() {
+  const auth = await sessionState();
+  if (auth === null) {
+    setTimeout(() => void checkSession(), 2_000);
+    return;
+  }
+  const was = state.auth;
+  setState({ auth });
+  if (auth !== "ready") hub.stop();
+  else if (was !== "ready") {
+    hub.watch(state.pc);
+    hub.start();
+  }
+}
+
+// ------------------------------------------------------------ actions
+
+export function selectPc(pc: PcId) {
+  if (pc !== state.pc) {
+    leaveChat();
+    setState({ pc, zoomed: false, ...(state.pc && { chat: null }) });
+    keepPlace({ pc, window: state.window });
+    showAddress(false);
+  }
+  hub.watch(pc);
+  if (state.pcs.find((p) => p.id === pc)?.online) void refresh(pc);
+}
+export function stepPc(by: number) {
+  const { pcs, pc } = state;
+  const next = pcs[(pcs.findIndex((p) => p.id === pc) + by + pcs.length) % pcs.length];
+  if (next) selectPc(next.id);
+}
+
+/** The chats screen comes back to it. */
+const lastChat = new Map<PcId, string>();
+const leaveChat = () => state.pc && state.chat && lastChat.set(state.pc, state.chat);
+export function go(screen: Screen) {
+  leaveChat();
+  setState({ screen, chat: null });
+  showAddress(true);
+}
+/** `follow`: the same chat goes on under a new id, so it takes the place of the last one. */
+export function openChat(chat: string, follow = false) {
+  setState({ screen: "chats", chat });
+  showAddress(!follow);
+}
+/** `step`: the back button returns to the address before. */
+function showAddress(step: boolean) {
+  // The list is not here yet: the name in the address is still needed.
+  if (named) return;
+  const name = state.pcs.find((p) => p.id === state.pc)?.name;
+  const to = state.file && name ? fileAddress(name, state.file) : state.chat && name ? chatAddress(name, state.chat) : address(name, state.screen);
+  if (to === location.hash) return;
+  if (step) history.pushState(null, "", to);
+  else history.replaceState(null, "", to);
+}
+/** The page before this one in the history is the screen under the file. */
+let fileOnTop = false;
+export function openFile(file: string, around?: string[]) {
+  const step = state.file === null;
+  if (step) fileOnTop = true;
+  setState({ file, around: around ?? [] });
+  showAddress(step);
+}
+export function closeFile() {
+  if (fileOnTop) return history.back();
+  setState({ file: null });
+  showAddress(true);
+}
+function followAddress() {
+  const { file, chat, pc: name } = readAddress(location.hash);
+  if (!file) fileOnTop = false;
+  const pc = state.pcs.find((p) => p.name === name);
+  setState({ screen: screenOf(location.hash), file });
+  if (pc && pc.id !== state.pc) selectPc(pc.id);
+  setState({ chat });
+  showAddress(false);
+}
+
+export const TERM_MIN = 6;
+export const TERM_MAX = 24;
+export function setLook(change: Partial<Look>) {
+  const look = { ...state.look, ...change };
+  const chosen = Object.entries(look).filter(([key, v]) => v !== LOOK[key as keyof Look]);
+  keep("deskroost-look", { ...Object.fromEntries(chosen), chosen: true });
+  setState({ look });
+}
+
+/** Size and font of the terminals of the current PC. */
+export const currentText = (s: State = state): TermText => termText(s.look, s.pc);
+export function setText(change: Partial<TermText>) {
+  const term = change.term === undefined ? {} : { term: Math.min(TERM_MAX, Math.max(TERM_MIN, change.term)) };
+  setLook(changeText(state.look, state.pc, { ...change, ...term }));
+}
+export const resetText = () => setText({ term: LOOK.term });
+export function setOwnText(on: boolean) {
+  if (state.pc) setLook(ownText(state.look, state.pc, on));
+}
+
+/** The tabs of a PC: every tmux window, session after session. */
+export const windowsOf = (tree: TmuxTree | null | undefined): TmuxWindow[] =>
+  tree?.sessions.flatMap((s) => s.windows) ?? [];
+
+/** The session that is none: terminals without tmux. */
+export const NORMAL = "shells";
+/** Not in tmux. tmux ids start with `@` and `%`. */
+export const isNormal = (id: string | null | undefined) => !!id && /^s\d/.test(id);
+export const tmuxSessions = (tree: TmuxTree | null | undefined) => tree?.sessions.filter((s) => s.id !== NORMAL) ?? [];
+
+/** The chosen window, or the one tmux shows when that is gone. */
+export function currentWindow(s: State = state): TmuxWindow | null {
+  if (!s.pc) return null;
+  const all = windowsOf(s.data[s.pc]?.tmux);
+  return all.find((w) => w.id === s.window[s.pc ?? ""]) ?? all.find((w) => w.active) ?? all[0] ?? null;
+}
+export function currentPane(s: State = state): PaneId | null {
+  const w = currentWindow(s);
+  if (!w) return null;
+  const chosen = s.pane[`${s.pc} ${w.id}`];
+  const pane = w.panes.find((p) => p.id === chosen) ?? w.panes.find((p) => p.active) ?? w.panes[0];
+  return pane?.id ?? null;
+}
+export function selectWindow(id: WindowId) {
+  if (!state.pc) return;
+  const window = { ...state.window, [state.pc]: id };
+  keepPlace({ pc: state.pc, window });
+  setState({ window, zoomed: false });
+}
+export function selectPane(pane: PaneId) {
+  const w = windowsOf(state.data[state.pc ?? ""]?.tmux).find((x) => x.panes.some((p) => p.id === pane));
+  if (!w) return;
+  if (w.id !== currentWindow()?.id) selectWindow(w.id);
+  setState({ pane: { ...state.pane, [`${state.pc} ${w.id}`]: pane } });
+}
+/** The tab in view as text or as terminal. */
+export function setAsChat(on: boolean) {
+  const w = currentWindow();
+  if (w) setState({ asChat: { ...state.asChat, [`${state.pc} ${w.id}`]: on } });
+}
+export const seenAsChat = (s: State = state): boolean => s.screen === "terminal" && !!s.asChat[`${s.pc} ${currentWindow(s)?.id}`] && !!chatHere(s);
+/** Shows a pane on the terminal screen, wherever it is. */
+export function showPane(pane: PaneId) {
+  selectPane(pane);
+  setAsChat(false);
+  go("terminal");
+}
+export function stepWindow(by: number) {
+  const all = windowsOf(state.data[state.pc ?? ""]?.tmux);
+  const at = all.findIndex((w) => w.id === currentWindow()?.id);
+  const next = all[(at + by + all.length) % all.length];
+  if (next) selectWindow(next.id);
+  go("terminal");
+}
+export function stepPane(by: number) {
+  const w = currentWindow();
+  if (!w) return;
+  const at = w.panes.findIndex((p) => p.id === currentPane());
+  const next = w.panes[(at + by + w.panes.length) % w.panes.length];
+  if (next) selectPane(next.id);
+}
+
+export const waitingIn = (chats: Chat[] | null | undefined): Chat[] =>
+  chats?.filter((c) => c.state === "waiting") ?? [];
+/** In the order of the tmux tabs, which never moves by itself, so a number stays with its chat. Others come last. */
+export function chatsInOrder(data: Pick<PcData, "chats" | "tmux"> | undefined): Chat[] {
+  const panes = windowsOf(data?.tmux).flatMap((w) => w.panes.map((p) => p.id));
+  const at = (c: Chat) => (c.pane && panes.includes(c.pane) ? panes.indexOf(c.pane) : panes.length);
+  return [...(data?.chats ?? [])].sort((a, b) => at(a) - at(b) || a.pid - b.pid);
+}
+/** Its text, or the terminal while its id is not known. */
+export function showChat(c: Chat) {
+  if (c.id) openChat(c.id);
+  else if (c.pane) showPane(c.pane);
+}
+/** The chat in the split that has the focus, else the first one in the tab. */
+export function chatHere(s: State = state): Chat | null {
+  const chats = s.data[s.pc ?? ""]?.chats?.filter((c) => c.id) ?? [];
+  const pane = currentPane(s);
+  return chats.find((c) => c.pane === pane) ?? chats.find((c) => currentWindow(s)?.panes.some((p) => p.id === c.pane)) ?? null;
+}
+/** The chat to start with on a PC: the last one, or the first in the list. */
+export function usualChat(): string | null {
+  const known = chatsInOrder(state.data[state.pc ?? ""]).flatMap((c) => c.id ?? []);
+  const last = lastChat.get(state.pc ?? "");
+  return last && known.includes(last) ? last : (known[0] ?? null);
+}
+export function stepChat(by: number) {
+  const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id);
+  const at = all.findIndex((c) => c.id === state.chat);
+  const next = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length];
+  if (next) showChat(next);
+}
+export function nextWaiting(): boolean {
+  if (state.screen === "chats") {
+    const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.state === "waiting" && (c.id || c.pane));
+    const next = all[(all.findIndex((c) => c.id === state.chat) + 1) % all.length];
+    if (next) showChat(next);
+    return !!next;
+  }
+  const panes = waitingIn(state.data[state.pc ?? ""]?.chats).flatMap((c) => c.pane ?? []);
+  if (!panes.length) return false;
+  const next = panes[(panes.indexOf(currentPane() ?? "") + 1) % panes.length];
+  if (next) showPane(next);
+  return true;
+}
+
+addEventListener("hashchange", followAddress);
+addEventListener("popstate", followAddress);
+addEventListener("resize", () => {
+  const phone = isPhone();
+  const narrow = innerWidth < 1180;
+  if (phone !== state.phone || narrow !== state.narrow) setState({ phone, narrow });
+});

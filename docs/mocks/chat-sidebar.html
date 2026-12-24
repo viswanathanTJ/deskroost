@@ -1,0 +1,70 @@
+<!doctype html><html lang="en" data-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock: agents in a side bar</title>
+<style>
+:root{--bg:#1a1b26;--bar:#16161e;--s1:#1f2133;--s2:#262a40;--s3:#30364f;--bd:#262a3d;--bd2:#3b4261;--ctl:#69739c;--fg:#c8d0f5;--fg2:#b0b9df;--mut:#a1abd2;--blue:#7aa2f7;--cyan:#7dcfff;--green:#9ece6a;--amber:#e0af68;--red:#f98499;--on:#16161e;color-scheme:dark}
+[data-theme=day]{--bg:#f6f7fb;--bar:#eceef5;--s1:#eef0f7;--s2:#e4e7f1;--s3:#d6dbea;--bd:#dde1ec;--bd2:#b9c0d6;--ctl:#737c9c;--fg:#1f2540;--fg2:#3a4365;--mut:#4d5678;--blue:#184bb0;--cyan:#005f78;--green:#2b6419;--amber:#7c4f00;--red:#b3203f;--on:#fff;color-scheme:light}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}body{display:flex;flex-direction:column;background:#0d0e14;color:var(--fg);font:14px/1.5 system-ui,Ubuntu,"Noto Sans",sans-serif}
+[data-theme=day] body{background:#cfd4e2}
+button,textarea{font:inherit;color:inherit;background:none;border:0;padding:0}button{cursor:pointer}:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 16px;background:var(--bar);border-bottom:1px solid var(--bd2)}
+.seg{display:flex;background:var(--s2);border-radius:9px;padding:3px}.seg button{padding:5px 13px;border-radius:7px}.seg [aria-pressed=true]{background:var(--blue);color:var(--on);font-weight:600}
+.try{display:flex;gap:6px;flex-wrap:wrap}.try button{padding:6px 12px;border:1px solid var(--bd2);border-radius:8px}.try button:hover{background:var(--s2)}
+#moved{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+#stage{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+#win{position:relative;background:var(--bg);display:grid;overflow:hidden;border-radius:10px;transform-origin:center;box-shadow:0 0 0 1px var(--bd2);flex:none}
+#win.pc{width:1440px;height:820px;grid-template-columns:184px 272px minmax(0,1fr)}#win.small{width:1080px;height:720px;grid-template-columns:56px 240px minmax(0,1fr)}#win.phone{width:400px;height:760px;grid-template-rows:minmax(0,1fr) 50px;border-radius:22px}
+.rail{background:var(--bar);padding:14px 10px;display:grid;gap:4px;align-content:start}.rail span{padding:7px 12px;border-radius:8px;color:var(--fg2);white-space:nowrap;overflow:hidden}.rail .on{background:var(--s3);color:var(--fg)}
+.small .rail span{padding:7px 0;text-align:center;font-size:0}.small .rail span::first-letter{font-size:15px}
+.phone .rail{order:2;display:flex;padding:0;justify-content:space-around;align-items:center;border-top:1px solid var(--bd)}.phone .rail span{padding:0;background:none;font-size:12px}.phone .rail .on{color:var(--blue);font-weight:600}.phone .rail .x{display:none}
+.list{border-right:1px solid var(--bd);padding:12px 8px}.list div{padding:8px 10px;border-radius:8px}.list .on{background:var(--s2)}.list b{font-weight:550;display:block}.list small{color:var(--mut)}.phone .list{display:none}
+.chat{display:grid;grid-template-columns:minmax(0,1fr) auto;min-width:0;min-height:0;position:relative}
+.main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0}
+.head{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:7px 14px 7px 18px;border-bottom:1px solid var(--bd);min-width:0}.head b{font-size:16px}.head small{color:var(--mut);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.head>div{flex:1;min-width:0}.phone .head{padding:3px 6px 3px 10px;line-height:1.3}.phone .head b{font-size:14px}
+.chip{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--bd2);white-space:nowrap}.chip:hover,.chip[aria-expanded=true]{background:var(--s2)}.now .chip{display:none}
+.dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--blue)}.ring{flex:none;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--mut)}.here .ring{background:var(--fg);box-shadow:none}
+@media(prefers-reduced-motion:no-preference){.dot{animation:l 1.6s infinite}@keyframes l{50%{opacity:.35}}}
+.msgs{overflow:auto;min-height:0}.msgs>div{max-width:860px;margin:0 auto;padding:18px 24px;display:grid;gap:14px;font-size:15px;line-height:1.6}.phone .msgs>div{padding:10px 14px;gap:10px;font-size:14px;line-height:1.5}
+.me{background:var(--s2);border-radius:8px;padding:8px 12px}.me::before{content:"❯ ";color:var(--blue);font-weight:700}.msgs p{margin:0}.step{display:flex;gap:10px;align-items:center}.step i{width:8px;height:8px;border-radius:50%;background:var(--green)}.step small{background:var(--s2);border-radius:99px;padding:1px 9px;color:var(--fg2)}
+.foot{padding:0 24px 12px;max-width:908px;width:100%;margin:0 auto}.phone .foot{padding:0 8px 6px}
+.box{border:1px solid var(--ctl);border-radius:14px;background:var(--s1)}.box:focus-within{border-color:var(--blue)}.box textarea{display:block;width:100%;resize:none;outline:0;padding:11px 14px 3px;font-size:15px;max-height:200px;overflow:auto}
+.tools{display:flex;align-items:center;gap:16px;padding:2px 6px 6px 14px;font-size:13px;color:var(--fg2)}.tools .bar{margin-left:auto;width:64px;height:8px;border-radius:9px;background:var(--s3);overflow:hidden}.tools .bar i{display:block;width:42%;height:100%;background:var(--green)}.send{width:40px;height:36px;border-radius:8px;background:var(--red);color:var(--on);font-weight:700}
+.ask{border:1px solid var(--amber);border-radius:14px;padding:12px 14px;margin-bottom:8px;background:var(--s1);display:grid;gap:6px}.ask button{border:1px solid var(--bd2);border-radius:9px;padding:8px 12px;text-align:left}.ask button:hover{border-color:var(--blue)}
+h2{font-size:13px;color:var(--mut);margin:0;font-weight:600;padding:12px 8px 4px;display:flex;justify-content:space-between}
+.row{display:flex;gap:10px;width:100%;padding:7px 8px;border-radius:8px;text-align:left;align-items:baseline;min-width:0}.row:hover{background:var(--s2)}.row .t{flex:1;min-width:0}.row .t span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row small{color:var(--mut);display:block;font-variant-numeric:tabular-nums}.row.here{background:var(--s2)}.row .ring,.row .dot{align-self:flex-start;margin-top:7px}
+.stop{align-self:center;width:28px;height:28px;border-radius:7px;color:var(--mut);opacity:0}.row:hover .stop,.phone .stop{opacity:1}.stop:hover{background:var(--s3);color:var(--red)}
+.side{width:288px;border-left:1px solid var(--bd);padding:0 8px 12px;overflow:auto;min-height:0;background:var(--bg)}.side[hidden]{display:none}
+.small .side{position:absolute;right:8px;top:56px;bottom:106px;border:1px solid var(--bd2);border-radius:12px;box-shadow:-18px 0 40px rgba(0,0,0,.35);background:var(--s1);z-index:3}
+.phone .side{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:62%;border:0;border-top:1px solid var(--bd2);border-radius:18px 18px 0 0;background:var(--s1);box-shadow:0 -18px 40px rgba(0,0,0,.4);z-index:4}.phone .side::before{content:"";display:block;width:40px;height:4px;border-radius:9px;background:var(--bd2);margin:8px auto 0}
+.under{padding:4px 6px 0;font-size:13px;max-height:270px;overflow:auto}.under .row{padding:3px 0;align-items:center}.under .row .ring,.under .row .dot{align-self:center;margin:0}.under .row .t{display:flex;gap:14px}.under small{margin-left:auto}
+</style></head><body>
+<div class="ctl"><div class="seg" id="v"><button data-v="now">Now</button><button data-v="side">Side bar</button></div><div class="seg" id="z"><button data-v="pc">PC</button><button data-v="small">Small window</button><button data-v="phone">Phone</button></div>
+<div class="try"><button data-t="add">+ Agent</button><button data-t="end">− Agent</button><button data-t="ask">Claude asks</button><button data-t="theme">Light / dark</button></div><span id="moved" role="status"></span></div>
+<div id="stage"><div id="win"></div></div>
+<script>
+const NAMES=["Memory fix: long test","Backup speed test","Feature switches, part 2","Domains and nginx","File restores","Reading backup auth","Route gate tests","Check the build"];
+const s={v:"side",z:"pc",n:4,here:0,ask:false,open:true,text:""};let first=null,peak=0;
+const $=(q)=>document.querySelector(q);
+const row=(i)=>`<div class="row ${s.here===i?"here":""}" role="button" tabindex="0" data-go="${i}"><i class="ring"></i><span class="t"><span>${i?NAMES[i-1]:"Main chat"}</span>${i?`<small>${i*2+1} min · ${i*9+12}k tokens</small>`:""}</span>${i?`<button class="stop" data-stop aria-label="Stop this agent">■</button>`:""}</div>`;
+const agents=()=>Array.from({length:s.n+1},(_,i)=>row(i)).join("");
+const task=(t,m)=>`<div class="row"><i class="dot"></i><span class="t"><span>${t}</span><small>${m}</small></span></div>`;
+function draw(){
+ const w=$("#win");w.className=`${s.z} ${s.v}`;
+ const side=`<aside class="side" aria-label="Running" ${s.open?"":"hidden"}><h2><span>Agents</span><span>${s.n}</span></h2>${agents()}<h2><span>Background tasks</span><span>2</span></h2>${task("npm run test:long","12 min")}${task("tail -f server.log","41 min")}</aside>`;
+ w.innerHTML=`<div class="rail"><span>Terminal</span><span class="on">Chats</span><span>Resources</span><span>Disk</span><span class="x">Desktop</span><span class="x">Usage</span><span class="x">Alerts</span></div>
+ <div class="list"><div class="on"><b>vps-ops</b><small>~/Workspace/vps-ops</small></div><div><b>deskroost</b><small>~/Github/deskroost</small></div><div><b>sprint</b><small>~/WorkSpace</small></div></div>
+ <div class="chat"><div class="main"><div class="head"><div><b>vps-ops${s.here?` › ${NAMES[s.here-1]}`:""}</b><small>Fedora · ~/Workspace/vps-ops · main</small></div>${s.v==="side"?`<button class="chip" aria-expanded="${s.open}" data-side><i class="dot"></i>${s.z==="phone"?s.n+2:`${s.n+2} running`}</button>`:""}</div>
+ <div class="msgs"><div><p class="me">How far is the memory fix?</p><div class="step"><i></i><span>Read the test log</span><small>150 lines ›</small></div><div class="step"><i></i><span>Checked the backup job</span><small>32 lines ›</small></div><p><b>Memory fix:</b> the long test result is due around 14:10, then the backup speed test.</p><p><b>Being written:</b> domains and nginx, file restores, and the second part of feature switches.</p><p>The four waiting features should be ready between 19:00 and 20:30.</p></div></div>
+ <div class="foot">${s.ask?`<div class="ask"><b>Restart nginx now?</b><button data-ans>1 &nbsp; Yes</button><button data-ans>2 &nbsp; No, wait for the test</button></div>`:""}<div class="box"><textarea rows="1" placeholder="${s.here?`Message ${NAMES[s.here-1]}`:"Message Claude"}" aria-label="Message">${s.text}</textarea><div class="tools"><b>/</b><span>● Auto</span><span>Opus</span><span class="bar"><i></i></span><button class="send" aria-label="Stop">■</button></div></div>
+ ${s.v==="now"?`<div class="under"><div class="row"><i class="dot"></i><span style="color:var(--cyan)">2 background tasks</span></div>${agents()}</div>`:""}</div></div>${s.v==="side"?side:""}</div>`;
+ const st=$("#stage").getBoundingClientRect(),k=Math.min(1,(st.width-24)/w.offsetWidth,(st.height-24)/w.offsetHeight);w.style.transform=`scale(${k})`;
+ const b=$(".box");let y=b.offsetHeight,e=b;while(e&&e!==w){y+=e.offsetTop;e=e.offsetParent}
+ if(first===null){first=y;peak=0}peak=Math.max(peak,Math.abs(y-first));
+ $("#moved").textContent=`Input moved: ${Math.round(peak)} px`;$("#moved").style.color=peak>1?"var(--red)":"var(--green)";
+ for(const g of["v","z"])document.querySelectorAll(`#${g} button`).forEach(x=>x.setAttribute("aria-pressed",x.dataset.v===s[g]));
+}
+const act={add:()=>s.n=Math.min(8,s.n+1),end:()=>{s.n=Math.max(1,s.n-1);if(s.here>s.n)s.here=0},ask:()=>s.ask=!s.ask,theme:()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==="day"?"night":"day"}};
+document.addEventListener("click",(e)=>{const t=e.target.closest("button,[data-go]");if(!t)return;const seg=t.closest(".seg");
+ if(seg){s[seg.id]=t.dataset.v;first=null;if(seg.id==="z")s.open=s.z==="pc"}else if(t.dataset.t)act[t.dataset.t]();else if("side"in t.dataset)s.open=!s.open;else if("stop"in t.dataset)act.end();else if("ans"in t.dataset)s.ask=false;else if(t.dataset.go){s.here=+t.dataset.go;if(s.z!=="pc")s.open=false}else return;draw()});
+document.addEventListener("input",(e)=>{const t=e.target;s.text=t.value;t.style.height="auto";t.style.height=t.scrollHeight+"px"});
+document.addEventListener("keydown",(e)=>{if((e.key==="Enter"||e.key===" ")&&e.target.dataset?.go){e.preventDefault();e.target.click()}});
+addEventListener("resize",draw);draw();
+</script></body></html>

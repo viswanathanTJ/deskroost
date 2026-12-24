@@ -1,0 +1,16 @@
+.pwrbar .two{display:grid;min-width:180px} .pwrbar .two small{color:var(--fg2);font-size:var(--fs2)}
+.pwrbar .row{gap:8px}
+.pbigs.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pw-note{display:grid;gap:10px;min-width:0;flex:1} .pw-note pre.code{max-height:180px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pw-list{margin:0;padding-left:20px;display:grid;gap:4px;overflow-wrap:anywhere}
+.pw-num{width:96px} .pw-time{width:150px}
+.srow .sfull .row{flex-wrap:wrap} .srow .sl{overflow-wrap:anywhere}
+.hold{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media (max-width:1100px){.kachip b{display:none}}
+html.phone .kachip{padding:0;width:44px} html.phone .kachip b{display:none}
+html.phone .pwrbar .two{min-width:calc(100% - 44px)} html.phone .pwrbar .row{width:100%} html.phone .pwrbar .row .btn:not(.icon){flex:1}
+.pw-form{display:flex;flex-direction:column;min-height:0;flex:1}
+.btn.kachip{color:var(--amber)}
+.maxw2>.empty{padding:20px;text-align:left;background:var(--s1);border-radius:var(--r2)}
+.pw-problem{margin:12px 20px 0;flex:none}
+.srow.sched .tag{margin-left:0}

@@ -1,0 +1,18 @@
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ touch zz1 && echo a long line of words
+ │  that goes on and on for many many words
+ │  until it wraps several times over && for
+ │  i in 1 2 3 4 5 6 7 8 9; do echo number $i
+ │  of many; done && touch zz2 zz3 zz4 zz5
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ A variable in this command can't be checked
+ before it runs
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto
+      mode handles these prompts for you
+   3. No
+ ↑ 4 more lines
+ tab to amend · esc to cancel
+─────────────────────────────────────── shop ─

@@ -1,0 +1,40 @@
+/* Analyze and Clean up; the shared parts are in app.css */
+.spcrumbs{padding:0 var(--pad) 0 8px;gap:0;flex:none;overflow:hidden;min-height:var(--hit)}
+.spcrumbs .step{gap:0;flex:0 1 auto} .spcrumbs .step:last-child{flex-shrink:0;max-width:70%}
+.spcrumbs .btn{padding:0 8px;min-width:0;flex-shrink:1} .spcrumbs .btn.icon{flex-shrink:0}
+.spcrumbs [aria-current]{color:var(--fg);font-weight:650}
+.spstatus{padding:4px var(--pad) 12px 16px;min-height:calc(var(--hit) + 16px);flex:none}
+.spnote{margin:0 var(--pad) 12px 16px;flex:none}
+details.spnote{color:var(--fg2);font-size:var(--fs2)} details.spnote>summary{color:var(--amber)}
+.spdenied{display:grid;gap:2px!important;max-height:160px;overflow:auto;font-size:var(--fs2);overflow-wrap:anywhere}
+.spfirst{display:grid;gap:14px;justify-items:center}
+.spsize{width:74px} .spshare{width:48px} .spgap{width:18px;flex:none}
+.tmb .name{max-width:100%} .tmb small{max-width:100%}
+.tm .tmb{transition:none}
+.spplaces h3{font-size:var(--fs2);color:var(--mut);padding:12px 12px 6px} .spplaces{padding:0 8px 16px;overflow:auto}
+.dkmain .selbar b{max-width:40ch}
+html.phone .spcrumbs{padding:0 8px} html.phone .spstatus{padding:4px var(--pad) 10px}
+html.phone .dkmain{flex:1;overflow:auto}
+html.phone .dkmain .fbody{flex:none} html.phone .dkmain .tml{overflow:visible}
+html.phone .dkmain .selbar{position:sticky;bottom:8px;z-index:4} html.phone .dkmain .selbar{flex-wrap:nowrap} html.phone .dkmain .selbar b{flex:1 1 0} html.phone .dkmain .selbar .grow{display:none}
+
+.spclean .sec{display:grid;gap:12px} .spclean .sec.row{display:flex}
+.spclean .sec>h2,.spclean .sec>h3{margin:0}
+.spclean .sprows{gap:0} .spclean .sec.sprows{padding-bottom:8px}
+.spclean .setrow .two{gap:2px} .spclean code{color:var(--fg2);overflow-wrap:anywhere;font-size:var(--fs2)}
+.spgroup{cursor:pointer;align-items:flex-start;padding:10px 12px} .spgroup:hover{background:var(--s1)}
+.spgroup .two{gap:2px} .spgroup .num small{display:block} .spgroup .two .c-amber{color:var(--amber)}
+.spgroup .chk{margin-top:2px}
+.spold{opacity:.55}
+.spplan{display:grid;gap:4px;max-height:min(480px,42vh);overflow:auto;background:var(--s1);border-radius:var(--r2);padding:8px;justify-items:stretch}
+.spplan:empty{display:none}
+.spplan h4{margin:0;font-size:var(--fs2);font-weight:650;color:var(--fg2);padding:8px 12px 4px}
+.spplan .li{cursor:pointer} .spplan .li:hover{background:var(--s2)}
+.sppath,.spkept .mono{overflow-wrap:anywhere;font-size:var(--fs2)}
+.spkept{margin:6px 0 0;padding:0 0 0 18px;display:grid;gap:4px;font-size:var(--fs2)}
+.spresult>div{min-width:0}
+.spgo{padding-top:4px}
+.spsure{display:grid;gap:12px;padding-top:4px}
+html.phone .spclean .setrow .btn{min-width:44px}
+html.phone .spplan{max-height:none}
+@media (max-width:420px){html.phone .spgo .btn{flex:1 1 100%}}

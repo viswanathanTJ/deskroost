@@ -1,0 +1,15 @@
+[Unit]
+Description=DeskRoost (hub and agent, whichever ~/.config/deskroost/config.toml names)
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/deskroost serve
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+# tmux and its chats may have been started from DeskRoost. They must outlive it, and so must the
+# sleep lock, which lasts 60 seconds longer to cover a restart.
+KillMode=process
+
+[Install]
+WantedBy=default.target

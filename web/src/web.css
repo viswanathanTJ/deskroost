@@ -1,0 +1,184 @@
+/* What the real app needs on top of app.css, which comes from the approved design. */
+#root{display:contents}
+#gohint,#toasts{z-index:60}
+.login{height:var(--vvh,100dvh);display:grid;place-items:center;padding:16px;background:var(--bg);overflow:auto}
+.login .panel{width:min(400px,100%);padding:28px;gap:16px}
+.login label{display:grid;gap:6px;font-size:var(--fs2);color:var(--fg2)}
+.login code{color:var(--blue)}
+.brandname{font-size:26px;font-weight:750} .brandname i{color:var(--blue);font-style:normal}
+#rail.letters .gk{display:block}
+html.railc #rail.letters .gk{right:-2px;top:2px;transform:none}
+.tsw{width:28px;height:28px;border-radius:8px;border:1px solid var(--ctl);display:grid;place-items:center;flex:none;font-weight:700;color:var(--blue)}
+.cheat kbd+kbd{margin-left:6px}
+dialog.pop{overflow:auto}
+
+/* terminal: splits stand where tmux has them */
+.panes.free{display:block;overflow:hidden;background:var(--bg)}
+.panes.free .pane{position:absolute;box-shadow:none;outline:1px solid var(--bd)}
+.panes.free .pane.foc{outline-color:var(--blue);z-index:1}
+.panes.free .pane.waiting:not(.foc){outline-color:var(--amber)}
+.xt{flex:1;min-height:0;padding:4px 0 4px 10px;overflow:hidden}
+html.phone .xt{padding-left:5px}
+html.phone .xt{overflow:auto;scrollbar-width:none;touch-action:none}
+.xt .xterm{width:max-content;height:max-content}
+.stale{position:absolute;right:12px;bottom:10px;background:var(--s2);color:var(--fg2);border:1px solid var(--bd2);border-radius:var(--r);padding:4px 10px;font-size:var(--fs2);animation:late 0s .4s both}
+html.phone .pinch{top:50%;bottom:auto;right:50%;transform:translate(50%,-50%);animation:none;z-index:3}
+@keyframes late{from{visibility:hidden}}
+
+/* settings */
+.settings .sec{display:grid;gap:12px;max-width:820px}
+.settings .rows{padding:0;background:var(--s1);border-radius:var(--r2);padding:6px}
+.settings .li input[type=range]{width:min(260px,45%)}
+.settings .row{flex-wrap:wrap}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.themetile{display:grid;gap:4px;text-align:left;padding:14px;border-radius:var(--r2);border:1px solid var(--bd2);min-height:76px;align-content:center}
+.themetile span{font-size:var(--fs2)} .themetile i{font-style:normal;margin-right:6px}
+.themetile[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:0s!important;transition-duration:0s!important}}
+.xt .xterm .xterm-viewport,.xt .xterm .xterm-scrollable-element{background:transparent!important}
+.palin input:focus-visible{outline:none}
+
+/* chats, resources, usage */
+.procq{flex:0 1 260px}
+.sbody>.hint{padding-bottom:12px}
+.arow.plain{cursor:default}
+.hint.foot{padding:8px 12px 12px}
+.cv .num{color:var(--fg);margin-left:4px;min-width:5ch;text-align:left}
+#ulims{padding-top:4px}
+.bar.over{position:relative;overflow:visible} .bar.over span{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg)}
+.drow.use{grid-template-columns:minmax(120px,1.2fr) minmax(60px,2fr) 90px 48px}
+html.phone .drow.use{grid-template-columns:minmax(0,1fr) 48px}
+.tokens{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)} .totals{gap:6px 18px}
+.ubars.tall{height:160px}
+.usecroll{overflow-x:auto;margin:0 calc(-1*var(--pad))}
+html.phone #ulims{display:grid}
+.rsp .plot,.rsp .xl{margin-left:64px} .rsp .cv{margin-left:64px} .rsp .yl{left:-68px;width:60px;white-space:nowrap}
+html.phone .li:has(>.pav){flex-wrap:wrap} html.phone .li:has(>.pav)>.two{flex:1 1 calc(100% - 60px)}
+
+/* labels on everything that can be pressed */
+#hints{position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;color:var(--fg)}
+#hints>kbd{position:absolute;min-width:20px;height:20px;padding:0 5px;border:0;border-radius:5px;background:#f5c542;color:#1a1b26;font:700 12px/20px var(--ui);text-align:center;letter-spacing:.04em;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+#hints>kbd[hidden]{display:none}
+#hints .on{opacity:.4}
+
+/* A sample of the chosen terminal font */
+.termtry{margin:8px 0 16px;padding:12px 14px;border-radius:var(--r);background:var(--bg);border:1px solid var(--bd2);color:var(--fg);line-height:1.3;overflow:hidden}
+
+
+/* remote desktop */
+.rdstart{padding:0 var(--pad);max-width:620px}
+.rdstart .panel p{margin:0} .rdstart h2{margin:0}
+.rd{background:var(--bar)} .rd:fullscreen{width:100vw;height:100vh}
+.rdbar{display:flex;align-items:center;gap:8px;padding:8px 12px;min-height:56px;background:var(--bar);flex:none;flex-wrap:wrap}
+.rdbar>.grow{flex:1} .rdhint{font-size:var(--fs2)}
+.rdview{flex:1;min-height:0;min-width:0;overflow:hidden;position:relative;display:flex;background:#000}
+.rdview.real{overflow:auto}
+.rdview canvas{margin:auto;flex:none;touch-action:none;user-select:none;display:block}
+.rdview canvas.act{cursor:none}
+.rdkeys{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;pointer-events:none;font-size:16px}
+.rdview:has(.rdkeys:focus){box-shadow:inset 0 0 0 2px var(--blue)}
+.rdover{position:absolute;inset:0;z-index:5;background:var(--scrim);display:grid;place-items:center;padding:16px;text-align:center}
+.rdover .card{max-width:460px;background:var(--s1);border-radius:var(--r2);padding:24px;display:grid;gap:14px;justify-items:center;box-shadow:var(--shadow)} .rdover p{margin:0}
+.rdkeyrow{display:flex;gap:6px;padding:6px 8px;overflow-x:auto;scrollbar-width:none;background:var(--bar);flex:none} .rdkeyrow .btn{flex:none;padding:0 12px}
+.rdmore{display:grid;gap:14px} .combos{display:flex;flex-wrap:wrap;gap:8px}
+/* A phone held sideways: all of it for the picture */
+@media (orientation:landscape) and (max-height:500px){
+html.phone .rd{position:fixed;inset:0;z-index:20;display:grid;grid-template:"p b" 1fr "p k" auto/1fr auto;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+html.phone .rdview{grid-area:p}
+html.phone .rdbar{grid-area:b;flex-direction:column;align-items:stretch;padding:6px;max-width:64px;min-height:0;flex-wrap:nowrap;overflow:hidden} html.phone .rdbar .btn{padding:0;width:48px;font-size:0;gap:0}
+html.phone .rdkeyrow{grid-area:k;flex-direction:column;max-height:50vh;overflow:hidden auto;padding:6px} html.phone .rdkeyrow .btn{width:48px;min-width:48px;padding:0;font-size:12px}
+}
+
+/* find in a terminal */
+.find{position:absolute;right:16px;top:56px;z-index:8;display:flex;align-items:center;gap:4px;padding:6px 6px 6px 12px;background:var(--s2);border:1px solid var(--bd2);border-radius:var(--r);box-shadow:var(--shadow)}
+.find input{width:220px;height:36px;background:none;border:0;color:var(--fg);outline:none} .find .num{min-width:5ch;text-align:right}
+html.phone .find{left:8px;right:8px} html.phone .find input{flex:1;min-width:0}
+
+/* One file in the whole window */
+dialog.fview{position:fixed;inset:0;margin:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0;background:var(--bg);animation:none}
+.fvhead{display:flex;align-items:center;gap:6px;padding:8px 12px;padding-top:calc(8px + var(--sat,0px));background:var(--bar);border-bottom:1px solid var(--bd);flex:none}
+.fvname{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.fvbody{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.fvbody>iframe{width:100%;height:100%;border:0;background:#fff;color-scheme:light}
+.fvbody>img,.fvbody>video{max-width:100%;max-height:100%;object-fit:contain}
+.fvbody>audio{width:min(560px,90%)}
+.fvtext{width:100%;height:100%;overflow:auto;outline-offset:-2px}
+.fvsource{margin:0;padding:16px 20px 40px;font:var(--fs2)/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.flip{transform:scaleX(-1)}
+.md{max-width:860px;margin:0 auto;padding:24px 24px 80px;line-height:1.65;overflow-wrap:break-word}
+.md :is(h1,h2,h3,h4,h5,h6){margin:1.5em 0 .5em;line-height:1.3;scroll-margin-top:12px}
+.md h1{font-size:1.9em}.md h2{font-size:1.45em;padding-bottom:.25em;border-bottom:1px solid var(--bd)}.md h3{font-size:1.2em}.md :is(h4,h5,h6){font-size:1em}
+.md>:first-child{margin-top:0}
+.md :is(p,ul,ol,blockquote,pre,.mdtable){margin:0 0 1em}
+.md :is(ul,ol){padding-left:1.7em}.md li>:is(ul,ol){margin:.2em 0}.md li{margin:.25em 0}
+.md .mdtask{list-style:none;margin-left:-1.4em}.md .mdtask input{margin-right:.5em}
+.md a{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+.md img{max-width:100%;height:auto}
+.md code{font-family:var(--mono);font-size:.9em;background:var(--s2);padding:.15em .35em;border-radius:5px}
+.md pre{font-family:var(--mono);font-size:.9em;background:var(--s1);border:1px solid var(--bd);border-radius:8px;padding:12px 14px;overflow:auto;line-height:1.5}
+.md pre code{background:none;padding:0;font-size:1em}
+.md blockquote{border-left:3px solid var(--bd2);padding-left:1em;color:var(--fg2)}
+.md hr{border:0;border-top:1px solid var(--bd2);margin:1.8em 0}
+.mdtable{overflow-x:auto}.mdtable table{border-collapse:collapse}.mdtable :is(td,th){border:1px solid var(--bd2);padding:6px 12px;text-align:left}.mdtable th{background:var(--s1)}
+html.phone dialog.fview{inset:0;max-height:100dvh;border-radius:0;padding:0;animation:none}
+html.phone .md{padding:16px 16px 60px}
+html.phone .fvhead{flex-wrap:wrap;gap:4px 2px;padding-left:6px;padding-right:6px}
+html.phone .fvhead .seg{order:1;flex:1 0 100%}
+/* new chat */
+.ncl{min-height:min(300px,40vh);flex:1} .ncrow{display:flex;align-items:center;gap:2px} .ncrow .pali{flex:1;min-width:0;padding-block:6px} .ncrow .two{display:grid;min-width:0}
+.ncf{flex-wrap:nowrap!important;align-items:center} .ncf .btn{flex-shrink:0} .ncf .btn.pri{flex-shrink:1;min-width:0;max-width:75%}
+.chords{display:flex;flex-wrap:wrap;align-items:center;gap:8px} .chord{display:inline-flex;align-items:center;gap:2px} .chord .btn{width:30px;height:30px;min-height:0}
+/* What the tmux prefix waits for */
+#prefix{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:50;padding:8px 14px;border-radius:var(--r2);background:var(--s2);border:1px solid var(--bd2);box-shadow:var(--shadow);color:var(--fg);font-size:var(--fs2);white-space:nowrap;pointer-events:none}
+/* A newer page is on the hub */
+#update{position:fixed;left:50%;top:54px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;max-width:calc(100vw - 16px);border-radius:var(--r2);background:var(--s2);border:1px solid var(--blue);box-shadow:var(--shadow)}
+.c-cyan{color:var(--cyan)}
+#main :focus{scroll-margin-block:56px}
+
+/* ---------- readings of the top bar, as chosen in Settings ---------- */
+.mets{flex:1 1 auto} .mets.left{justify-content:flex-start} .mets.centre{justify-content:center} .mets.right{justify-content:flex-end} .mets.right:has(.zone){flex-shrink:0;flex-wrap:nowrap}
+.met{gap:8px} .met svg.ic{width:16px;height:16px;flex:none}
+.met .mv.pc{min-width:5ch}
+.umet{margin-left:0} .umet svg{color:var(--purple)}
+.zone{display:inline-flex;align-items:center;height:var(--hit);margin-right:6px;padding-left:10px;border-radius:var(--r);background:color-mix(in srgb,var(--red) 13%,transparent);color:var(--red)}
+.zone>svg{width:16px;height:16px;flex:none}
+.mbar{align-self:center;width:44px;height:6px;border-radius:3px;background:var(--s3);overflow:hidden} .mbar i{display:block;height:100%;border-radius:3px;background:var(--cyan);transition:width var(--t2)}
+.met.warn .mbar i{background:var(--amber)} .met.crit .mbar i{background:var(--red)} .umet:not(.warn,.crit) .mbar i{background:var(--purple)}
+.spd{display:inline-flex;align-items:baseline;gap:6px} .spd .mv{min-width:6.5ch}
+.spd.two{display:grid;gap:0;align-self:center} .spd.two .mv{font-size:12px;line-height:15px;min-width:12ch} .spd.two i{font-style:normal;font-weight:400;color:var(--mut)}
+@media (max-width:1180px){.spd.one .mv{min-width:5.5ch}}
+
+.settings .parts{padding-bottom:4px;justify-items:start} html.phone .pcm kbd,html.phone .pcm .mhint{display:none} .settings .sec.bars{max-width:1040px}
+.bart{background:var(--s1);border-radius:var(--r2);padding:6px 12px;overflow-x:auto}
+.barr{display:grid;grid-template-columns:20px minmax(130px,1fr) 48px 48px 48px 112px auto 92px 84px;gap:0 12px;align-items:center;min-height:var(--row);min-width:860px}
+.barr+.barr{border-top:1px solid var(--line,var(--s2))}
+.barh{color:var(--mut);font-size:var(--fs2);font-weight:600;min-height:36px} .barh span:nth-child(7){width:214px}
+.barr.off .bl{color:var(--mut)}
+.barr .seg{width:214px} .barr .seg button{flex:1;justify-content:center;padding:0 8px}
+.barr .inp{height:36px;min-width:0;width:100%}
+.barr .at{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:var(--fs2)} .barr .at .inp{width:52px;padding:0 6px;text-align:right;appearance:textfield;-moz-appearance:textfield}
+.barr .at .inp::-webkit-inner-spin-button{display:none}
+.barr .ord{display:flex} .turn{transform:rotate(180deg)}
+.grip{width:14px;height:24px;cursor:grab;background:radial-gradient(circle,var(--mut) 1.5px,transparent 1.8px) 0 0/7px 8px} .grip:active{cursor:grabbing}
+html.phone .barr{grid-template-columns:minmax(0,1fr) 48px 88px 88px;gap:0 8px;min-width:0}
+.pcm .step{display:inline-flex;align-items:center;gap:2px} .pcm .step b{min-width:6ch;text-align:center;font-weight:500;font-variant-numeric:tabular-nums} .pcm .step .btn{font-size:18px}
+.pcm select.inp{max-width:170px;height:36px}
+
+/* ---------- terminal screen: tabs by session, and what to open ---------- */
+.tabrow{height:44px;align-items:center;gap:6px;padding:0 6px} html.phone .tabrow{height:44px;padding:0 4px}
+.tabrow .ptabs{align-items:center;gap:5px}
+.tgroup{display:flex;align-items:center;gap:2px;flex:none;padding:2px 3px;border-radius:10px;background:var(--s1)}
+.tglabel{display:flex;align-items:center;gap:6px;padding:0 7px 0 5px;color:var(--mut);font-size:var(--fs2);white-space:nowrap} .tglabel span{max-width:16ch;overflow:hidden;text-overflow:ellipsis}
+.tglabel i,.kmark{font:700 10px/16px var(--mono);font-style:normal;border-radius:4px;padding:0 5px;background:var(--s3);color:var(--green)} .tgroup.normal .tglabel i,.kmark.normal{color:var(--cyan)} .kmark.claude{color:var(--purple)}
+.tgroup .ptab,.tgroup .ptab:first-child,html.flat .tgroup .ptab,html.flat .tgroup .ptab:first-child{clip-path:none;margin:0;height:32px;padding:0 12px 0 10px;border-radius:7px;background:none}
+.tgroup .ptab:hover{background:var(--s3)} .tgroup .ptab[aria-selected=true]{background:var(--blue)} .tgroup .ptab .tx{margin:0 -6px 0 -2px}
+.plus{display:flex;flex:none;border:1px solid var(--bd2,var(--ctl));border-radius:9px;overflow:hidden} .plus .btn{border-radius:0} .plus .btn+.btn{border-left:1px solid var(--bd2,var(--ctl));width:28px;min-width:28px} .plus .btn+.btn svg{width:14px;height:14px}
+.tabrow .plus .btn:focus-visible{outline-offset:-2px}
+.tabrow .tools{gap:6px;padding:0} .tabrow .seg button{height:28px;padding:0 12px} .tabrow .seg button[aria-pressed=true]{background:var(--blue);color:var(--on);box-shadow:none}
+html.phone .tglabel span{display:none} html.phone .tabrow .plus .btn{width:38px;min-width:38px;height:36px} html.phone .tabrow .plus .btn+.btn{width:32px;min-width:32px} html.phone .tabrow .seg button{padding:0 9px;height:32px} html.phone .tabrow .tools>.btn{width:34px;min-width:34px}
+.talk.inTab{grid-template-columns:minmax(0,1fr);flex:1;min-height:0}
+.nfold{display:flex;flex-wrap:wrap;gap:6px;padding:4px 12px 10px} .nfold button{height:32px;padding:0 12px;border:1px solid var(--bd2,var(--ctl));border-radius:99px;font:13px var(--mono);max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .nfold button:hover{background:var(--s2)} .nfold button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--on)}
+html.phone .nfold button{height:40px}
+.ntd{width:min(440px,calc(100vw - 16px))} html.phone dialog.ntd{width:100%} .nkinds .li{align-items:center} .kmark{line-height:20px;flex:none;width:28px;text-align:center;padding:0}
+.nstart{flex:1;overflow:auto;display:grid;place-content:center;grid-template-columns:min(680px,94%);gap:12px} .nstart h2{font-size:20px;padding:0 12px} .nstart .nkinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;padding:0 12px} .nstart .li{border:1px solid var(--bd2,var(--ctl));padding:12px}
+html.phone .tabrow .tools>.btn.swap{width:auto;padding:0 8px;height:36px;background:var(--s3)}
