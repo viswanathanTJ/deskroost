@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PaneLink } from "../hub";
 import { type About, code, Player, type Quality, type Say, typed } from "../remote";
+import { follow, gain, hold, inView } from "../pad";
 import { hub, useApp, useCurrentPc } from "../state";
 import { Dialog, DialogHead, Icon, Segments, Switch, toast } from "../ui";
 
@@ -15,6 +16,13 @@ const kept = (): Quality => {
   const q = localStorage.getItem("deskroost.remote");
   return QUALITY.find(([x]) => x === q)?.[0] ?? "normal";
 };
+/** What a finger on a phone does: push the pointer, or click where it touches. */
+type Finger = "pad" | "touch";
+const FINGER: [Finger, string][] = [
+  ["pad", "Touchpad"],
+  ["touch", "Touch"],
+];
+const keptFinger = (): Finger => (localStorage.getItem("deskroost.finger") === "touch" ? "touch" : "pad");
 /** Connected until the user ends it, also while another screen of DeskRoost is open. */
 const wanted = new Map<string, string>();
 
@@ -107,6 +115,8 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
   const [trouble, setTrouble] = useState<string | null>(null);
   const [quality, setQuality] = useState(kept);
   const [only, setOnly] = useState(false);
+  const [how, setHow] = useState(keptFinger);
+  const pad = phone && !only && how === "pad";
   const [fit, setFit] = useState(true);
   const [focus, setFocus] = useState(false);
   const [more, setMore] = useState<HTMLElement | null>(null);
@@ -285,15 +295,16 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
     const r = canvas.current?.getBoundingClientRect();
     return r ? { t: "move", x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height } : { t: "move", x: 0, y: 0 };
   };
-  const move = (e: { clientX: number; clientY: number }) => {
+  const soon = (to: Say) => {
     if (!place.current) {
       requestAnimationFrame(() => {
         if (place.current) act(place.current);
         place.current = null;
       });
     }
-    place.current = at(e);
+    place.current = to;
   };
+  const move = (e: { clientX: number; clientY: number }) => soon(at(e));
   const button = (e: { clientX: number; clientY: number }, b: number, isDown: boolean) => {
     place.current = null;
     act(at(e), { t: "button", button: b, down: isDown });
@@ -310,13 +321,128 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
       const v = view.current?.getBoundingClientRect();
       const [cx, cy] = mid && v ? [mid.x - v.left - v.width / 2, mid.y - v.top - v.height / 2] : [0, 0];
       const k = next / z.by;
-      const limit = (at: number, picture: number, space: number) => {
-        const most = Math.max(0, (picture - space) / 2);
-        return Math.min(most, Math.max(-most, at));
-      };
       const s = whole * next;
-      return { by: next, x: limit(cx - (cx - z.x) * k + dx, w * s, room.w), y: limit(cy - (cy - z.y) * k + dy, h * s, room.h) };
+      return { by: next, x: hold(cx - (cx - z.x) * k + dx, w * s, room.w), y: hold(cy - (cy - z.y) * k + dy, h * s, room.h) };
     });
+
+  // ---- a phone as a touchpad
+  const spot = useRef({ x: 0.5, y: 0.5 });
+  const arrow = useRef<HTMLSpanElement>(null);
+  const put = (x: number, y: number) => {
+    spot.current = { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+    // Drawn here, so it does not wait for the picture of the PC.
+    arrow.current?.style.setProperty("left", `${spot.current.x * 100}%`);
+    arrow.current?.style.setProperty("top", `${spot.current.y * 100}%`);
+  };
+  const here = (): Say => ({ t: "move", ...spot.current });
+  const hit = (b: number, isDown: boolean) => {
+    place.current = null;
+    act(here(), { t: "button", button: b, down: isDown });
+  };
+  const tap = (b: number) => {
+    hit(b, true);
+    hit(b, false);
+  };
+  const push = (dx: number, dy: number) => {
+    put(spot.current.x + dx / size.width, spot.current.y + dy / size.height);
+    soon(here());
+    setZoom((z) => {
+      const s = whole * z.by;
+      const [x, y] = [follow(z.x, spot.current.x, w * s, room.w), follow(z.y, spot.current.y, h * s, room.h)];
+      return x === z.x && y === z.y ? z : { by: z.by, x, y };
+    });
+  };
+  const closer = () => {
+    if (zoom.by > 1) return setZoom({ by: 1, x: 0, y: 0 });
+    // As high as the space, and at least twice as large.
+    const by = Math.min(6, Math.max(2, room.h / (h * whole)));
+    const s = whole * by;
+    setZoom({ by, x: hold((0.5 - spot.current.x) * w * s, w * s, room.w), y: hold((0.5 - spot.current.y) * h * s, h * s, room.h) });
+  };
+  const hand = useRef({ x: 0, y: 0, time: 0, moved: false, long: 0, held: false, drag: false, most: 0, does: null as "scroll" | "zoom" | null, far: 0, mid: { x: 0, y: 0 } });
+  const onPad = (e: React.PointerEvent) => {
+    const g = hand.current;
+    const all = fingers.current;
+    const now = { x: e.clientX, y: e.clientY };
+    const before = all.get(e.pointerId);
+    const other = () => [...all].find(([id]) => id !== e.pointerId)?.[1] ?? now;
+    const far = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    if (e.type === "pointerdown") {
+      all.set(e.pointerId, now);
+      clearTimeout(g.long);
+      if (all.size === 1) {
+        Object.assign(g, { ...now, time: e.timeStamp, moved: false, held: false, drag: false, most: 1, does: null });
+        put(inView(spot.current.x, zoom.x, size.width, room.w), inView(spot.current.y, zoom.y, size.height, room.h));
+        g.long = window.setTimeout(() => {
+          g.held = true;
+          navigator.vibrate?.(15);
+        }, LONG_PRESS);
+      } else {
+        const o = other();
+        Object.assign(g, { most: Math.max(g.most, all.size), does: null, far: far(now, o), mid: { x: (now.x + o.x) / 2, y: (now.y + o.y) / 2 } });
+      }
+      return;
+    }
+    if (!before) return;
+    if (e.type === "pointermove") {
+      if (all.size === 1 && !g.moved && far(now, g) < MOVED) return;
+      all.set(e.pointerId, now);
+      const [dx, dy] = [now.x - before.x, now.y - before.y];
+      if (all.size > 1) {
+        const o = other();
+        const mid = { x: (now.x + o.x) / 2, y: (now.y + o.y) / 2 };
+        // The first clear movement decides, so that scrolling does not zoom a little too.
+        g.does ??= Math.abs(far(now, o) - g.far) > 24 ? "zoom" : far(mid, g.mid) > 10 ? "scroll" : null;
+        if (!g.does) return;
+        g.moved = true;
+        if (g.does === "zoom") zoomTo(far(now, o) / far(before, o), dx / 2, dy / 2, mid);
+        else act(here(), { t: "wheel", x: -dx / 6, y: -dy / 6 });
+        return;
+      }
+      clearTimeout(g.long);
+      // One of two fingers was lifted. The other one is not pointing.
+      if (g.most > 1) return;
+      if (g.held && !g.drag && !pressed.current) {
+        g.drag = true;
+        hit(0, true);
+      }
+      const by = gain(Math.hypot(dx, dy) / Math.max(1, e.timeStamp - (g.moved ? g.time : e.timeStamp - 16)));
+      Object.assign(g, { moved: true, time: e.timeStamp });
+      push(dx * by, dy * by);
+      return;
+    }
+    clearTimeout(g.long);
+    all.delete(e.pointerId);
+    if (all.size) return;
+    if (g.drag) hit(0, false);
+    else if (e.type === "pointerup" && !g.moved && !pressed.current) tap(g.held || g.most > 1 ? 2 : 0);
+    g.drag = false;
+  };
+  const strip = useRef<number | null>(null);
+  /** A mouse button is kept pressed below, so a finger on the pad only moves. */
+  const pressed = useRef(false);
+  const mouse = (b: number, name: string) => (
+    <button
+      className="btn"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        navigator.vibrate?.(8);
+        pressed.current = true;
+        hit(b, true);
+      }}
+      // Comes after the finger was lifted, and also when the phone took the touch away.
+      onLostPointerCapture={() => {
+        pressed.current = false;
+        hit(b, false);
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      // From a keyboard or a screen reader, without a pointer.
+      onClick={(e) => e.detail === 0 && tap(b)}
+    >
+      {name}
+    </button>
+  );
   const finger = (e: React.PointerEvent) => {
     const t = touch.current;
     const all = fingers.current;
@@ -366,6 +492,13 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
     if (all.size === 0) t.drag = false;
   };
   const pointer = (e: React.PointerEvent) => {
+    // The whole space is the touchpad, also beside the picture.
+    if ((e.target as Element).closest(".rdover")) return;
+    if (pad && e.pointerType === "touch") {
+      if (e.type === "pointerdown") e.currentTarget.setPointerCapture(e.pointerId);
+      return onPad(e);
+    }
+    if (e.target !== canvas.current && !e.currentTarget.hasPointerCapture(e.pointerId)) return;
     if (e.pointerType === "touch") {
       if (e.type === "pointerdown") e.currentTarget.setPointerCapture(e.pointerId);
       return finger(e);
@@ -398,6 +531,7 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
     await root.current?.requestFullscreen();
     // Keys that the browser or the desktop would take, such as Ctrl+W and Super.
     await (navigator as { keyboard?: { lock?(): Promise<void> } }).keyboard?.lock?.().catch(() => {});
+    if (phone) return void (screen.orientation as { lock?(to: string): Promise<void> }).lock?.("landscape").catch(() => {});
     keys.current?.focus({ preventScroll: true });
   };
   const choose = (q: Quality) => {
@@ -435,26 +569,39 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
           />
         )}
         <button className="btn" aria-haspopup="dialog" onClick={(e) => setMore(e.currentTarget)}>
-          <Icon name="kbd" /> Keys{phone ? " and quality" : ""}
+          <Icon name="kbd" /> {phone ? "Options" : "Keys"}
         </button>
         <span className="grow" />
+        {phone && (
+          <button className="btn icon" aria-label={zoom.by > 1 ? "Show the whole screen" : "Zoom in at the pointer"} aria-pressed={zoom.by > 1} onClick={closer}>
+            <Icon name="zoom" />
+          </button>
+        )}
         {!phone && !only && <span className="mut rdhint">{focus ? <>Keys go to {p.name}. <kbd>{LEAVE}</kbd> gives them back</> : "Click the picture to type there"}</span>}
         <button className="btn icon" aria-label="Full screen" title="Full screen. Here Ctrl+W and Super reach the other PC too" onClick={() => void full()}>
           <Icon name="full" />
         </button>
         {end}
       </div>
-      <div className={`rdview ${fit || phone ? "" : "real"}`} ref={view}>
-        <canvas
-          ref={canvas}
-          className={only ? "" : "act"}
-          style={{ ...size, transform: phone ? `translate(${zoom.x}px,${zoom.y}px)` : undefined }}
-          onPointerDown={pointer}
-          onPointerMove={pointer}
-          onPointerUp={pointer}
-          onPointerCancel={pointer}
-          onContextMenu={(e) => e.preventDefault()}
-        />
+      <div
+        className={`rdview ${fit || phone ? "" : "real"}`}
+        ref={view}
+        onPointerDown={pointer}
+        onPointerMove={pointer}
+        onPointerUp={pointer}
+        onPointerCancel={pointer}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="rdpic" style={{ ...size, transform: phone ? `translate(calc(-50% + ${zoom.x}px),calc(-50% + ${zoom.y}px))` : undefined }}>
+          <canvas ref={canvas} className={only ? "" : "act"} />
+          {pad && (
+            <span className="rdarrow" ref={arrow} style={{ left: `${spot.current.x * 100}%`, top: `${spot.current.y * 100}%` }} aria-hidden>
+              <svg viewBox="0 0 16 22" width="16" height="22">
+                <path d="M1 1v17l4.4-4 2.8 6.6 3-1.3-2.8-6.4H15z" />
+              </svg>
+            </span>
+          )}
+        </div>
         <textarea
           ref={keys}
           className="rdkeys"
@@ -490,6 +637,28 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
           </div>
         )}
       </div>
+      {pad && (
+        <div className="rdmouse" role="group" aria-label="Mouse">
+          {mouse(0, "Left")}
+          <div
+            className="rdscroll"
+            aria-hidden
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              strip.current = e.clientY;
+            }}
+            onPointerMove={(e) => {
+              if (strip.current === null) return;
+              act(here(), { t: "wheel", x: 0, y: (strip.current - e.clientY) / 2 });
+              strip.current = e.clientY;
+            }}
+            onLostPointerCapture={() => (strip.current = null)}
+          >
+            Scroll
+          </div>
+          {mouse(2, "Right")}
+        </div>
+      )}
       {phone && (
         <div className="rdkeyrow">
           <button className="btn" aria-label="Keyboard" onPointerDown={(e) => e.preventDefault()} onClick={() => (focus ? keys.current?.blur() : keys.current?.focus())}>
@@ -507,6 +676,17 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
           <DialogHead title="Keys and options" onClose={() => setMore(null)} />
           <div className="db rdmore">
             {phone && <Segments label="Quality" value={quality} options={QUALITY} onChange={choose} />}
+            {phone && (
+              <Segments
+                label="What a finger does"
+                value={how}
+                options={FINGER}
+                onChange={(to) => {
+                  localStorage.setItem("deskroost.finger", to);
+                  setHow(to);
+                }}
+              />
+            )}
             <div className="combos">
               {COMBOS.map(([label, all]) => (
                 <button key={label} className="btn" disabled={only} onClick={() => press(all)}>
@@ -537,7 +717,13 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
               </span>
               <Switch label="View only" on={only} onChange={(on) => { release(); setOnly(on); }} />
             </div>
-            {phone && <p className="hint">Tap clicks. Hold, then let go for the right button, or move to drag. Slide to scroll. Two fingers zoom.</p>}
+            {phone && (
+              <p className="hint">
+                {how === "pad"
+                  ? "Slide to push the pointer, tap to click there. To drag, keep Left pressed and slide with another finger, or hold and then slide. Two fingers: tap for the right button, slide to scroll, pinch to zoom."
+                  : "Tap clicks where you touch. Hold, then let go for the right button, or move to drag. Slide to scroll. Two fingers zoom."}
+              </p>
+            )}
           </div>
         </Dialog>
       )}

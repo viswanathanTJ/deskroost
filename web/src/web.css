@@ -73,7 +73,12 @@ html.phone .li:has(>.pav){flex-wrap:wrap} html.phone .li:has(>.pav)>.two{flex:1 
 .rdbar>.grow{flex:1} .rdhint{font-size:var(--fs2)}
 .rdview{flex:1;min-height:0;min-width:0;overflow:hidden;position:relative;display:flex;background:#000}
 .rdview.real{overflow:auto}
-.rdview canvas{margin:auto;flex:none;touch-action:none;user-select:none;display:block}
+.rdpic{margin:auto;flex:none;position:relative} html.phone .rdpic{position:absolute;left:50%;top:50%;margin:0}
+.rdview canvas{width:100%;height:100%;touch-action:none;user-select:none;display:block} html.phone .rdview{touch-action:none;user-select:none}
+.rdarrow{position:absolute;width:0;height:0;pointer-events:none} .rdarrow svg{display:block;overflow:visible;fill:#fff;stroke:#000;stroke-width:1.4;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #0008);transform:translate(-1px,-1px)}
+.rdmouse{display:flex;gap:6px;padding:6px 8px 0;background:var(--bar);flex:none;user-select:none;-webkit-touch-callout:none} .rdmouse>*{height:52px;touch-action:none} .rdmouse .btn{flex:2;justify-content:center} .rdmouse .btn:active{background:var(--blue);color:var(--on)}
+.rdscroll{flex:1;display:grid;place-items:center;border-radius:var(--r);background:var(--s2);color:var(--mut);font-size:var(--fs2);cursor:ns-resize}
+html.phone .rdbar{overflow-x:auto;scrollbar-width:none}
 .rdview canvas.act{cursor:none}
 .rdkeys{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;pointer-events:none;font-size:16px}
 .rdview:has(.rdkeys:focus){box-shadow:inset 0 0 0 2px var(--blue)}
@@ -83,10 +88,11 @@ html.phone .li:has(>.pav){flex-wrap:wrap} html.phone .li:has(>.pav)>.two{flex:1 
 .rdmore{display:grid;gap:14px} .combos{display:flex;flex-wrap:wrap;gap:8px}
 /* A phone held sideways: all of it for the picture */
 @media (orientation:landscape) and (max-height:500px){
-html.phone .rd{position:fixed;inset:0;z-index:20;display:grid;grid-template:"p b" 1fr "p k" auto/1fr auto;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+html.phone .rd{position:fixed;inset:0;z-index:20;display:grid;grid-template:"p b" minmax(212px,1fr) "p k" auto "m k" auto/minmax(0,1fr) auto;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 html.phone .rdview{grid-area:p}
-html.phone .rdbar{grid-area:b;flex-direction:column;align-items:stretch;padding:6px;max-width:64px;min-height:0;flex-wrap:nowrap;overflow:hidden} html.phone .rdbar .btn{padding:0;width:48px;font-size:0;gap:0}
-html.phone .rdkeyrow{grid-area:k;flex-direction:column;max-height:50vh;overflow:hidden auto;padding:6px} html.phone .rdkeyrow .btn{width:48px;min-width:48px;padding:0;font-size:12px}
+html.phone .rdbar{grid-area:b;flex-direction:column;align-items:stretch;padding:6px;max-width:64px;height:auto;min-height:0;flex-wrap:nowrap;overflow:hidden auto} html.phone .rdbar>.grow{display:none} html.phone .rdbar .btn{padding:0;width:48px;font-size:0;gap:0}
+html.phone .rdmouse{grid-area:m;padding:4px 6px} html.phone .rdmouse>*{height:40px;min-height:0}
+html.phone .rdkeyrow{grid-area:k;flex-direction:column;max-height:calc(100dvh - 212px);overflow:hidden auto;padding:6px} html.phone .rdkeyrow .btn{width:48px;min-width:48px;padding:0;font-size:12px}
 }
 
 /* find in a terminal */
