@@ -64,6 +64,7 @@ These need no button on the screen. `⇧` is `Shift`:
 | --- | --- |
 | `Space`, `?` | List of the keys for this screen, all shortcuts |
 | `⇧N` `⇧P`, `Tab` | Next, previous tab or chat, the tab before |
+| `<`, `>` | Move this tab to the left, to the right, in tmux too. The mouse can drag it |
 | `⇧Q`, `⇧G` | Close the tab or end the chat, another screen or PC |
 | Arrows | To the nearest button on that side. In a terminal the split, in a chat the part on that side |
 | `/` | Find in the terminal or in the messages |

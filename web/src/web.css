@@ -181,8 +181,8 @@ html.phone .barr{grid-template-columns:minmax(0,1fr) 48px 88px 88px;gap:0 8px;mi
 .tabrow{height:44px;align-items:center;gap:6px;padding:0 6px} html.phone .tabrow{height:44px;padding:0 4px}
 .tabrow .ptabs{align-items:center;gap:5px}
 .tgroup{display:flex;align-items:center;gap:2px;flex:none;padding:2px 3px;border-radius:10px;background:var(--s1)}
-.tglabel{display:flex;align-items:center;gap:6px;padding:0 7px 0 5px;color:var(--mut);font-size:var(--fs2);white-space:nowrap} .tglabel span{max-width:16ch;overflow:hidden;text-overflow:ellipsis}
-.tglabel i,.kmark{font:700 10px/16px var(--mono);font-style:normal;border-radius:4px;padding:0 5px;background:var(--s3);color:var(--green)} .tgroup.normal .tglabel i,.kmark.normal{color:var(--cyan)} .kmark.claude{color:var(--purple)}
+.tglabel{padding:0 6px 0 8px;color:var(--mut);font-size:var(--fs2);white-space:nowrap;max-width:18ch;overflow:hidden;text-overflow:ellipsis}
+.kmark{font:700 10px/16px var(--mono);border-radius:4px;padding:0 5px;background:var(--s3);color:var(--green)} .kmark.normal{color:var(--cyan)} .kmark.claude{color:var(--purple)}
 .tgroup .ptab,.tgroup .ptab:first-child,html.flat .tgroup .ptab,html.flat .tgroup .ptab:first-child{clip-path:none;margin:0;height:32px;padding:0 12px 0 10px;border-radius:7px;background:none}
 .tgroup .ptab:hover{background:var(--s3)} .tgroup .ptab[aria-selected=true]{background:var(--blue)} .tgroup .ptab .tx{margin:0 -6px 0 -2px}
 /* Lies over the edge: a tab that grows under the mouse moves the others, and a click meant for one of them would close it. */
@@ -190,7 +190,7 @@ html:not(.phone) .tgroup .ptab{min-width:76px} html:not(.phone) .tgroup .ptab:no
 .plus{display:flex;flex:none;border:1px solid var(--bd2,var(--ctl));border-radius:9px;overflow:hidden} .plus .btn{border-radius:0} .plus .btn+.btn{border-left:1px solid var(--bd2,var(--ctl));width:28px;min-width:28px} .plus .btn+.btn svg{width:14px;height:14px}
 .tabrow .plus .btn:focus-visible{outline-offset:-2px}
 .tabrow .tools{gap:6px;padding:0} .tabrow .seg button{height:28px;padding:0 12px} .tabrow .seg button[aria-pressed=true]{background:var(--blue);color:var(--on);box-shadow:none}
-html.phone .tglabel span{display:none} html.phone .tabrow .plus .btn{width:38px;min-width:38px;height:36px} html.phone .tabrow .plus .btn+.btn{width:32px;min-width:32px} html.phone .tabrow .seg button{padding:0 9px;height:32px} html.phone .tabrow .tools>.btn{width:34px;min-width:34px}
+html.phone .tglabel{max-width:11ch} html.phone .tabrow .plus .btn{width:38px;min-width:38px;height:36px} html.phone .tabrow .plus .btn+.btn{width:32px;min-width:32px} html.phone .tabrow .seg button{padding:0 9px;height:32px} html.phone .tabrow .tools>.btn{width:34px;min-width:34px}
 /* Between a chat and its terminal only the middle changes. */
 #main{view-transition-name:main} ::view-transition-old(main),::view-transition-new(main){animation-duration:140ms} ::view-transition-old(root),::view-transition-new(root){animation:none}
 .nfold{display:flex;flex-wrap:wrap;gap:6px;padding:4px 12px 10px} .nfold button{height:32px;padding:0 12px;border:1px solid var(--bd2,var(--ctl));border-radius:99px;font:13px var(--mono);max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .nfold button:hover{background:var(--s2)} .nfold button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--on)}
@@ -202,3 +202,4 @@ html.phone .tabrow .tools>.btn.swap{width:auto;padding:0 8px;height:36px;backgro
 .k-com{color:var(--mut);font-style:italic} .k-str{color:var(--green)} .k-num{color:var(--amber)} .k-key{color:var(--purple)} .k-fun{color:var(--blue)} .k-type{color:var(--cyan)}
 .tlayout{display:flex;gap:2px} .tlayout [aria-pressed=true]{color:var(--blue)}
 .appname{display:grid;gap:6px} .appname .inp{width:100%}
+.ptabs.carrying .ptab{transition:transform var(--t1,120ms);cursor:grabbing} .ptabs.carrying .ptab.carried{transition:none;z-index:2;box-shadow:0 4px 14px #0007} .ptabs.carrying .ptab.carried:not([aria-selected=true]){background:var(--s3)}

@@ -164,3 +164,27 @@ fn pasted_text_presses_no_keys() {
     );
     assert_eq!(paste(b"a\x03b", false), "ab");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn they_can_be_put_in_another_order() {
+    let (shells, dir, a) = start().await;
+    let b = shells.open_new(dir.path().into()).await.unwrap();
+    let c = shells.open_new(dir.path().into()).await.unwrap();
+    let mut seen = shells.watch();
+    for (id, beside, after, order) in [
+        (&a, &c, true, [&b, &c, &a]),
+        (&a, &b, false, [&a, &b, &c]),
+        (&b, &b, true, [&a, &b, &c]),
+        (&c, &a, true, [&a, &c, &b]),
+    ] {
+        shells.move_beside(&id.0, &beside.0, after).unwrap();
+        let there = seen.wait_for(|all| {
+            all.len() == 3 && all.iter().zip(order).all(|(w, id)| w.panes[0].id == *id)
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(10), there)
+            .await
+            .expect("the new order")
+            .unwrap();
+    }
+    assert!(shells.move_beside(&a.0, "s99", true).is_err());
+}

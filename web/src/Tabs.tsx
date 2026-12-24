@@ -4,10 +4,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { docsNow } from "./docs";
 import { dockNow } from "./docks";
-import { closeThisSplit, closeThisTab, newChat, newTab, openOverlay, openTab, showDoc, split, swapView, toggleDock, toggleLeft, zoom } from "./keys";
+import { closeThisSplit, closeThisTab, moveTab, newChat, newTab, openOverlay, openTab, showDoc, split, swapView, tabsBeside, toggleDock, toggleLeft, zoom } from "./keys";
 import type { Chat, ChatState, TmuxWindow } from "./proto";
 import { isNormal, NORMAL, stepPane, useApp, useCurrentPc, usePcData, windowsOf } from "./state";
+import { useTabDrag } from "./screens/carry";
 import { closeTab } from "./screens/ending";
+import { sessionLabel, tabsWithChat } from "./tab-order";
 import { chatName, Dialog, DialogHead, Icon, MARK_TEXT, StateMark } from "./ui";
 
 const URGENT: ChatState[] = ["waiting", "running", "idle", "unknown"];
@@ -30,9 +32,11 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
     strip.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [w?.id]);
   const inChat = view === "chat";
-  const tabs = windowsOf(tmux);
+  // Numbered as they stand here, so the first one is always 1.
+  const tabs = inChat ? tabsWithChat(windowsOf(tmux), chats) : windowsOf(tmux);
+  const drag = useTabDrag(moveTab);
   const groups = (tmux?.sessions ?? [])
-    .map((s) => ({ ...s, windows: s.windows.filter((t) => !inChat || chatOf(t, chats)) }))
+    .map((s) => ({ ...s, windows: s.windows.filter((t) => tabs.includes(t)) }))
     .filter((s) => s.windows.length);
   const ready = !!pc?.online && !!tmux;
   return (
@@ -40,10 +44,11 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
       <div className="ptabs" role="tablist" aria-label="Tabs" ref={strip}>
         {groups.map((session) => (
           <div className={`tgroup ${session.id === NORMAL ? "normal" : ""}`} role="presentation" key={session.id}>
-            <span className="tglabel" title={session.id === NORMAL ? "Normal terminals, without tmux" : `tmux session ${session.name}`}>
-              <i>{session.id === NORMAL ? "SH" : "TM"}</i>
-              <span>{session.name}</span>
-            </span>
+            {groups.length > 1 && (
+              <small className="tglabel" title={session.id === NORMAL ? "Normal terminals, without tmux" : `tmux session ${session.name}`}>
+                {session.id === NORMAL ? "Without tmux" : sessionLabel(session.name)}
+              </small>
+            )}
             {session.windows.map((t) => {
               const i = tabs.indexOf(t);
               const chat = chatOf(t, chats);
@@ -51,11 +56,13 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
               return (
                 <button
                   key={t.id}
+                  data-tab={t.id}
+                  {...drag}
                   className={`ptab ${chat?.state ?? ""}`}
                   role="tab"
                   data-key={i < 9 ? i + 1 : undefined}
                   aria-selected={t.id === w?.id}
-                  title={`${name}${chat ? ` · ${MARK_TEXT[chat.state]}` : ""}${i < 9 ? ` · Ctrl+${i + 1}` : ""}`}
+                  title={`${name}${chat ? ` · ${MARK_TEXT[chat.state]}` : ""}${i < 9 ? ` · Ctrl+${i + 1}` : ""}${session.id === NORMAL ? "" : ` · tmux session ${session.name}`}${session.windows.length > 1 ? " · Drag to move" : ""}`}
                   aria-keyshortcuts="Delete"
                   onClick={() => openTab(t.id)}
                   onKeyDown={(e) => e.key === "Delete" && void closeTab(t.id)}
@@ -163,6 +170,7 @@ function TabMenu(p: { window: string; at: HTMLElement; current: TmuxWindow | nul
   const phone = useApp((s) => s.phone);
   const zoomed = useApp((s) => s.zoomed);
   const splits = p.current?.panes.length ?? 0;
+  const [before, next] = tabsBeside(p.window);
   const item = (icon: string, text: string, run: () => void, keys?: string) => (
     <button
       className="li"
@@ -195,6 +203,9 @@ function TabMenu(p: { window: string; at: HTMLElement; current: TmuxWindow | nul
             <div className="msep" role="separator" />
           </>
         )}
+        {before && item("chevl", "Move to the left", () => moveTab(p.window, before, false), "Ctrl+; then <")}
+        {next && item("chevr", "Move to the right", () => moveTab(p.window, next, true), "Ctrl+; then >")}
+        {(before || next) && <div className="msep" role="separator" />}
         {p.current ? item("x", "Close this tab", closeThisTab, "Ctrl+Shift+Q") : item("x", "Close this tab", () => void closeTab(p.window))}
       </div>
     </Dialog>

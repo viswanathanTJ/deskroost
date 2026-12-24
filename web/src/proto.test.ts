@@ -47,6 +47,7 @@ it("requests are written the way the hub reads them", () => {
     { type: "request", id: 1, pc: "a", req: { op: "new_session", beside: "%1", folder: null } },
     { type: "request", id: 1, pc: "a", req: { op: "new_shell", beside: null, folder: "/home" } },
     { type: "request", id: 1, pc: "a", req: { op: "split_pane", pane: "%1", below: true } },
+    { type: "request", id: 1, pc: "a", req: { op: "move_window", window: "@0", beside: "@1", after: true } },
     { type: "request", id: 1, pc: "a", req: { op: "close_window", window: "@0" } },
     { type: "request", id: 1, pc: "a", req: { op: "close_pane", pane: "%1" } },
     { type: "request", id: 1, pc: "a", req: { op: "end_process", pid: 1, start_ticks: 2, force: false } },

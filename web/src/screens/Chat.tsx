@@ -6,7 +6,7 @@ import { ChatFind } from "./ChatFind";
 import { later, NARROW } from "../focus";
 import { hideDoc, openDoc } from "../docs";
 import { copyText } from "../files-api";
-import { inShell, newChat, startChat as start } from "../keys";
+import { moveTab, inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
 import { chatsInOrder, chatsToStep, getState, go, holdRound, hub, openChat, openFile, seatChats, selectPc, setAside, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
@@ -37,6 +37,7 @@ import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
 import { useSwipe } from "./swipe";
+import { tabsWithChat } from "../tab-order";
 import { useCarry } from "./carry";
 import { Beside, Changes, countOf, DockBar, Files, useGit } from "./Workspace";
 import { intoSide, Part, RunningButton, Side, type SideState, useSide, sideWidth, Strip, Title } from "./Side";
@@ -233,8 +234,8 @@ function List({ id }: { id: string | null }) {
   const all = useApp((s) => s.data);
   const data = usePcData();
   const text = query.toLowerCase();
-  const tabs = windowsOf(data.tmux);
   // As in the tabs above. 0: not in a tab.
+  const tabs = tabsWithChat(windowsOf(data.tmux), data.chats);
   const order = useApp((s) => s.look.chatOrder);
   const activeOnly = useApp((s) => s.look.chatActive);
   const running = chatsInOrder(data);
@@ -246,7 +247,7 @@ function List({ id }: { id: string | null }) {
   const aside = useApp((s) => s.aside[s.pc ?? ""]) ?? NOBODY;
   const skipped = shown.filter(({ c }) => isAside(c, aside));
   // `null` is the line between the chats to swipe through and the others.
-  const rows = phone || skipped.length ? [...shown.filter((x) => !skipped.includes(x)), null, ...skipped] : shown;
+  const rows = shown.length ? [...shown.filter((x) => !skipped.includes(x)), null, ...skipped] : [];
   const carry = useCarry((from, to) => {
     const row = rows[from];
     if (!row) return;
@@ -255,8 +256,14 @@ function List({ id }: { id: string | null }) {
     const changes = out !== skipped.includes(row);
     if (changes) {
       setAside(row.c, out);
-      toast(out ? `Swiping skips ${chatName(row.c)} now` : `Swiping shows ${chatName(row.c)} again`, "ok");
+      const by = phone ? "Swiping" : "Next and previous";
+      toast(out ? `${by} ${phone ? "skips" : "skip"} ${chatName(row.c)} now` : `${by} ${phone ? "shows" : "show"} ${chatName(row.c)} again`, "ok");
       if (order !== "mine") return;
+    } else if (order === "tabs") {
+      const home = (x: typeof row | null | undefined) => tabs.find((w) => w.panes.some((p) => p.id === x?.c.pane))?.id;
+      const [mine, beside] = [home(row), home(next[from < to ? to - 1 : to + 1])];
+      if (mine && beside && moveTab(mine, beside, from < to)) return;
+      toast("Only tabs of one session change places. The chats are in your own order now");
     } else if (order !== "mine") toast("The chats are in your own order now", "ok");
     seatChats(seated(pickChats(running, order, false, id, Date.now(), seats), next.flatMap((x) => x?.c ?? [])));
   });
@@ -313,7 +320,7 @@ function List({ id }: { id: string | null }) {
           if (!row)
             return (
               <div className="tlaside" key="aside">
-                <b>Skipped when swiping</b>
+                <b>{phone ? "Skipped when swiping" : "Skipped by next and previous"}</b>
                 {!skipped.length && <small>Drag a chat by ≡ below this line</small>}
               </div>
             );
@@ -350,7 +357,7 @@ function List({ id }: { id: string | null }) {
               </button>
             )}
             {rows.length > 1 && (
-              <button className="btn ghost icon tlgrip" aria-label={`Move ${chatName(c)}, now number ${(skipped.includes(row) ? skipped.indexOf(row) : i) + 1}${skipped.includes(row) ? " of those skipped when swiping" : ""}. The arrow keys move it too.`} title="Drag to move" {...carry.grip(i, rows.length)}>
+              <button className="btn ghost icon tlgrip" aria-label={`Move ${chatName(c)}, now number ${(skipped.includes(row) ? skipped.indexOf(row) : i) + 1}${skipped.includes(row) ? " of the skipped ones" : ""}. The arrow keys move it too.`} title="Drag to move" {...carry.grip(i, rows.length)}>
                 <Icon name="grip" />
               </button>
             )}

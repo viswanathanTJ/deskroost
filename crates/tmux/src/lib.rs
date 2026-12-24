@@ -184,6 +184,50 @@ impl TmuxServer {
             .await
     }
 
+    /// Right before or after another window of the same session. Attached terminals keep showing
+    /// what they show.
+    pub async fn move_window(
+        &self,
+        window: &WindowId,
+        beside: &WindowId,
+        after: bool,
+    ) -> Result<(), ApiError> {
+        let (session, active) = self.place_of(window).await?;
+        let (other, _) = self.place_of(beside).await?;
+        if session != other {
+            return Err(ApiError::BadRequest("not in the same session".into()));
+        }
+        if window == beside {
+            return Ok(());
+        }
+        let source = format!("{session}:{}", window.0);
+        let target = format!("{session}:{}", beside.0);
+        let side = if after { "-a" } else { "-b" };
+        let mut args = vec!["move-window", side, "-s", &source, "-t", &target];
+        // Without it tmux shows the moved window, which is right only for the one in view.
+        if !active {
+            args.push("-d");
+        }
+        self.once(&args).await.map(drop)
+    }
+
+    /// The session of a window, and whether it is the one in view there.
+    async fn place_of(&self, window: &WindowId) -> Result<(String, bool), ApiError> {
+        wire::id(b'@', window.0.as_bytes())
+            .ok_or_else(|| ApiError::BadRequest("window id".into()))?;
+        let format = "#{window_id} #{session_id} #{window_active}";
+        let found = self
+            .once(&["display-message", "-p", "-t", &window.0, format])
+            .await?;
+        let mut parts = found.split(' ');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(id), Some(session), Some(active)) if id == window.0 => {
+                Ok((session.to_owned(), active == "1"))
+            }
+            _ => Err(ApiError::NotFound(format!("window {}", window.0))),
+        }
+    }
+
     /// Ends every program in the window. With its last window a session ends, and tmux detaches the
     /// terminals attached to it unless `detach-on-destroy` says otherwise. The server ends with its
     /// last session.

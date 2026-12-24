@@ -89,3 +89,92 @@ export function useCarry(drop: (from: number, to: number) => void) {
   });
   return { box, grip };
 }
+
+interface TabDrag {
+  el: HTMLElement;
+  strip: HTMLElement;
+  x: number;
+  now: number;
+  scrolled: number;
+  from: number;
+  to: number;
+  /** Empty until the mouse has moved far enough: before that it is a click. */
+  tabs: { el: HTMLElement; middle: number; width: number }[];
+  frame: number;
+}
+/** Tabs that the mouse drags to another place in their `.tgroup`. A finger scrolls the strip instead. */
+export function useTabDrag(drop: (window: string, beside: string, after: boolean) => void) {
+  const drag = useRef<TabDrag | null>(null);
+  const dragged = useRef(false);
+  const place = (d: TabDrag) => {
+    const mine = d.tabs[d.from];
+    if (!mine) return;
+    const by = d.now - d.x + d.strip.scrollLeft - d.scrolled;
+    d.to = d.tabs.filter((t, i) => i !== d.from && t.middle < mine.middle + by).length;
+    d.tabs.forEach((t, i) => {
+      const shift = i === d.from ? by : i > d.from && i <= d.to ? -mine.width : i < d.from && i >= d.to ? mine.width : 0;
+      t.el.style.transform = shift ? `translateX(${shift}px)` : "";
+    });
+  };
+  const tick = () => {
+    const d = drag.current;
+    if (!d) return;
+    const r = d.strip.getBoundingClientRect();
+    const before = d.strip.scrollLeft;
+    if (d.now < r.left + EDGE) d.strip.scrollLeft -= 7;
+    else if (d.now > r.right - EDGE) d.strip.scrollLeft += 7;
+    if (d.strip.scrollLeft !== before) place(d);
+    d.frame = requestAnimationFrame(tick);
+  };
+  const end = (keep: boolean) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.tabs.length) return;
+    cancelAnimationFrame(d.frame);
+    for (const t of d.tabs) {
+      t.el.style.transform = "";
+      t.el.classList.remove("carried");
+    }
+    d.strip.classList.remove("carrying");
+    // The click that follows is not meant for the tab.
+    dragged.current = true;
+    setTimeout(() => (dragged.current = false));
+    const [mine, there] = [d.el.dataset.tab, d.tabs[d.to]?.el.dataset.tab];
+    if (keep && d.to !== d.from && mine && there) drop(mine, there, d.to > d.from);
+  };
+  useEffect(() => () => end(false), []);
+  return {
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      const strip = e.currentTarget.closest<HTMLElement>(".ptabs");
+      if (e.button !== 0 || e.pointerType === "touch" || !strip || (e.target as Element).closest(".tx")) return;
+      drag.current = { el: e.currentTarget, strip, x: e.clientX, now: e.clientX, scrolled: strip.scrollLeft, from: 0, to: 0, tabs: [], frame: 0 };
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      // The button was let go outside of the window.
+      if (!e.buttons) return end(false);
+      d.now = e.clientX;
+      if (!d.tabs.length) {
+        if (Math.abs(d.now - d.x) < 6) return;
+        d.tabs = [...(d.el.closest(".tgroup")?.querySelectorAll<HTMLElement>(".ptab") ?? [])].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { el, middle: r.left + r.width / 2, width: r.width + 2 };
+        });
+        d.from = d.to = d.tabs.findIndex((t) => t.el === d.el);
+        d.el.setPointerCapture(e.pointerId);
+        d.el.classList.add("carried");
+        d.strip.classList.add("carrying");
+        d.frame = requestAnimationFrame(tick);
+      }
+      place(d);
+    },
+    onPointerUp: () => end(true),
+    onPointerCancel: () => end(false),
+    onClickCapture: (e: { stopPropagation(): void; preventDefault(): void }) => {
+      if (!dragged.current) return;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+  };
+}

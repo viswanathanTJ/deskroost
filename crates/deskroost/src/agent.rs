@@ -13,6 +13,7 @@ use deskroost_metrics::{Metrics, MetricsConfig, end_process};
 use deskroost_power::{Power, PowerConfig};
 use deskroost_proto::{
     AgentBackend, AgentEvent, AgentReply, AgentReq, ApiError, PaneId, PaneStream, TmuxTree,
+    WindowId,
 };
 use deskroost_shell::Shells;
 use deskroost_space::{Space, SpaceConfig};
@@ -276,6 +277,19 @@ impl AgentBackend for LocalPc {
                     .map(AgentReply::Talk);
             }
             AgentReq::Git(req) => return git::answer(req).await.map(AgentReply::Git),
+            AgentReq::MoveWindow {
+                window,
+                beside,
+                after,
+            } => {
+                let is_shell = |w: &WindowId| deskroost_shell::is_shell(&PaneId(w.0.clone()));
+                match (is_shell(&window), is_shell(&beside)) {
+                    (true, true) => self.shells.move_beside(&window.0, &beside.0, after)?,
+                    (false, false) => self.tmux.move_window(&window, &beside, after).await?,
+                    _ => return Err(ApiError::BadRequest("not in the same session".into())),
+                }
+                return Ok(AgentReply::Done);
+            }
             AgentReq::CloseWindow { window } => {
                 if deskroost_shell::is_shell(&PaneId(window.0.clone())) {
                     self.shells.close(&window.0)?;
@@ -315,6 +329,7 @@ impl AgentBackend for LocalPc {
                 | AgentReq::NewSession { .. }
                 | AgentReq::NewShell { .. }
                 | AgentReq::SplitPane { .. }
+                | AgentReq::MoveWindow { .. }
                 | AgentReq::CloseWindow { .. }
                 | AgentReq::ClosePane { .. }
                 | AgentReq::EndProcess { .. }

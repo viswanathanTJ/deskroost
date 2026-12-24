@@ -157,6 +157,21 @@ impl Shells {
         Ok(PaneId(id))
     }
 
+    /// Puts one right before or after another in the list.
+    pub fn move_beside(&self, id: &str, beside: &str, after: bool) -> Result<(), ApiError> {
+        let shell = self.find(id)?;
+        self.find(beside)?;
+        if id != beside {
+            let mut list = lock(&self.0.list);
+            list.retain(|s| s.id != id);
+            let at = list.iter().position(|s| s.id == beside);
+            let at = at.map_or(list.len(), |at| at + usize::from(after));
+            list.insert(at, shell);
+        }
+        self.0.changed.notify_one();
+        Ok(())
+    }
+
     pub fn close(&self, id: &str) -> Result<(), ApiError> {
         let shell = self.find(id)?;
         shell.hang_up();

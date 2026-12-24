@@ -166,6 +166,8 @@ export type AgentReq =
   /** In `folder`, else where `beside` is, else in the home folder. */
   | { op: "new_session" | "new_shell"; beside: PaneId | null; folder: string | null }
   | { op: "split_pane"; pane: PaneId; below: boolean }
+  /** Within its session. */
+  | { op: "move_window"; window: WindowId; beside: WindowId; after: boolean }
   | { op: "close_window"; window: WindowId }
   | { op: "close_pane"; pane: PaneId }
   /** `start_ticks` guards against a pid that now belongs to another program. */
@@ -177,7 +179,7 @@ export type AgentReq =
   | ({ op: "git" } & git.Req);
 export type ReplyTo<R extends AgentReq> = R["op"] extends "new_window" | "new_session" | "new_shell" | "split_pane"
   ? PaneId
-  : R["op"] extends "close_window" | "close_pane" | "end_process"
+  : R["op"] extends "move_window" | "close_window" | "close_pane" | "end_process"
     ? null
   : R["op"] extends keyof Replies
     ? Replies[R["op"]]

@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use deskroost_proto::{ApiError, PaneId, TmuxSessionId};
+use deskroost_proto::{ApiError, PaneId, TmuxSessionId, WindowId};
 use deskroost_tmux::TmuxServer;
 
 /// What the ordinary terminals show: window number and active pane. Not our own control client.
@@ -137,4 +137,57 @@ async fn a_new_session_starts_the_server() {
         .await
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moved_window_changes_the_order_and_nothing_in_view() {
+    let t = Tmux::with_session(80, 24, "exec cat");
+    for _ in 0..3 {
+        t.run(&["new-window", "-d", "-t", "main", "exec cat"]);
+    }
+    let other = pane(&t.session("other", 80, 24, "exec cat"));
+    let elsewhere = WindowId(t.format(&other.0, "#{window_id}"));
+    let _terminal = Terminal::attach(&t, "main", 80, 24);
+    let server = t.connect().await;
+    let mut tree = server.watch();
+    let w = |n: u32| WindowId(format!("@{n}"));
+    let in_view = || t.run(&["display-message", "-p", "-t", "main:", "#{window_id}"]);
+    // For both settings, and for a window in view as well as another.
+    for renumber in ["off", "on"] {
+        t.run(&["set-option", "-g", "renumber-windows", renumber]);
+        for (window, beside, after, order) in [
+            (3, 0, false, "@3 @0 @1 @2"),
+            (3, 2, true, "@0 @1 @2 @3"),
+            (0, 1, true, "@1 @0 @2 @3"),
+            (0, 1, false, "@0 @1 @2 @3"),
+            (0, 3, true, "@1 @2 @3 @0"),
+            (0, 0, true, "@1 @2 @3 @0"),
+            (0, 1, false, "@0 @1 @2 @3"),
+        ] {
+            server
+                .move_window(&w(window), &w(beside), after)
+                .await
+                .unwrap();
+            let now = t.run(&["list-windows", "-t", "main", "-F", "#{window_id}"]);
+            assert_eq!(now.split_whitespace().collect::<Vec<_>>().join(" "), order);
+            assert_eq!(in_view(), "@0", "another window came into view");
+            let seen = tree.wait_for(|t| {
+                let main = t.sessions.iter().find(|s| s.name == "main").unwrap();
+                let ids: Vec<_> = main.windows.iter().map(|w| w.id.0.as_str()).collect();
+                ids.join(" ") == order
+            });
+            tokio::time::timeout(DEADLINE, seen)
+                .await
+                .expect(order)
+                .unwrap();
+        }
+    }
+    let r = server.move_window(&w(1), &elsewhere, true).await;
+    assert!(matches!(r, Err(ApiError::BadRequest(_))), "{r:?}");
+    let r = server.move_window(&w(1), &w(77), true).await;
+    assert!(matches!(r, Err(ApiError::NotFound(_))), "{r:?}");
+    for bad in ["", "@", "0", "@0;kill-server", "main"] {
+        let r = server.move_window(&WindowId(bad.into()), &w(1), true).await;
+        assert!(matches!(r, Err(ApiError::BadRequest(_))), "{bad:?}: {r:?}");
+    }
 }

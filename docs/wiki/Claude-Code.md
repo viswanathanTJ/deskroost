@@ -35,7 +35,8 @@ DeskRoost finds every Claude Code chat in tmux by itself. Start chats as you alw
 and shows whether each one runs, waits for you or is idle, and for how long. Click one to read it and write to it. It is the
 chat that runs in tmux, so the terminal always shows the same one.
 
-The list keeps the order of the tmux tabs, so `Ctrl+1` … `Ctrl+9` always open the same chats. 
+`Ctrl+1` … `Ctrl+9` open the chats by their number in the tabs above, which counts only tabs with a chat. Drag a tab, or a
+chat in the list while the order is **As the tabs**, to put it elsewhere: the window moves in tmux too. 
 
 **+** starts a chat in a folder you used before, or in any other: type a path such as `~/code/`. It gets its own tmux tab. After the folder, choose **New chat** or one of its earlier chats to go on with it. **Options** are added to the `claude` command, such as `--model opus`.
 

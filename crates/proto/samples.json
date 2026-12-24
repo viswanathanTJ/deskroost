@@ -665,6 +665,17 @@
       "id": 1,
       "pc": "a",
       "req": {
+        "after": true,
+        "beside": "@1",
+        "op": "move_window",
+        "window": "@0"
+      },
+      "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
         "op": "close_window",
         "window": "@0"
       },

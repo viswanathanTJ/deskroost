@@ -1,0 +1,18 @@
+// Tabs put elsewhere in their session, and the tabs that the chat view shows.
+
+import type { Chat, TmuxTree, TmuxWindow, WindowId } from "./proto";
+
+export const tabsWithChat = (all: TmuxWindow[], chats: Chat[] | null | undefined) =>
+  all.filter((w) => chats?.some((c) => w.panes.some((p) => p.id === c.pane)));
+
+/** `null` when the two are not in one session: a tab stays in its own. */
+export function withMoved(tree: TmuxTree, window: WindowId, beside: WindowId, after: boolean): TmuxTree | null {
+  const home = tree.sessions.find((s) => s.windows.some((w) => w.id === window));
+  const mine = home?.windows.find((w) => w.id === window);
+  if (!home || !mine || window === beside || !home.windows.some((w) => w.id === beside)) return null;
+  const windows = home.windows.filter((w) => w !== mine).flatMap((w) => (w.id !== beside ? [w] : after ? [w, mine] : [mine, w]));
+  return { ...tree, sessions: tree.sessions.map((s) => (s === home ? { ...s, windows } : s)) };
+}
+
+/** Over a group of tabs. A session that has only a number would look like one more tab. */
+export const sessionLabel = (name: string) => (/^\d+$/.test(name) ? `Session ${name}` : name);

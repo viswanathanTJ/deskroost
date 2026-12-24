@@ -342,6 +342,12 @@ pub enum AgentReq {
         pane: PaneId,
         below: bool,
     },
+    /// Puts a window right before or after another one of its session. Everybody goes on seeing what they see.
+    MoveWindow {
+        window: WindowId,
+        beside: WindowId,
+        after: bool,
+    },
     /// Ends every program in the window.
     CloseWindow {
         window: WindowId,
@@ -924,6 +930,11 @@ mod tests {
             AgentReq::SplitPane {
                 pane: pane(),
                 below: true,
+            },
+            AgentReq::MoveWindow {
+                window: WindowId("@0".into()),
+                beside: WindowId("@1".into()),
+                after: true,
             },
             AgentReq::CloseWindow {
                 window: WindowId("@0".into()),

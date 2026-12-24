@@ -18,6 +18,8 @@ export type Does =
   | "running"
   | "left"
   | "other_side"
+  | "move_left"
+  | "move_right"
   | "files"
   | "changes"
   | "doc"
@@ -67,6 +69,8 @@ export const TABLE: KeyRow[] = [
   { keys: ["N"], group: "Tabs", does: "next", what: { terminal: "Next tab", chat: "Next chat", other: "Next tab" } },
   { keys: ["P"], group: "Tabs", does: "previous", what: { terminal: "Previous tab", chat: "Previous chat", other: "Previous tab" } },
   { keys: ["Tab"], group: "Tabs", does: "last", what: all("The tab before") },
+  { keys: ["<"], group: "Tabs", does: "move_left", what: { terminal: "Move this tab to the left", chat: "Move this tab to the left" } },
+  { keys: [">"], group: "Tabs", does: "move_right", what: { terminal: "Move this tab to the right", chat: "Move this tab to the right" } },
   { keys: ["+"], group: "Tabs", does: "new", what: { terminal: "New tab, same folder", chat: "New chat", other: "New tab" } },
   { keys: ["n"], group: "Tabs", does: "choose", what: all("Choose what to open") },
   { keys: ["Q"], group: "Tabs", does: "close", what: { terminal: "Close this tab", chat: "End this chat" } },

@@ -1,5 +1,6 @@
 // App shortcuts. Every other key belongs to the terminal that has focus.
 
+import { tabsWithChat, withMoved } from "./tab-order";
 import { listAll } from "./files-api";
 import { type Does, doesOf, keysOf, type Place } from "./command-keys";
 import { addDocked, dockedNow, dockNow, setDock, shownIn, stepDocked } from "./docks";
@@ -207,9 +208,44 @@ export function goTab(n: number) {
 
 const onChats = () => getState().screen === "chats";
 export function goChat(n: number) {
-  const w = tabsNow()[n - 1];
-  if (w && getState().data[getState().pc ?? ""]?.chats?.some((c) => w.panes.some((p) => p.id === c.pane))) openTab(w.id);
-  else toast(w ? `No Claude chat runs in tab ${n}` : `There is no tab ${n}`);
+  const w = tabsWithChat(tabsNow(), getState().data[getState().pc ?? ""]?.chats)[n - 1];
+  if (w) openTab(w.id);
+  else toast(`There is no chat ${n}`);
+}
+/** In tmux too. `false` when the two are not in one session. */
+export function moveTab(window: string, beside: string, after: boolean): boolean {
+  const { pc, data } = getState();
+  const now = pc && data[pc];
+  const before = now && now.tmux;
+  const tmux = before && withMoved(before, window, beside, after);
+  if (!tmux) return false;
+  // At once on the page. tmux says the same a moment later.
+  setState({ data: { ...data, [pc]: { ...now, tmux } } });
+  hub.request(pc, { op: "move_window", window, beside, after }).catch((e: unknown) => {
+    const s = getState();
+    const d = s.data[pc];
+    if (d?.tmux === tmux) setState({ data: { ...s.data, [pc]: { ...d, tmux: before } } });
+    report(e);
+  });
+  return true;
+}
+/** The tabs beside `window` that this view shows. */
+export function tabsBeside(window: string): [string | undefined, string | undefined] {
+  const s = getState();
+  const { tmux, chats } = s.data[s.pc ?? ""] ?? {};
+  const home = tmux?.sessions.find((x) => x.windows.some((w) => w.id === window))?.windows ?? [];
+  const all = onChats() ? tabsWithChat(home, chats) : home;
+  const at = all.findIndex((w) => w.id === window);
+  return at < 0 ? [undefined, undefined] : [all[at - 1]?.id, all[at + 1]?.id];
+}
+function moveThisTab(by: 1 | -1) {
+  const s = getState();
+  const pane = onChats() ? s.data[s.pc ?? ""]?.chats?.find((c) => c.id && c.id === s.chat)?.pane : currentPane();
+  const w = tabsNow().find((x) => x.panes.some((p) => p.id === pane));
+  if (!w) return toast("No tab is open here");
+  const to = tabsBeside(w.id)[by > 0 ? 1 : 0];
+  if (to) moveTab(w.id, to, by > 0);
+  else toast(`This is the ${by > 0 ? "last" : "first"} tab here`);
 }
 /** Starts Claude in a new tab and opens its chat when it is known. */
 export const inShell = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -560,6 +596,8 @@ const RUN: Record<Does, (n: number, way: Way) => void> = {
   next: () => (onChats() ? stepChat : stepWindow)(1),
   previous: () => (onChats() ? stepChat : stepWindow)(-1),
   last: lastTab,
+  move_left: () => moveThisTab(-1),
+  move_right: () => moveThisTab(1),
   waiting: waitingOrSay,
   new: () => (onChats() ? newChat() : void newTab()),
   choose: () => show("newterm"),

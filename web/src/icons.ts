@@ -36,6 +36,8 @@ export const ICONS: Record<string, string> = {
     '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/>',
   zoom:
     '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  chevl:
+    '<path d="m15 6-6 6 6 6"/>',
   chevr:
     '<path d="M9 6l6 6-6 6"/>',
   chevd:
