@@ -45,9 +45,15 @@ export function inRound(round: string[], chats: Chat[], now: Chat[]): Chat[] {
   return [...kept, ...now.filter((c) => c.id !== null && !round.includes(c.id))];
 }
 
-/** `all` after the row `from` of `shown` was put at `to`. The ones that are not shown stay where they are. */
-export function moved<T>(all: T[], shown: T[], from: number, to: number): T[] {
-  const next = [...shown];
+export const put = <T>(list: T[], from: number, to: number): T[] => {
+  const next = [...list];
   next.splice(to, 0, ...next.splice(from, 1));
-  return all.map((c) => (shown.includes(c) ? (next.shift() ?? c) : c));
+  return next;
+};
+/** `all` with the shown ones in the order of `next`. The ones that are not shown stay where they are. */
+export function seated<T>(all: T[], next: T[]): T[] {
+  const left = [...next];
+  return all.map((c) => (next.includes(c) ? (left.shift() ?? c) : c));
 }
+/** Swiping leaves it out. */
+export const isAside = (c: Seat, aside: Seat[]) => aside.some((m) => (m.id !== null && m.id === c.id) || m.pid === c.pid);

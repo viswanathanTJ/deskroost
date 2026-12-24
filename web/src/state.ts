@@ -1,5 +1,5 @@
 import { type Address, address, chatAddress, fileAddress, folderAddress, readAddress } from "./address";
-import { type ChatOrder, inRound, pickChats, type Seat } from "./chat-order";
+import { type ChatOrder, inRound, isAside, pickChats, type Seat } from "./chat-order";
 import { parentOf } from "./files";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
@@ -124,6 +124,8 @@ export interface State {
   folder: string | null;
   /** The own order of the chats of each PC. */
   seats: Record<PcId, Seat[]>;
+  /** The chats that swiping leaves out. */
+  aside: Record<PcId, Seat[]>;
   /** The chat that is open on the chats screen. */
   chat: string | null;
   /** What the side bar of a chat shows. */
@@ -215,6 +217,7 @@ let state: State = {
   docks: {},
   lefts: {},
   seats: read<Record<PcId, Seat[]>>("deskroost-chat-order", {}),
+  aside: read<Record<PcId, Seat[]>>("deskroost-chat-aside", {}),
   prefs: "look",
 };
 const listeners = new Set<() => void>();
@@ -538,10 +541,20 @@ export function holdRound() {
 /** The chats that a swipe or key goes through. */
 export function chatsToStep(): Chat[] {
   const { chatOrder, chatActive } = state.look;
-  const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id);
+  const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && !isAside(c, state.aside[state.pc ?? ""] ?? []));
   const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now(), state.seats[state.pc ?? ""]);
   // Tabs and an own order do not move by themselves.
   return round && round.pc === state.pc && chatOrder !== "tabs" && chatOrder !== "mine" ? inRound(round.ids, all, now) : now;
+}
+/** Ended ones are kept for a while: a resumed chat is still left out. */
+const MOST_ASIDE = 50;
+export function setAside(c: Chat, on: boolean) {
+  if (!state.pc) return;
+  const others = (state.aside[state.pc] ?? []).filter((m) => !isAside(c, [m]));
+  const aside = { ...state.aside, [state.pc]: on ? [...others, { id: c.id, pid: c.pid }].slice(-MOST_ASIDE) : others };
+  keep("deskroost-chat-aside", aside);
+  round = null;
+  setState({ aside });
 }
 export function seatChats(chats: Chat[]) {
   if (!state.pc) return;

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { inRound, moved, pickChats } from "./chat-order";
+import { inRound, isAside, pickChats, put, seated } from "./chat-order";
 import type { Chat } from "./proto";
 
 const NOW = 100 * 3_600_000;
@@ -35,8 +35,13 @@ test("an own order", () => {
 });
 
 test("a row put elsewhere", () => {
-  expect(moved(["a", "b", "c"], ["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
-  expect(moved(["a", "b", "c"], ["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
+  expect([put(["a", "b", "c"], 0, 2), put(["a", "b", "c"], 2, 0)]).toEqual([["b", "c", "a"], ["c", "a", "b"]]);
   // "x" is hidden and stays second.
-  expect(moved(["a", "x", "b", "c"], ["a", "b", "c"], 2, 0)).toEqual(["c", "x", "a", "b"]);
+  expect(seated(["a", "x", "b", "c"], ["c", "a", "b"])).toEqual(["c", "x", "a", "b"]);
+});
+
+test("a chat that is left out stays so after /clear and after a resume", () => {
+  const aside = [{ id: "a", pid: 1 }];
+  expect([{ id: "a", pid: 9 }, { id: "new", pid: 1 }, { id: "b", pid: 2 }].map((c) => isAside(c, aside))).toEqual([true, true, false]);
+  expect(isAside({ id: null, pid: 3 }, [{ id: null, pid: 4 }])).toBe(false);
 });

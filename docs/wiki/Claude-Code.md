@@ -20,6 +20,9 @@ top. The list of chats has these choices, and swiping follows them:
 - **My own order** is yours: drag a chat by the handle at its right end. With a keyboard, the arrow keys on the handle move
   it. Each browser keeps its own order, and new chats come last.
 
+Chats below the line **Skipped when swiping** are left out: drag a chat across it, and back up to swipe through it again. They
+stay in the list, still show when they wait for you, and still send alerts.
+
 An answered chat keeps its place until you have gone through all of them, so the next swipe goes on where you were.
 
 What is open around a chat stays with it, also after the page was closed. On a phone, choose one part at a time in the row at the top.

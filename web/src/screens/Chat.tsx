@@ -8,7 +8,7 @@ import { hideDoc, openDoc } from "../docs";
 import { copyText } from "../files-api";
 import { inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, chatsToStep, getState, go, holdRound, hub, openChat, openFile, seatChats, selectPc, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, chatsToStep, getState, go, holdRound, hub, openChat, openFile, seatChats, selectPc, setAside, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -29,7 +29,7 @@ import {
   workText,
 } from "../talk";
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
-import { ACTIVE_HOURS, type ChatOrder, isActive, moved, ORDERS, pickChats } from "../chat-order";
+import { ACTIVE_HOURS, type ChatOrder, isActive, isAside, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
 import { bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, runningIn, uncovered } from "../claude-view";
 import { Tabs } from "../Tabs";
@@ -223,6 +223,7 @@ const endChat = (c: Live) => askToEnd({ kind: "chat", pid: c.pid, name: chatName
 
 /** The list is drawn anew with each chat. */
 let lastQuery = "";
+const NOBODY: never[] = [];
 function List({ id }: { id: string | null }) {
   const [query, setText] = useState(lastQuery);
   const setQuery = (q: string) => setText((lastQuery = q));
@@ -242,10 +243,22 @@ function List({ id }: { id: string | null }) {
   const seats = useApp((s) => s.seats[s.pc ?? ""]);
   const chats = pickChats(running, order, activeOnly && !text, id, Date.now(), seats).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
   const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
+  const aside = useApp((s) => s.aside[s.pc ?? ""]) ?? NOBODY;
+  const skipped = shown.filter(({ c }) => isAside(c, aside));
+  // `null` is the line between the chats to swipe through and the others.
+  const rows = phone || skipped.length ? [...shown.filter((x) => !skipped.includes(x)), null, ...skipped] : shown;
   const carry = useCarry((from, to) => {
-    const all = pickChats(running, order, false, id, Date.now(), seats);
-    if (order !== "mine") toast("The chats are in your own order now", "ok");
-    seatChats(moved(all, shown.map((x) => x.c), from, to));
+    const row = rows[from];
+    if (!row) return;
+    const next = putAt(rows, from, to);
+    const out = next.includes(null) && next.indexOf(row) > next.indexOf(null);
+    const changes = out !== skipped.includes(row);
+    if (changes) {
+      setAside(row.c, out);
+      toast(out ? `Swiping skips ${chatName(row.c)} now` : `Swiping shows ${chatName(row.c)} again`, "ok");
+      if (order !== "mine") return;
+    } else if (order !== "mine") toast("The chats are in your own order now", "ok");
+    seatChats(seated(pickChats(running, order, false, id, Date.now(), seats), next.flatMap((x) => x?.c ?? [])));
   });
   const newOne = (
     <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>
@@ -296,7 +309,16 @@ function List({ id }: { id: string | null }) {
         </select>
       </div>
       <div className="tlrows" ref={carry.box}>
-        {shown.map(({ c, n }, i) => (
+        {shown.length > 0 && rows.map((row, i) => {
+          if (!row)
+            return (
+              <div className="tlaside" key="aside">
+                <b>Skipped when swiping</b>
+                {!skipped.length && <small>Drag a chat by ≡ below this line</small>}
+              </div>
+            );
+          const { c, n } = row;
+          return (
           <div className="tlrow" key={c.pid}>
             <button
               data-key={!phone && n && n < 10 ? n : undefined}
@@ -327,13 +349,14 @@ function List({ id }: { id: string | null }) {
                 <Icon name="stop" />
               </button>
             )}
-            {shown.length > 1 && (
-              <button className="btn ghost icon tlgrip" aria-label={`Move ${chatName(c)}, now ${i + 1} of ${shown.length}. The arrow keys move it too.`} title="Drag to move" {...carry.grip(i, shown.length)}>
+            {rows.length > 1 && (
+              <button className="btn ghost icon tlgrip" aria-label={`Move ${chatName(c)}, now number ${(skipped.includes(row) ? skipped.indexOf(row) : i) + 1}${skipped.includes(row) ? " of those skipped when swiping" : ""}. The arrow keys move it too.`} title="Drag to move" {...carry.grip(i, rows.length)}>
                 <Icon name="grip" />
               </button>
             )}
           </div>
-        ))}
+          );
+        })}
         {data.chats && !shown.length && <p className="mut">{text ? "No chats match." : running.length ? `No chat was active in the last ${ACTIVE_HOURS} hours. “All” shows the others.` : "No chats are running."}</p>}
       </div>
       <footer>
@@ -669,9 +692,9 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
         </div>
         {live && <StateMark state={live.state} />}
         {phone && others && (
-          <button className="btn ghost tnext" aria-label={`Next chat. This is ${at + 1} of ${steps.length}`} onClick={() => stepChat(1, true)}>
+          <button className="btn ghost tnext" aria-label={at < 0 ? "Next chat. Swiping skips this one" : `Next chat. This is ${at + 1} of ${steps.length}`} onClick={() => stepChat(1, true)}>
             <span className="num">
-              {at + 1}/{steps.length}
+              {at < 0 ? "–" : at + 1}/{steps.length}
             </span>
             <Icon name="chevr" />
           </button>
