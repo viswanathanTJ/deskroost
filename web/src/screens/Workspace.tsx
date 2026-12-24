@@ -5,6 +5,7 @@ import { closeDoc, growDoc, NONE, openDoc } from "../docs";
 import { languageOf, painter, type Piece } from "../code";
 import { later, tellClaude, toBox } from "../focus";
 import { useKept, useLoad } from "./again";
+import { Title } from "./Side";
 import { Pieces } from "./Painted";
 import { type Entry, join, nameOf, parentOf, shown, sorted } from "../files";
 import { ask, sentence } from "../files-api";
@@ -124,7 +125,7 @@ export function Changes({ view, now, then }: { view: GitView; now: string | unde
   return (
     <>
       <PartHead name="Changes" text={branchText(git)} again={() => void look()} />
-      {body}
+      <div className="tfill">{body}</div>
     </>
   );
 }
@@ -134,13 +135,23 @@ const branchText = (git: GitView["git"]) => {
   return [branch ?? "No branch", ahead > 0 && `${ahead} to push`, behind > 0 && `${behind} to pull`].filter(Boolean).join(" · ");
 };
 function PartHead({ name, text, again }: { name: string; text?: string; again(): void }) {
+  const phone = useApp((s) => s.phone);
+  const load = (
+    <button className="btn ghost icon" aria-label="Load again" title="Load again" onClick={again}>
+      <Icon name="refresh" />
+    </button>
+  );
+  if (!phone) return (
+    <>
+      <Title name={name}>{load}</Title>
+      {text && <p className="tsub ell mut" title={text}>{text}</p>}
+    </>
+  );
   return (
     <header className="whead">
       <h2 className="sr">{name}</h2>
       <span className="grow ell mut">{text}</span>
-      <button className="btn ghost icon" aria-label="Load again" title="Load again" onClick={again}>
-        <Icon name="refresh" />
-      </button>
+      {load}
     </header>
   );
 }
@@ -188,6 +199,7 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
           void look();
         }}
       />
+      <div className="tfill">
       <div
         className="wrows"
         role="tree"
@@ -210,6 +222,7 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
         }
       >
         <Level pc={pc} folder={cwd} depth={0} open={open} toggle={toggle} marks={marks} touched={touched} now={now} at={at} then={then} fresh={`${again} ${names}`} />
+      </div>
       </div>
     </>
   );
@@ -345,7 +358,7 @@ export function Beside({ pc, chat, cwd, view }: { pc: string; chat: string; cwd:
             <button aria-current={p === path || undefined} title={shown(p)} onClick={() => openDoc(p)}>
               {shown(nameOf(p))}
             </button>
-            <button className="dx" data-does={p === path ? "close_doc" : undefined} aria-label={`Close ${shown(nameOf(p))}`} title="Close (Ctrl+; then x)" onClick={() => closeDoc(p)}>
+            <button className="dx" data-does={p === path ? "close_doc" : undefined} aria-label={`Close ${shown(nameOf(p))}`} title="Close (Ctrl+; then X)" onClick={() => closeDoc(p)}>
               <Icon name="x" />
             </button>
           </span>
@@ -371,11 +384,11 @@ export function Beside({ pc, chat, cwd, view }: { pc: string; chat: string; cwd:
             Source
           </button>
         )}
-        <button className="btn ghost icon" data-does="mention" aria-label="Mention in the message" title="Mention in the message (Ctrl+; then i)" onClick={() => tellClaude(path, cwd)}>
+        <button className="btn ghost icon" data-does="mention" aria-label="Mention in the message" title="Mention in the message (Ctrl+; then @)" onClick={() => tellClaude(path, cwd)}>
           <Icon name="talk" />
         </button>
         {!phone && (
-        <button className="btn ghost icon" data-does="grow" aria-label={docs.large ? "Beside the chat" : "Over the chat"} aria-pressed={docs.large} title="Over the chat, and back (Ctrl+; then z)" onClick={growDoc}>
+        <button className="btn ghost icon" data-does="grow" aria-label={docs.large ? "Beside the chat" : "Over the chat"} aria-pressed={docs.large} title="Over the chat, and back (Ctrl+; then Z)" onClick={growDoc}>
           <Icon name="zoom" />
         </button>
         )}
@@ -490,16 +503,16 @@ export function DockBar({ pc, chat, chatPane, whole = false }: { pc: string; cha
   };
   if (!dock.open && !whole)
     return (
-      <button className="tdockbar" title="Terminals below the chat (Ctrl+; then t)" onClick={() => {
+      <button className="tdockbar" title="Terminals below the chat (Ctrl+; then H)" onClick={() => {
         if (!hasShell(all, chatPane)) return void addDocked().then((made) => made && later(".tdock .xterm-helper-textarea"));
         setDock({ open: true });
         later(".tdock .xterm-helper-textarea");
       }}>
-        <Icon name="up" />
-        Terminal
+        <Icon name="term" />
+        <b>Terminal</b>
         <span className="mut ell">{hasShell(all, chatPane) ? all.map((d) => d.name).join(" · ") : "Open one in the folder of this chat"}</span>
         <span className="grow" />
-        <kbd>t</kbd>
+        <kbd>H</kbd>
       </button>
     );
   return (
@@ -554,7 +567,7 @@ export function DockBar({ pc, chat, chatPane, whole = false }: { pc: string; cha
             </span>
           ))}
         </div>
-        <button className="btn ghost icon" data-does="dock_new" aria-label="New terminal below" title="New terminal below (Ctrl+; then s)" onClick={() => void addDocked()}>
+        <button className="btn ghost icon" data-does="dock_new" aria-label="New terminal below" title="New terminal below (Ctrl+; then S)" onClick={() => void addDocked()}>
           <Icon name="plus" />
         </button>
         <span className="grow" />
@@ -564,12 +577,12 @@ export function DockBar({ pc, chat, chatPane, whole = false }: { pc: string; cha
           </button>
         )}
         {!whole && (
-        <button className="btn ghost icon" aria-label="Larger" aria-pressed={dock.large} title="Larger, and back (Ctrl+; then z)" onClick={() => setDock({ large: !dock.large })}>
+        <button className="btn ghost icon" aria-label="Larger" aria-pressed={dock.large} title="Larger, and back (Ctrl+; then Z)" onClick={() => setDock({ large: !dock.large })}>
           <Icon name="zoom" />
         </button>
         )}
         {!whole && (
-        <button className="btn ghost icon" aria-label="Close the panel" title="Close the panel. The terminals go on (Ctrl+; then t)" onClick={() => setDock({ open: false })}>
+        <button className="btn ghost icon" aria-label="Close the panel" title="Close the panel. The terminals go on (Ctrl+; then H)" onClick={() => setDock({ open: false })}>
           <Icon name="chevd" />
         </button>
         )}

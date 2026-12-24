@@ -31,8 +31,6 @@ function readLook(): Look {
 /** A chat narrower than this has no room for a bar beside the messages. */
 const ROOM = 840;
 
-/** The list of chats has a place of its own. */
-const inBar = (left: Left) => left !== null && left !== "chats";
 /** Whether the bar shows and how. `box` is the chat with the bar. */
 export function useSide(count: number) {
   const phone = useApp((s) => s.phone);
@@ -62,7 +60,7 @@ export function useSide(count: number) {
   const left = useApp((s) => s.left);
   // Over the messages it is open only when asked for.
   useEffect(() => {
-    if (measured && !beside && !phone && inBar(getState().left)) setLeft(null);
+    if (measured && !beside && !phone && getState().left) setLeft(null);
   }, [measured, beside, phone]);
   useEffect(() => {
     setState({ running: count });
@@ -77,7 +75,7 @@ export function useSide(count: number) {
       // Private mode. The choice lasts until the chat closes.
     }
   };
-  const open = phone ? over && was : inBar(left);
+  const open = phone ? over && was : left !== null;
   const show = (on: boolean) => (phone ? setOver(on) : setLeft(on ? "agents" : null));
   const opens = useRef(() => {});
   opens.current = () => {
@@ -94,31 +92,42 @@ export function useSide(count: number) {
 }
 /** For the list of chats, so that nothing jumps between the parts. */
 export const sideWidth = () => readLook().width;
-/** What the side bar shows. */
-export function Views() {
+/** The icons at the edge, as in VS Code: always there. The one that is shown closes the side bar. */
+export function Strip() {
   const left = useApp((s) => s.left);
   const running = useApp((s) => s.running);
   const changed = useApp((s) => s.changed);
   const side = useApp((s) => s.look.side);
-  const view = (id: Left, does: string, name: string, key: string, count = 0) => (
-    <button data-does={does} aria-pressed={left === id} title={`${name} (Ctrl+; then ${key})`} onClick={() => setLeft(id)}>
-      {name}
-      {count > 0 && <span className="num">{count > 99 ? "99+" : count}</span>}
+  const part = (id: Left, does: string, icon: string, name: string, key: string, count = 0) => (
+    <button data-does={does} aria-label={count ? `${name}, ${count}` : name} aria-pressed={left === id} title={`${name} (Ctrl+; then ${key})`} onClick={() => setLeft(left === id ? null : id)}>
+      <Icon name={icon} />
+      {count > 0 && <span className="tpn num">{count > 99 ? "99+" : count}</span>}
     </button>
   );
   const other = side === "right" ? "left" : "right";
   return (
-    <div className="tviews">
-      <div role="group" aria-label="What the side bar shows">
-        {view("files", "files", "Files", "f")}
-        {view("changes", "changes", "Changes", "g", changed)}
-        {view("agents", "running", "Agents", "r", running)}
-        {view("chats", "chats", "Chats", "a")}
-      </div>
-      <button className="btn ghost icon" data-does="other_side" aria-label={`Side bar to the ${other}`} title={`Side bar to the ${other} (Ctrl+; then B)`} onClick={otherSide}>
+    <nav className="tstrip" aria-label="Side bar">
+      {part("files", "files", "files", "Files", "F")}
+      {part("changes", "changes", "branch", "Changes", "G", changed)}
+      {part("agents", "running", "agents", "Running agents", "E", running)}
+      {part("chats", "chats", "talk", "Chats", "L")}
+      <span className="grow" />
+      <button data-does="other_side" aria-label={`Side bar to the ${other}`} title={`Side bar to the ${other} (Ctrl+; then ⇧B)`} onClick={otherSide}>
         <Icon name={`at${other}`} />
       </button>
-    </div>
+    </nav>
+  );
+}
+/** The first row of the side bar. */
+export function Title({ name, children }: { name: string; children?: React.ReactNode }) {
+  return (
+    <header className="ttitle">
+      <h2 className="grow">{name}</h2>
+      {children}
+      <button className="btn ghost icon" aria-label="Close the side bar" title="Close the side bar (Ctrl+; then B)" onClick={() => setLeft(null)}>
+        <Icon name="x" />
+      </button>
+    </header>
   );
 }
 /** Files or changes in the same bar. */
@@ -137,8 +146,7 @@ export function Part({ side, name, children }: { side: SideState; name: string; 
         }}
       >
         <Edge side={side} phone={false} close={close} />
-        <Views />
-        <div className="tsidein">{children}</div>
+        {children}
       </aside>
     </>
   );
@@ -218,7 +226,7 @@ export function Side({ side, running, asks, manage, agent }: { side: SideState; 
         }}
       >
         <Edge side={side} phone={phone} close={close} />
-        {!phone && <Views />}
+        {!phone && <Title name="Running agents" />}
         <div className="tsidein">
           {!running.count && <p className="tnote">Nothing is running.</p>}
           {list.length > 0 && (

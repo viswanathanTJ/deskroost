@@ -1,5 +1,7 @@
 // A label on everything that can be pressed. Typing the label presses it.
 
+import { shownKey } from "./command-keys";
+
 export const PRESSABLE = [
   "a[href]",
   "button",
@@ -132,8 +134,8 @@ export function openHints(keys?: Keys) {
   const fixed = new Map(
     found.flatMap((el) => {
       const own = keys?.of.get(el.dataset.does ?? "");
-      const key = own ?? (el.dataset.key && (/\d/.test(el.dataset.key) || !keys?.taken.has(el.dataset.key)) ? el.dataset.key : undefined);
-      return key ? [[el, own && /[A-Z]/.test(own) ? `⇧${own}` : key.toUpperCase()] as const] : [];
+      const key = own ?? el.dataset.key;
+      return key ? [[el, own ? shownKey(own) : key] as const] : [];
     }),
   );
   const areas = new Map<Element | null, HTMLElement[]>();

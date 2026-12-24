@@ -21,7 +21,7 @@
 | --- | --- |
 | `Ctrl+1` … `Ctrl+9` | Tab by number. On the Chats screen: the chat in that tab |
 | `Ctrl+;` then `1` … `9` | On the Chats screen: the chat in that tab, also where the browser keeps `Ctrl+1` for itself |
-| `Ctrl+;` then `e`, or `Ctrl+Shift+E` | Between a chat and its terminal |
+| `Ctrl+;` then `W`, or `Ctrl+Shift+E` | Between a chat and its terminal |
 | `↓` in an empty message box | To the agents and background tasks in the side bar. `↑` `↓` choose, `Enter` opens, `x` stops an agent, `Esc` goes back to the message box |
 | `←` `→` on the edge of that bar | Makes it wider or narrower. A mouse can drag it, and a double click brings back the usual width |
 | `Esc` in the message box | To the messages: arrows, `PageUp`, `PageDown`, `Home` and `End` scroll. Typing goes back to the box |
@@ -29,7 +29,7 @@
 | `Alt+N` | On the Chats screen: new chat: choose a recent folder, or type a path |
 | `Ctrl+[`, `Ctrl+]` or `Shift+←`, `Shift+→` | Previous, next tab |
 | `Ctrl+Shift+T`, `Ctrl+Shift+Q` | New tab of the same kind in the same folder, close tab |
-| `Ctrl+;` then `C` | Choose what to open and in which folder: normal terminal, tmux window, new tmux session or Claude chat |
+| `Ctrl+;` then `N` | Choose what to open and in which folder: normal terminal, tmux window, new tmux session or Claude chat |
 | `Ctrl+V`, `Ctrl+Alt+V` | Paste, or send the key `Ctrl+V` itself |
 | `Ctrl+Shift+Enter`, `Ctrl+Shift+\` | Split side by side, split below |
 | `Ctrl+Shift+W`, `Ctrl+Shift+Z` | Close split, zoom split |
@@ -43,25 +43,32 @@ DeskRoost does not read key bindings from your tmux config. `Ctrl+A` goes to the
 
 ## One key for everything
 
-After `Ctrl+;`, on every screen and in every terminal:
+`Ctrl+;` shows these keys on what they press. They are always the same, on every screen and in every terminal:
 
 | Key | Action |
 | --- | --- |
-| `0`, `1` … `9` | Search tabs, tab by number. On the Chats screen: the chat in that tab |
-| `n` `p`, `Tab` | Next, previous tab or chat, the tab before |
-| `c`, `C`, `X` | New tab or chat, choose what to open, close the tab or end the chat |
-| `e`, `u` | Between a chat and its terminal, next chat that waits for you |
-| `G`, `:`, `?` | Another screen or PC, commands, all shortcuts |
-| `Space` | List of all these keys |
-| Two letters | Whatever has that label |
-| Arrows | To the nearest button on that side. In a terminal: to the split on that side |
+| `T` `C` `R` `D` `M` `U` `A` `P` | Terminal, Chats, Resources, Disk, Desktop, Claude usage, Alerts, Power |
+| `1` … `9`, `0` | Tab by number, search tabs. On the Chats screen: the chat in that tab |
+| `W`, `N`, `+` | Between a chat and its terminal, choose what to open, new tab or chat |
+| `!`, `:` | Next chat that waits for you, commands |
 
-In a terminal: `s` splits side by side, `v` below, `o` next split, `z` zooms, `x` closes the split, `d` leaves the terminal, `/` finds.
-In a chat, for what is around it: `f` files, `g` changes in git, `r` running agents, `a` all chats, `b` opens and closes the side bar, `B` moves it to the other side,
-`t` terminal below, `s` a new one, `o` the next one, `m` message box, `/` find in the messages, arrows the part on that side.
-For the open file: `d` shows or hides it, `,` `.` previous and next, `v` changes or the whole file, `i` mentions it to Claude, `z` larger, `x` closes it.
-With the keyboard in the terminal below, `z` and `x` are for that one, and so are the keys for splits, such as `Ctrl+O` and `Ctrl+Shift+W`.
-For Claude: `P` what Claude may do by itself, `M` model and effort, `q` stops Claude.
+On the Chats screen also: `F` files, `G` changes in git, `E` running agents, `L` list of chats, `B` side bar, `H` terminal below, `S` a new one,
+`V` file beside the chat, `X` closes that file, `Z` makes it larger, `@` mentions it to Claude, `I` message box, `Q` stops Claude.
+With the keyboard in the terminal below, `X` and `Z` are for that one, and so are the keys for splits, such as `Ctrl+O` and `Ctrl+Shift+W`.
+
+Everything else gets a letter that is free, or two.
+
+These need no button on the screen. `⇧` is `Shift`:
+
+| Key | Action |
+| --- | --- |
+| `Space`, `?` | List of the keys for this screen, all shortcuts |
+| `⇧N` `⇧P`, `Tab` | Next, previous tab or chat, the tab before |
+| `⇧Q`, `⇧G` | Close the tab or end the chat, another screen or PC |
+| Arrows | To the nearest button on that side. In a terminal the split, in a chat the part on that side |
+| `/` | Find in the terminal or in the messages |
+| In a terminal | `⇧S` splits side by side, `⇧V` below, `⇧O` next split, `⇧Z` zooms, `⇧X` closes the split, `⇧D` leaves the terminal |
+| In a chat | `⇧O` next terminal below, `⇧B` side bar to the other side, `,` `.` previous and next file, `⇧V` changes or the whole file, `⇧A` what Claude may do by itself, `⇧M` model and effort |
 
 In an open dialog `Ctrl+;` puts the labels on it at once.
 

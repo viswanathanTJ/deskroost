@@ -186,7 +186,7 @@ export function waitingOrSay() {
 }
 export function toggleRail() {
   const { look, narrow, screen } = getState();
-  const icons = look.rail === "icons" || (look.rail === "auto" && (narrow || screen === "resources"));
+  const icons = look.rail === "icons" || (look.rail === "auto" && (narrow || screen === "resources" || screen === "chats"));
   setLook({ rail: icons ? "labels" : "icons" });
 }
 /** 0 goes back to the normal size. */

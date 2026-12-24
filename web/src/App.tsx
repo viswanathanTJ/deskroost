@@ -117,7 +117,7 @@ function useLook() {
   const look = useApp((s) => s.look);
   const phone = useApp((s) => s.phone);
   // Resources has a list of its own, so there the sidebar gives way.
-  const tight = useApp((s) => s.narrow || s.screen === "resources");
+  const tight = useApp((s) => s.narrow || s.screen === "resources" || s.screen === "chats");
   const waiting = useApp((s) => Object.values(s.data).reduce((n, d) => n + waitingIn(d.chats).length, 0));
   useLayoutEffect(() => {
     const root = document.documentElement;

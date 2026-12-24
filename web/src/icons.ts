@@ -16,6 +16,8 @@ export const ICONS: Record<string, string> = {
     '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
   set:
     '<path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/>',
+  files:
+    '<path d="M15 3H9a2 2 0 00-2 2v11a2 2 0 002 2h9a2 2 0 002-2V8z"/><path d="M15 3v5h5"/><path d="M4 8v11a2 2 0 002 2h9"/>',
   atleft:
     '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   atright:

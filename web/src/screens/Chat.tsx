@@ -36,7 +36,7 @@ import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
 import { Beside, Changes, countOf, DockBar, Files, useGit } from "./Workspace";
-import { intoSide, Part, RunningButton, Side, type SideState, useSide, sideWidth, Views } from "./Side";
+import { intoSide, Part, RunningButton, Side, type SideState, useSide, sideWidth, Strip, Title } from "./Side";
 import "./chat.css";
 
 // ------------------------------------------------------------ data
@@ -185,12 +185,13 @@ export function ChatPage({ id }: { id: string | null }) {
   }, [chats, live, id]);
   if (!pc) return null;
   const w = (live?.pane && windowsOf(tmux).find((x) => x.panes.some((p) => p.id === live.pane))) || null;
-  const list = phone ? !id : left === "chats" || (!id && left !== null);
+  const list = phone ? !id : left !== null;
   return (
     <>
       {!phone && <Tabs view="chat" w={w} hasChat={!!live?.pane} />}
       <div className={`talk ${right ? "right" : ""}`}>
-        {list && <List id={id} />}
+        {!phone && <Strip />}
+        {list && (phone || !id) && (phone ? <List id={id} /> : <aside className="tside" style={{ width: sideWidth() }}><List id={id} /></aside>)}
         {id ? (
           <Conversation key={`${pc.id} ${id}`} pc={pc.id} name={pc.name} online={pc.online} id={id} live={live} known={known} />
         ) : (
@@ -217,8 +218,11 @@ export function ChatPage({ id }: { id: string | null }) {
 
 const endChat = (c: Live) => askToEnd({ kind: "chat", pid: c.pid, name: chatName(c) });
 
+/** The list is drawn anew with each chat. */
+let lastQuery = "";
 function List({ id }: { id: string | null }) {
-  const [query, setQuery] = useState("");
+  const [query, setText] = useState(lastQuery);
+  const setQuery = (q: string) => setText((lastQuery = q));
   const pc = useCurrentPc();
   const phone = useApp((s) => s.phone);
   const pcs = useApp((s) => s.pcs);
@@ -229,9 +233,20 @@ function List({ id }: { id: string | null }) {
   // As in the tabs above. 0: not in a tab.
   const chats = chatsInOrder(data).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
   const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
+  const newOne = (
+    <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>
+      <Icon name="plus" />
+    </button>
+  );
   return (
-    <section className="tlist" aria-label={`Chats on ${pc?.name}`} style={phone ? undefined : { width: sideWidth() }}>
-      {!phone && <Views />}
+    <section className="tlist" aria-label={`Chats on ${pc?.name}`}>
+      {!phone && (
+        <Title name="Chats">
+          <button className="btn ghost icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>
+            <Icon name="plus" />
+          </button>
+        </Title>
+      )}
       <header>
         <label className="field grow">
           <Icon name="search" />
@@ -246,14 +261,13 @@ function List({ id }: { id: string | null }) {
             }}
           />
         </label>
-        <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>
-          <Icon name="plus" />
-        </button>
+        {phone && newOne}
       </header>
       <div className="tlrows">
         {shown.map(({ c, n }) => (
           <div className="tlrow" key={c.pid}>
             <button
+              data-key={!phone && n && n < 10 ? n : undefined}
               aria-current={!!c.id && c.id === id}
               disabled={!c.id && !c.pane}
               title={`${n && n < 10 ? `Ctrl+${n} · ` : ""}${modelName(c.model)} · ${bytes(c.rss_bytes)}`}
@@ -395,7 +409,12 @@ function Conversation(p: Chosen) {
   useLayoutEffect(() => {
     const el = mid.current;
     if (!el) return;
-    const measure = () => setNarrow(el.clientWidth < NARROW);
+    const measure = () => {
+      const now = el.clientWidth < NARROW;
+      // The file is about to cover the message box. Whoever writes there goes on.
+      if (now && document.activeElement?.closest(".tbox")) hideDoc();
+      setNarrow(now);
+    };
     measure();
     const size = new ResizeObserver(measure);
     size.observe(el);
@@ -413,15 +432,17 @@ function Conversation(p: Chosen) {
   };
   const agents = <Side side={side} running={running} asks={!!screen?.ask.length} manage={manage} agent={agent} />;
   const part =
-    left === "agents" ? agents : (
+    left === "chats" ? (
+      <Part side={side} name="Chats">
+        <List id={p.id} />
+      </Part>
+    ) : left === "agents" ? agents : (
       <Part side={side} name={left === "files" ? "Files" : "Changes"}>
-        {!cwd ? <p className="tnote">This chat is not running.</p> : left === "files" ? <Files key={cwd} pc={pc} cwd={cwd} view={view} now={now} then={then} /> : <Changes view={view} now={now} then={then} />}
+        {!cwd ? <><Title name={left === "files" ? "Files" : "Changes"} /><p className="tnote">This chat is not running.</p></> : left === "files" ? <Files key={cwd} pc={pc} cwd={cwd} view={view} now={now} then={then} /> : <Changes view={view} now={now} then={then} />}
       </Part>
     );
   return (
     <div className={`tduo ${side.beside ? "beside" : ""}`} ref={side.box}>
-      {side.open && !phone && part}
-      <div className="tcol">
       {phone && !!cwd && (
         <div className="tpick" role="group" aria-label="Parts of the chat">
           {PHONE_PARTS.filter(([id]) => id !== "terminal" || live?.pane).map(([id, name]) => (
@@ -439,7 +460,9 @@ function Conversation(p: Chosen) {
           ))}
         </div>
       )}
-      <div className="tmid" ref={mid} inert={under}>
+      <div className="tupper" inert={under}>
+      {side.open && !phone && part}
+      <div className="tmid" ref={mid}>
         <div style={{ display: "contents" }} inert={covered}>
           <Talk key={talk} {...p} seat={seat} talk={talk} screen={screen} mark={mark} shows={shows} side={side} running={running.count} />
         </div>
@@ -452,8 +475,8 @@ function Conversation(p: Chosen) {
         )}
         <Beside pc={pc} chat={p.id} cwd={cwd ?? "/"} view={view} />
       </div>
-      {!phone && <DockBar pc={pc} chat={p.id} chatPane={live?.pane ?? null} />}
       </div>
+      {!phone && <DockBar pc={pc} chat={p.id} chatPane={live?.pane ?? null} />}
       {side.open && phone && agents}
     </div>
   );
@@ -594,7 +617,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
         {live && <StateMark state={live.state} />}
         <RunningButton side={p.side} count={p.running} />
         {live?.pane && phone && (
-          <button className="btn ghost" data-key="W" title="The same chat in the terminal (Ctrl+; then e, or Ctrl+Shift+E)" aria-label="Open in the terminal" onClick={() => live.pane && showPane(live.pane)}>
+          <button className="btn ghost" data-key="W" title="The same chat in the terminal (Ctrl+; then W, or Ctrl+Shift+E)" aria-label="Open in the terminal" onClick={() => live.pane && showPane(live.pane)}>
             <Icon name="term" />
           </button>
         )}

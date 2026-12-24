@@ -59,45 +59,47 @@ export interface KeyRow {
 const all = (text: string) => ({ terminal: text, chat: text, other: text });
 const ARROWS: Record<string, Way> = { ArrowLeft: "left", ArrowDown: "down", ArrowUp: "up", ArrowRight: "right" };
 
+// A letter alone is on a label and is the same on every screen. T C R D M U A P are the screens at the left (SCREENS in
+// state.ts) and must not be used here. What has no button takes Shift or a sign.
 export const TABLE: KeyRow[] = [
   { keys: ["0"], group: "Tabs", does: "tabs", what: all("Search tabs") },
   { keys: [..."123456789"], shown: "1 … 9", group: "Tabs", does: "number", what: { terminal: "Tab by number", chat: "Chat by number", other: "Tab by number" } },
-  { keys: ["n"], group: "Tabs", does: "next", what: { terminal: "Next tab", chat: "Next chat", other: "Next tab" } },
-  { keys: ["p"], group: "Tabs", does: "previous", what: { terminal: "Previous tab", chat: "Previous chat", other: "Previous tab" } },
+  { keys: ["N"], group: "Tabs", does: "next", what: { terminal: "Next tab", chat: "Next chat", other: "Next tab" } },
+  { keys: ["P"], group: "Tabs", does: "previous", what: { terminal: "Previous tab", chat: "Previous chat", other: "Previous tab" } },
   { keys: ["Tab"], group: "Tabs", does: "last", what: all("The tab before") },
-  { keys: ["c"], group: "Tabs", does: "new", what: { terminal: "New tab, same folder", chat: "New chat", other: "New tab" } },
-  { keys: ["C"], group: "Tabs", does: "choose", what: all("Choose what to open") },
-  { keys: ["X"], group: "Tabs", does: "close", what: { terminal: "Close this tab", chat: "End this chat" } },
-  { keys: ["e"], group: "Go to", does: "swap", what: { terminal: "Show as chat", chat: "Show as terminal", other: "Chats" } },
-  { keys: ["u"], group: "Go to", does: "waiting", what: all("Next chat that waits for you") },
-  { keys: ["m"], group: "Go to", does: "write", what: { chat: "Message box" } },
+  { keys: ["+"], group: "Tabs", does: "new", what: { terminal: "New tab, same folder", chat: "New chat", other: "New tab" } },
+  { keys: ["n"], group: "Tabs", does: "choose", what: all("Choose what to open") },
+  { keys: ["Q"], group: "Tabs", does: "close", what: { terminal: "Close this tab", chat: "End this chat" } },
+  { keys: ["w"], group: "Go to", does: "swap", what: { terminal: "Show as chat", chat: "Show as terminal", other: "Chats" } },
+  { keys: ["!"], group: "Go to", does: "waiting", what: all("Next chat that waits for you") },
+  { keys: ["i"], group: "Go to", does: "write", what: { chat: "Message box" } },
   { keys: ["f"], group: "Go to", does: "files", what: { chat: "Files" } },
   { keys: ["g"], group: "Go to", does: "changes", what: { chat: "Changes in git" } },
-  { keys: ["r"], group: "Go to", does: "running", what: { chat: "Running agents" } },
-  { keys: ["t"], group: "Go to", does: "dock", what: { chat: "Terminal below. In it: closes the panel" } },
+  { keys: ["e"], group: "Go to", does: "running", what: { chat: "Running agents" } },
+  { keys: ["h"], group: "Go to", does: "dock", what: { chat: "Terminal below. In it: closes the panel" } },
   { keys: ["s"], group: "Go to", does: "dock_new", what: { chat: "New terminal below" } },
-  { keys: ["o"], group: "Go to", does: "dock_next", what: { chat: "Next terminal below" } },
-  { keys: ["a"], group: "Go to", does: "chats", what: { chat: "All chats" } },
+  { keys: ["O"], group: "Go to", does: "dock_next", what: { chat: "Next terminal below" } },
+  { keys: ["l"], group: "Go to", does: "chats", what: { chat: "All chats" } },
   { keys: ["b"], group: "Go to", does: "left", what: { chat: "Side bar" } },
   { keys: ["B"], group: "Go to", does: "other_side", what: { chat: "Side bar to the other side" } },
   { keys: ["G"], group: "Go to", does: "screens", what: all("Another screen or PC") },
   { keys: ["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"], shown: "Arrows", group: "Splits", does: "side", what: { terminal: "Split on that side" } },
   { keys: ["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"], shown: "Arrows", group: "Go to", does: "side", what: { chat: "Part on that side" } },
   { keys: ["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"], shown: "Arrows", group: "Go to", does: "side", what: { other: "Nearest button on that side" } },
-  { keys: ["o"], group: "Splits", does: "next_split", what: { terminal: "Next split" } },
-  { keys: ["z"], group: "Splits", does: "zoom", what: { terminal: "Zoom this split" } },
-  { keys: ["x"], group: "Splits", does: "close_split", what: { terminal: "Close this split" } },
-  { keys: ["s"], group: "Splits", does: "split", what: { terminal: "Split side by side" } },
-  { keys: ["v"], group: "Splits", does: "below", what: { terminal: "Split below" } },
-  { keys: ["d"], group: "Go to", does: "leave", what: { terminal: "Out of the terminal, to the tabs" } },
-  { keys: ["d"], group: "File", does: "doc", what: { chat: "Show or hide it" } },
+  { keys: ["O"], group: "Splits", does: "next_split", what: { terminal: "Next split" } },
+  { keys: ["Z"], group: "Splits", does: "zoom", what: { terminal: "Zoom this split" } },
+  { keys: ["X"], group: "Splits", does: "close_split", what: { terminal: "Close this split" } },
+  { keys: ["S"], group: "Splits", does: "split", what: { terminal: "Split side by side" } },
+  { keys: ["V"], group: "Splits", does: "below", what: { terminal: "Split below" } },
+  { keys: ["D"], group: "Go to", does: "leave", what: { terminal: "Out of the terminal, to the tabs" } },
+  { keys: ["v"], group: "File", does: "doc", what: { chat: "Show or hide it" } },
   { keys: [","], group: "File", does: "previous_doc", what: { chat: "Previous open file" } },
   { keys: ["."], group: "File", does: "next_doc", what: { chat: "Next open file" } },
-  { keys: ["v"], group: "File", does: "flip", what: { chat: "Changes, or the whole file" } },
-  { keys: ["i"], group: "File", does: "mention", what: { chat: "Mention it to Claude" } },
+  { keys: ["V"], group: "File", does: "flip", what: { chat: "Changes, or the whole file" } },
+  { keys: ["@"], group: "File", does: "mention", what: { chat: "Mention it to Claude" } },
   { keys: ["z"], group: "File", does: "grow", what: { chat: "Larger, and back. Also the terminal" } },
   { keys: ["x"], group: "File", does: "close_doc", what: { chat: "Close it. Also the terminal" } },
-  { keys: ["P"], group: "Chat", does: "mode", what: { chat: "What Claude may do by itself" } },
+  { keys: ["A"], group: "Chat", does: "mode", what: { chat: "What Claude may do by itself" } },
   { keys: ["M"], group: "Chat", does: "model", what: { chat: "Model and effort" } },
   { keys: ["q"], group: "Chat", does: "stop", what: { chat: "Stop Claude" } },
   { keys: ["/"], group: "More", does: "find", what: { terminal: "Find in the terminal", chat: "Find in the messages" } },
@@ -105,17 +107,19 @@ export const TABLE: KeyRow[] = [
   { keys: ["Space"], group: "More", does: "labels", what: all("List of these keys") },
   { keys: ["?"], group: "More", does: "help", what: all("All shortcuts") },
 ];
-/** For the labels on the screen: the key of each command, and the letters that are used. */
+/** For the labels on the screen: the key of each command, and the letters that no other label may begin with. Those with Shift are apart. */
 export function keysOf(place: Place) {
   const rows = rowsFor(place);
   return {
     of: new Map(rows.filter((r) => !r.shown).map((r) => [r.does as string, r.keys[0] as string])),
-    taken: new Set(rows.flatMap((r) => r.keys).filter((k) => k.length === 1).map((k) => k.toUpperCase())),
+    taken: new Set(rows.flatMap((r) => r.keys).filter((k) => /^[a-z]$/.test(k)).map((k) => k.toUpperCase())),
   };
 }
 export const GROUPS: Group[] = ["Tabs", "Go to", "Splits", "File", "Chat", "More"];
 export const rowsFor = (place: Place) => TABLE.filter((r) => r.what[place]);
-export const shownKeys = (r: KeyRow) => r.shown ?? r.keys.join(" ");
+/** As on the labels: F is the key alone, ⇧F the one with Shift. */
+export const shownKey = (k: string) => (/^[A-Z]$/.test(k) ? `⇧${k}` : /^[a-z]$/.test(k) ? k.toUpperCase() : k);
+export const shownKeys = (r: KeyRow) => r.shown ?? r.keys.map(shownKey).join(" ");
 
 type Pressed = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "altKey" | "metaKey" | "shiftKey">;
 /** The letter of the key, as Shift and not Caps Lock has it. X closes more than x. Also where the keyboard writes none of ours, such as a Cyrillic one. */

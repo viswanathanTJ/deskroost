@@ -102,7 +102,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
             <Icon name="plus" />
           </button>
         )}
-        <button className="btn" id="newterm" data-does="choose" aria-label="Choose what to open" aria-haspopup="dialog" title="Choose what to open, and where (Ctrl+; then C)" disabled={!ready} onClick={() => openOverlay("newterm")}>
+        <button className="btn" id="newterm" data-does="choose" aria-label="Choose what to open" aria-haspopup="dialog" title="Choose what to open, and where (Ctrl+; then N)" disabled={!ready} onClick={() => openOverlay("newterm")}>
           <Icon name="chevd" />
         </button>
       </div>
@@ -114,7 +114,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
         )}
         {inChat && !phone && <Layout />}
         {hasChat && !phone && (
-          <div className="seg" role="group" aria-label="Show this tab as" title="Ctrl+; then e, or Ctrl+Shift+E">
+          <div className="seg" role="group" aria-label="Show this tab as" title="Ctrl+; then W, or Ctrl+Shift+E">
             <button data-does={inChat ? undefined : "swap"} aria-pressed={inChat} onClick={() => inChat || swapView()}>
               Chat
             </button>
@@ -146,12 +146,12 @@ function Layout() {
       <Icon name={icon} />
     </button>
   );
-  const bar = one("left", side === "right" ? "atright" : "atleft", "Side bar", "b", left !== null, toggleLeft);
-  const file = one("doc", side === "right" ? "file" : "atright", "File beside the chat", "d", doc, showDoc);
+  const bar = one("left", side === "right" ? "atright" : "atleft", "Side bar", "B", left !== null, toggleLeft);
+  const file = one("doc", side === "right" ? "file" : "atright", "File beside the chat", "V", doc, showDoc);
   return (
     <div className="tlayout" role="group" aria-label="Parts of the chat">
       {side === "left" && bar}
-      {one("dock", "below", "Terminal below", "t", dock, toggleDock)}
+      {one("dock", "below", "Terminal below", "H", dock, toggleDock)}
       {file}
       {side === "right" && bar}
     </div>
