@@ -698,6 +698,18 @@
         "op": "files"
       },
       "type": "request"
+    },
+    {
+      "id": 1,
+      "pc": "a",
+      "req": {
+        "do": "diff",
+        "folder": "/home",
+        "from": null,
+        "op": "git",
+        "path": "a/b"
+      },
+      "type": "request"
     }
   ]
 }

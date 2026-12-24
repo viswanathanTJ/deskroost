@@ -8,8 +8,9 @@ test("keys after the prefix", () => {
   expect(actOf(key("z", { ctrlKey: true }))).toEqual({ do: "zoom" });
   expect(actOf(key("a"))).toEqual({ do: "send" });
   expect(actOf(key("X"))).toEqual({ do: "close_tab" });
+  expect(actOf(key("0"))).toEqual({ do: "list" });
   expect(actOf(key("4"))).toEqual({ do: "number", n: 4 });
-  for (const k of ["y", "0", "constructor"]) expect(actOf(key(k))).toBeNull();
+  for (const k of ["y", "constructor"]) expect(actOf(key(k))).toBeNull();
 });
 
 test("the split beside another", () => {

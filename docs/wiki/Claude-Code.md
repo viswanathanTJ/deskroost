@@ -2,6 +2,19 @@
 
 ![Chats](../images/chats.png)
 
+## Around a chat
+
+- **Files**: the folder of the chat. A file opens beside the messages.
+- **Changes**: what is different from the last commit in git, file by file. DeskRoost only looks: to commit or undo something, ask Claude or use a terminal.
+- **Running agents**, and the list of **all chats**.
+- **Terminal**, below the messages: the other splits of the same tmux tab, Claude's own screen, and new terminals. A new one is a tmux tab of its own, so it is on the Terminal screen too. Splits keep their size, so that Claude's does not get smaller.
+
+What is open around a chat stays with it, also after the page was closed. On a phone, choose one part at a time in the row at the top.
+
+The switch at the top right shows the same tab as terminal, and back. All of it has keys: [Shortcuts](Shortcuts.md).
+
+## Chats
+
 DeskRoost finds every Claude Code chat in tmux by itself. Start chats as you always do. **Chats** lists them
 and shows whether each one runs, waits for you or is idle, and for how long. Click one to read it and write to it. It is the
 chat that runs in tmux, so the terminal always shows the same one.

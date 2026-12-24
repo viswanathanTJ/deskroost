@@ -20,7 +20,7 @@ DeskRoost or lose the network, and every program in tmux keeps running. Normal t
 ## What it does
 
 - **Terminal.** Real tmux tabs and splits, and normal terminals without tmux. Search through the history, font and size per PC.
-  A tab with a Claude chat can show it as text instead.
+  One key shows a tab with a Claude chat as text on the Chats screen, and back.
 - **Claude Code chats.** Which one works, which one waits for you, and for how long, on every PC.
 - **Usage limits.** How much of the 5-hour and weekly limit is used, and whether it will last. Tokens by model and project.
 - **Notifications.** A chat finished or needs an answer, RAM or a drive is nearly full, a PC is offline. To the

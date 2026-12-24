@@ -253,7 +253,7 @@ function Appearance() {
           </span>
           <Switch on={look.fit} label="Fit terminals to this screen" onChange={(fit) => setLook({ fit })} />
         </div>
-        <Keys of="labels" least={1} title="Keys that label everything" what="Each one leaves the terminal or text field and puts a letter on every button. Saved in this browser." />
+        <Keys of="labels" least={1} title="Prefix for all shortcuts" what="Then one key: 0 tabs, e chat or terminal, Space a label on everything, ? all. Wait a moment for the list. Saved in this browser." />
         <Keys of="prefixes" least={0} title="tmux prefix in terminals" what="Then c new tab, z zoom, s or v split, x close. Twice cancels, a sends Ctrl+A. Saved in this browser." />
       </div>
     </section>

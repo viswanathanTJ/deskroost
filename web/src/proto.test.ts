@@ -51,6 +51,7 @@ it("requests are written the way the hub reads them", () => {
     { type: "request", id: 1, pc: "a", req: { op: "close_pane", pane: "%1" } },
     { type: "request", id: 1, pc: "a", req: { op: "end_process", pid: 1, start_ticks: 2, force: false } },
     { type: "request", id: 1, pc: "a", req: { op: "files", do: "state" } },
+    { type: "request", id: 1, pc: "a", req: { op: "git", do: "diff", folder: "/home", path: "a/b", from: null } },
   ];
   expect(all).toEqual(samples.requests);
 });

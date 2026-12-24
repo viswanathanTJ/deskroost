@@ -1,5 +1,7 @@
 // One file in the whole window. It has an address of its own, so it can be bookmarked and sent.
 
+import { useLoad } from "../again";
+import { Painted } from "../Painted";
 import { type ReactNode, useEffect, useState } from "react";
 import { rawAddress } from "../../address";
 import { nameOf, parentOf, shown } from "../../files";
@@ -19,71 +21,18 @@ export function FileView({ path }: { path: string }) {
   const around = useApp((s) => s.around);
   const [source, setSource] = useState(false);
   const [again, setAgain] = useState(0);
-  const [file, setFile] = useState<Loaded>({ is: "loading" });
   const kind = kindOf(path);
-  const asText = kind === "text" || kind === "markdown" || (kind === "page" && source);
   const id = pc?.id ?? "";
-  const online = pc?.online ?? false;
   const raw = rawAddress(id, path);
   const name = shown(nameOf(path));
 
   useEffect(() => setSource(false), [path]);
-  useEffect(() => {
-    if (!id || !online) return;
-    const stop = new AbortController();
-    setFile({ is: "loading" });
-    look(raw, asText, stop.signal).then(setFile, (e: unknown) => {
-      if (!stop.signal.aborted) setFile({ is: "problem", text: sentence(e) });
-    });
-    return () => stop.abort();
-  }, [id, online, raw, asText, again]);
-
   const at = around.indexOf(path);
   const step = (by: number) => {
     const next = around[at + by];
     if (at >= 0 && next) openFile(next, around);
   };
   const get = () => void download(id, [path]).catch((e: unknown) => toast(sentence(e), "err"));
-
-  let body: ReactNode;
-  if (!pc) body = <p className="empty">Connecting…</p>;
-  else if (!online) body = <p className="empty">{pc.name} is offline. The file appears when it is back.</p>;
-  else if (file.is === "loading") body = <p className="empty" role="status">Loading…</p>;
-  else if (file.is === "problem") body = <p className="empty">{file.text}</p>;
-  else if (file.is === "data")
-    body = (
-      <div className="empty">
-        <p>This kind of file has no preview.</p>
-        <button className="btn pri" onClick={get}>
-          <Icon name="down" /> Download {bytes(file.size)}
-        </button>
-      </div>
-    );
-  else if (file.text !== null) {
-    const text = file.text;
-    body = (
-      <div className="fvtext" tabIndex={0} key={path}>
-        {file.size > MOST_TEXT && <p className="brbar c-amber">Only the first {bytes(MOST_TEXT)} of {bytes(file.size)} are shown.</p>}
-        {kind === "markdown" && !source ? (
-          <Markdown
-            text={text}
-            links={{
-              // Pictures from other sites would tell them that you read this.
-              picture: (src) => (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src) ? null : rawAddress(id, resolve(parentOf(path), src))),
-              open: (href) => {
-                if (!href.startsWith("#")) return openFile(resolve(parentOf(path), href));
-                document.getElementById(`md-${decode(href.slice(1)).toLowerCase()}`)?.scrollIntoView();
-              },
-            }}
-          />
-        ) : text ? (
-          <pre className="fvsource">{text}</pre>
-        ) : (
-          <p className="empty">This file is empty.</p>
-        )}
-      </div>
-    );
-  } else body = <Media key={`${raw} ${again}`} kind={kind} raw={raw} name={name} failed={() => setFile({ is: "problem", text: "The browser cannot show this file. Download it instead." })} />;
 
   return (
     <Dialog label={name} className="fview" onClose={closeFile}>
@@ -139,9 +88,82 @@ export function FileView({ path }: { path: string }) {
           <Icon name="full" />
         </a>
       </div>
-      <div className="fvbody">{body}</div>
+      <div className="fvbody">
+        {!pc ? <p className="empty">Connecting…</p> : <FileBody pc={id} path={path} source={source} again={again} open={(p) => openFile(p)} />}
+      </div>
     </Dialog>
   );
+}
+
+/** The file itself. `again` counts up to read it anew: what is shown stays until then. */
+export function FileBody({ pc, path, source, again, open }: { pc: string; path: string; source: boolean; again: number; open(path: string): void }) {
+  const online = useApp((s) => !!s.pcs.find((p) => p.id === pc)?.online);
+  const pcName = useApp((s) => s.pcs.find((p) => p.id === pc)?.name ?? "The PC");
+  const [file, setFile] = useState<Loaded>({ is: "loading" });
+  const kind = kindOf(path);
+  const asText = kind === "text" || kind === "markdown" || (kind === "page" && source);
+  const raw = rawAddress(pc, path);
+  const name = shown(nameOf(path));
+  const load = async (stop: AbortSignal) => {
+    if (!online) return;
+    try {
+      const now = await look(raw, asText, stop);
+      setFile((was) => (was.is === "ready" && now.is === "ready" && was.text === now.text && was.size === now.size ? was : now));
+    } catch (e) {
+      if (!stop.aborted) setFile({ is: "problem", text: sentence(e) });
+    }
+  };
+  // Another file, not the same one again.
+  const of = `${raw} ${asText}`;
+  const [shownOf, setShownOf] = useState(of);
+  if (shownOf !== of) {
+    setShownOf(of);
+    setFile({ is: "loading" });
+  }
+  useLoad(load, [online, raw, asText], again);
+  const get = () => void download(pc, [path]).catch((e: unknown) => toast(sentence(e), "err"));
+  let body: ReactNode;
+  if (!online) body = <p className="empty">{pcName} is offline. The file appears when it is back.</p>;
+  else if (file.is === "loading") body = <p className="empty" role="status">Loading…</p>;
+  else if (file.is === "problem") body = <p className="empty">{file.text}</p>;
+  else if (file.is === "data")
+    body = (
+      <div className="empty">
+        <p>This kind of file has no preview.</p>
+        <button className="btn pri" onClick={get}>
+          <Icon name="down" /> Download {bytes(file.size)}
+        </button>
+      </div>
+    );
+  else if (file.text !== null) {
+    const text = file.text;
+    body = (
+      <div className="fvtext" tabIndex={0} key={path}>
+        {file.size > MOST_TEXT && <p className="brbar c-amber">Only the first {bytes(MOST_TEXT)} of {bytes(file.size)} are shown.</p>}
+        {kind === "markdown" && !source ? (
+          <Markdown
+            text={text}
+            links={{
+              // Pictures from other sites would tell them that you read this.
+              picture: (src) => (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src) ? null : rawAddress(pc, resolve(parentOf(path), src))),
+              open: (href) => {
+                if (!href.startsWith("#")) return open(resolve(parentOf(path), href));
+                document.getElementById(`md-${decode(href.slice(1)).toLowerCase()}`)?.scrollIntoView();
+              },
+            }}
+          />
+        ) : text ? (
+          <pre className="fvsource">
+            <Painted path={path} text={text} />
+          </pre>
+        ) : (
+          <p className="empty">This file is empty.</p>
+        )}
+      </div>
+    );
+  } else body = <Media key={`${raw} ${again}`} kind={kind} raw={raw} name={name} failed={() => setFile({ is: "problem", text: "The browser cannot show this file. Download it instead." })} />;
+
+  return body;
 }
 
 function Media({ kind, raw, name, failed }: { kind: string; raw: string; name: string; failed(): void }) {

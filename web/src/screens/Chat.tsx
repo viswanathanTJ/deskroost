@@ -1,10 +1,14 @@
 // One Claude chat as text. It is the chat that runs in tmux: the terminal shows the same one.
 
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { followChat } from "../docks";
+import { ChatFind } from "./ChatFind";
+import { later, NARROW } from "../focus";
+import { hideDoc, openDoc } from "../docs";
 import { copyText } from "../files-api";
 import { inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, go, hub, openChat, openFile, selectPc, showChat, showPane, useApp, useCurrentPc, usePcData, waitingIn } from "../state";
+import { chatsInOrder, getState, go, hub, openChat, openFile, selectPc, setLeft, setState, showChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -27,10 +31,12 @@ import {
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
 import { bytes, chatName, duration, Icon, modelName, shortPath, StateMark, toast } from "../ui";
 import { below, runningIn, uncovered } from "../claude-view";
+import { Tabs } from "../Tabs";
 import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "./chat-parts";
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
-import { intoSide, RunningButton, Side, type SideState, useSide } from "./Side";
+import { Beside, Changes, countOf, DockBar, Files, useGit } from "./Workspace";
+import { intoSide, Part, RunningButton, Side, type SideState, useSide } from "./Side";
 import "./chat.css";
 
 // ------------------------------------------------------------ data
@@ -162,7 +168,8 @@ function unsent(sent: Kept["sent"], items: Item[]): Kept["sent"] {
 export function ChatPage({ id }: { id: string | null }) {
   const pc = useCurrentPc();
   const phone = useApp((s) => s.phone);
-  const { chats } = usePcData();
+  const left = useApp((s) => s.left);
+  const { chats, tmux } = usePcData();
   const live = chats?.find((c) => c.id && c.id === id) ?? null;
   // The same program goes on with another chat after /clear or /resume.
   const last = useRef<Live | null>(null);
@@ -171,43 +178,61 @@ export function ChatPage({ id }: { id: string | null }) {
   useEffect(() => {
     if (live || !chats || !last.current || last.current.id !== id) return;
     const next = chats.find((c) => c.pid === last.current?.pid)?.id;
-    if (next) openChat(next, true);
+    if (!next) return;
+    if (pc && id) followChat(pc.id, id, next);
+    openChat(next, true);
   }, [chats, live, id]);
   if (!pc) return null;
+  const w = (live?.pane && windowsOf(tmux).find((x) => x.panes.some((p) => p.id === live.pane))) || null;
+  const list = phone ? !id : left === "chats";
   return (
-    <div className="talk">
-      {(!phone || !id) && <List id={id} />}
-      {id ? (
-        <Conversation key={`${pc.id} ${id}`} pc={pc.id} name={pc.name} online={pc.online} id={id} live={live} known={known} />
-      ) : (
-        !phone && (
-          <section className="tnone">
-            {chats ? (
-              <>
-                <p>No Claude chat is running on {pc.name}.</p>
-                <button className="btn pri" disabled={!pc.online} onClick={newChat}>
-                  <Icon name="plus" />
-                  New chat
-                </button>
-              </>
-            ) : (
-              <p>{pc.online ? "Loading the chats…" : `${pc.name} is offline.`}</p>
-            )}
-          </section>
-        )
-      )}
-    </div>
+    <>
+      {!phone && <Tabs view="chat" w={w} hasChat={!!live?.pane} />}
+      <div className={`talk ${list ? "listed" : ""}`}>
+        {!phone && <Parts />}
+        {list && <List id={id} />}
+        {id ? (
+          <Conversation key={`${pc.id} ${id}`} pc={pc.id} name={pc.name} online={pc.online} id={id} live={live} known={known} />
+        ) : (
+          !phone && (
+            <section className="tnone">
+              {chats ? (
+                <>
+                  <p>No Claude chat is running on {pc.name}.</p>
+                  <button className="btn pri" disabled={!pc.online} onClick={newChat}>
+                    <Icon name="plus" />
+                    New chat
+                  </button>
+                </>
+              ) : (
+                <p>{pc.online ? "Loading the chats…" : `${pc.name} is offline.`}</p>
+              )}
+            </section>
+          )
+        )}
+      </div>
+    </>
   );
 }
 
-/** The chat of a tab on the terminal screen, whose tabs stand in for the list. */
-export function ChatHere({ chat }: { chat: Live }) {
-  const pc = useCurrentPc();
-  if (!pc || !chat.id) return null;
+/** What the bar at the left shows. Pressed again it closes. */
+function Parts() {
+  const left = useApp((s) => s.left);
+  const running = useApp((s) => s.running);
+  const changed = useApp((s) => s.changed);
+  const part = (id: "files" | "changes" | "chats" | "agents", icon: string, name: string, key: string, count?: number) => (
+    <button className="btn ghost icon" aria-label={count ? `${name}, ${count}` : name} aria-pressed={left === id} title={`${name} (Ctrl+; then ${key})`} onClick={() => setLeft(left === id ? null : id)}>
+      <Icon name={icon} />
+      {(count ?? 0) > 0 && <span className="tpn num">{(count ?? 0) > 99 ? "99+" : count}</span>}
+    </button>
+  );
   return (
-    <div className="talk inTab">
-      <Conversation key={`${pc.id} ${chat.id}`} pc={pc.id} name={pc.name} online={pc.online} id={chat.id} live={chat} known={chat} inTab />
-    </div>
+    <nav className="tparts" aria-label="Parts of the chat">
+      {part("files", "folder", "Files", "f")}
+      {part("changes", "branch", "Changes", "g", changed)}
+      {part("agents", "agents", "Running agents", "r", running)}
+      {part("chats", "chats", "All chats", "a")}
+    </nav>
   );
 }
 
@@ -221,7 +246,9 @@ function List({ id }: { id: string | null }) {
   const all = useApp((s) => s.data);
   const data = usePcData();
   const text = query.toLowerCase();
-  const chats = chatsInOrder(data).map((c, i) => ({ c, n: i + 1 }));
+  const tabs = windowsOf(data.tmux);
+  // As in the tabs above. 0: not in a tab.
+  const chats = chatsInOrder(data).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
   const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
   return (
     <section className="tlist" aria-label={`Chats on ${pc?.name}`}>
@@ -249,15 +276,14 @@ function List({ id }: { id: string | null }) {
             <button
               aria-current={!!c.id && c.id === id}
               disabled={!c.id && !c.pane}
-              data-key={n < 10 ? n : undefined}
-              title={`${n < 10 ? `Ctrl+${n} · ` : ""}${modelName(c.model)} · ${bytes(c.rss_bytes)}`}
+              title={`${n && n < 10 ? `Ctrl+${n} · ` : ""}${modelName(c.model)} · ${bytes(c.rss_bytes)}`}
               onClick={() => {
                 showChat(c);
                 // It is open already, so nothing else takes the keyboard there.
                 if (!phone && c.id === id) document.querySelector<HTMLElement>(".tbox textarea")?.focus();
               }}
             >
-              <span className="tlnum num">{n}</span>
+              <span className="tlnum num">{n || ""}</span>
               <StateMark state={c.state} />
               <span className="two grow">
                 <span className="tlname">
@@ -310,9 +336,14 @@ interface Chosen {
   id: string;
   live: Live | null;
   known: Live | null;
-  /** On the terminal screen. */
-  inTab?: boolean;
 }
+type PhonePart = "chat" | "files" | "changes" | "terminal";
+const PHONE_PARTS: [PhonePart, string][] = [
+  ["chat", "Chat"],
+  ["files", "Files"],
+  ["changes", "Changes"],
+  ["terminal", "Terminal"],
+];
 /** The chat, or the one of its agents that its terminal shows. */
 function Conversation(p: Chosen) {
   const key = `${p.pc} ${p.id}`;
@@ -351,10 +382,99 @@ function Conversation(p: Chosen) {
     if (seat) hub.request(pc, { op: "talk", do: "say", at: seat, text: "/tasks", pictures: [] }).catch((e: Error) => toast(`That did not work: ${e.message}`, "err"));
     if (!side.beside) side.show(false);
   };
+  const phone = useApp((s) => s.phone);
+  const left = useApp((s) => s.left);
+  const cwd = (live ?? p.known)?.cwd ?? null;
+  const view = useGit(pc, cwd, live?.state === "running");
+  const [onPhone, setOnPhone] = useState<PhonePart>("chat");
+  // A mention is for the message box.
+  useEffect(() => {
+    const back = () => setOnPhone("chat");
+    const show = (e: Event) => {
+      hideDoc();
+      setOnPhone((e as CustomEvent<PhonePart>).detail);
+    };
+    addEventListener("deskroost-mention", back);
+    addEventListener("deskroost-part", show);
+    return () => {
+      removeEventListener("deskroost-mention", back);
+      removeEventListener("deskroost-part", show);
+    };
+  }, []);
+  const changed = countOf(view.git);
+  useEffect(() => {
+    setState({ changed });
+    return () => setState({ changed: 0 });
+  }, [changed]);
+  const now = useApp((s) => {
+    const d = s.docs[key];
+    return d && !d.hidden ? d.paths[d.at] : undefined;
+  });
+  const mid = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const el = mid.current;
+    if (!el) return;
+    const measure = () => setNarrow(el.clientWidth < NARROW);
+    measure();
+    const size = new ResizeObserver(measure);
+    size.observe(el);
+    return () => size.disconnect();
+  }, []);
+  const large = useApp((s) => !!s.docs[key]?.large);
+  /** Under a file or another part nobody sees what they type. */
+  const covered = (now !== undefined && (large || narrow)) || (phone && !!cwd && onPhone !== "chat");
+  const under = useApp((s) => !!s.docks[key]?.open && !!s.docks[key]?.large) && !phone;
+  /** The bar lies over the file that was opened from it. */
+  const then = () => {
+    if (side.beside) return;
+    side.show(false);
+    later(".tdoc .dtab [aria-current=true]");
+  };
+  const agents = <Side side={side} running={running} asks={!!screen?.ask.length} manage={manage} agent={agent} />;
+  const part =
+    left === "agents" ? agents : (
+      <Part side={side} name={left === "files" ? "Files" : "Changes"}>
+        {!cwd ? <p className="tnote">This chat is not running.</p> : left === "files" ? <Files key={cwd} pc={pc} cwd={cwd} view={view} now={now} then={then} /> : <Changes view={view} now={now} then={then} />}
+      </Part>
+    );
   return (
     <div className={`tduo ${side.beside ? "beside" : ""}`} ref={side.box}>
-      <Talk key={talk} {...p} seat={seat} talk={talk} screen={screen} mark={mark} shows={shows} side={side} running={running.count} />
-      {side.open && <Side side={side} running={running} asks={!!screen?.ask.length} manage={manage} agent={agent} />}
+      {side.open && !phone && part}
+      <div className="tcol">
+      {phone && !!cwd && (
+        <div className="tpick" role="group" aria-label="Parts of the chat">
+          {PHONE_PARTS.filter(([id]) => id !== "terminal" || live?.pane).map(([id, name]) => (
+            <button
+              key={id}
+              aria-pressed={onPhone === id}
+              onClick={() => {
+                setOnPhone(id);
+                hideDoc();
+              }}
+            >
+              {name}
+              {id === "changes" && changed > 0 && <span className="num"> {changed}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="tmid" ref={mid} inert={under}>
+        <div style={{ display: "contents" }} inert={covered}>
+          <Talk key={talk} {...p} seat={seat} talk={talk} screen={screen} mark={mark} shows={shows} side={side} running={running.count} />
+        </div>
+        {phone && cwd && onPhone !== "chat" && (
+          <div className="tcover">
+            {onPhone === "files" && <Files key={cwd} pc={pc} cwd={cwd} view={view} now={now} />}
+            {onPhone === "changes" && <Changes view={view} now={now} />}
+            {onPhone === "terminal" && <DockBar pc={pc} chat={p.id} chatPane={live?.pane ?? null} whole />}
+          </div>
+        )}
+        <Beside pc={pc} chat={p.id} cwd={cwd ?? "/"} view={view} />
+      </div>
+      {!phone && <DockBar pc={pc} chat={p.id} chatPane={live?.pane ?? null} />}
+      </div>
+      {side.open && phone && agents}
     </div>
   );
 }
@@ -454,7 +574,9 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
       open: (href) => {
         const path = decodeURI(href.replace(/[:#].*$/, ""));
         const from = known?.cwd ?? "/";
-        openFile(path.startsWith("/") ? path : `${from}/${path.replace(/^\.\//, "")}`);
+        const file = path.startsWith("/") ? path : `${from}/${path.replace(/^\.\//, "")}`;
+        if (getState().phone) openFile(file);
+        else openDoc(file, "file");
       },
     }),
     [known?.cwd],
@@ -465,8 +587,9 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
   const inAgent = talk === id ? null : below(screen?.foot ?? []).agents.find((a) => a.here);
   return (
     <section className="tconv" aria-label={`Chat ${name}`}>
+      <ChatFind />
       <header className="thead">
-        {phone && !p.inTab && (
+        {phone && (
           <button className="btn ghost icon" aria-label="All chats" onClick={() => go("chats")}>
             <Icon name="back" />
           </button>
@@ -490,10 +613,9 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
         </div>
         {live && <StateMark state={live.state} />}
         <RunningButton side={p.side} count={p.running} />
-        {live?.pane && !p.inTab && (
-          <button className="btn ghost" data-key="W" title="The same chat in the terminal (Ctrl+; then W, or Ctrl+Shift+E)" aria-label="Open in the terminal" onClick={() => live.pane && showPane(live.pane)}>
+        {live?.pane && phone && (
+          <button className="btn ghost" data-key="W" title="The same chat in the terminal (Ctrl+; then e, or Ctrl+Shift+E)" aria-label="Open in the terminal" onClick={() => live.pane && showPane(live.pane)}>
             <Icon name="term" />
-            {!phone && "Terminal"}
           </button>
         )}
         {live && !phone && (
@@ -524,7 +646,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
               <small className="mut">waits</small>
             </div>
           ))}
-          {!rows.length && !sent.length && (kept.next ? <p className="tnote">No messages yet. Write the first one below.</p> : <p className="tnote">Opening…</p>)}
+          {!rows.length && !sent.length && (kept.next ? <p className="tnote">No messages yet. Write the first one below.</p> : <p className="tnote" data-opening>Opening…</p>)}
           {!!screen?.work.length && <Working lines={screen.work} idle={live?.state === "idle"} />}
           {!!screen?.work.length && <Notices lines={screen.work} />}
         </div>
@@ -825,6 +947,20 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     setShut(true);
     requestAnimationFrame(() => area.current?.setSelectionRange(area.current.value.length, area.current.value.length));
   };
+  const add = useRef((_: string) => {});
+  add.current = (words: string) => {
+    const from = area.current?.selectionStart ?? text.length;
+    const gap = from && !/\s$/.test(text.slice(0, from)) ? " " : "";
+    change(text.slice(0, from) + gap + words + text.slice(area.current?.selectionEnd ?? from));
+    area.current?.focus();
+    const at = from + gap.length + words.length;
+    requestAnimationFrame(() => area.current?.setSelectionRange(at, at));
+  };
+  useEffect(() => {
+    const said = (e: Event) => add.current((e as CustomEvent<string>).detail);
+    addEventListener("deskroost-mention", said);
+    return () => removeEventListener("deskroost-mention", said);
+  }, []);
   // A message that could not be sent comes back.
   useEffect(() => {
     if (p.draft !== given.current) setText(p.draft);
@@ -838,6 +974,15 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     setAt(0);
     p.keep(next);
   };
+  const [wide, setWide] = useState(0);
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    // The same text takes more lines in a narrower box.
+    const size = new ResizeObserver(() => setWide(el.clientWidth));
+    size.observe(el);
+    return () => size.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -845,7 +990,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     el.style.height = `${el.scrollHeight}px`;
     // A scrollbar only for what does not fit. Rounding alone would bring one too.
     el.style.overflowY = el.scrollHeight > el.clientHeight + 2 ? "auto" : "hidden";
-  }, [text, phone]);
+  }, [text, phone, wide]);
   useEffect(() => {
     // The question has the keys, and gives them back when it is gone.
     const on = document.activeElement;

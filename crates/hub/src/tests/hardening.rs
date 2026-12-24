@@ -274,6 +274,28 @@ async fn named(hub: &TestHub, key: &str, name: &str) -> PcInfo {
 }
 
 #[tokio::test]
+async fn an_older_agent_gets_no_question_that_it_cannot_read() {
+    let (hub, cookie) = TestHub::ready(Tuning::default()).await;
+    let key = "aa".repeat(32);
+    let pc = named(&hub, &key, "alpha").await.id;
+    let mut ws = raw_agent(&hub, &key).await.unwrap();
+    // As agents wrote it before there was `knows`.
+    let old = r#"{"type":"hello","protocol":1,"version":"0.1.0","hostname":"alpha","os":"x"}"#;
+    ws.ws.send(Message::text(old)).await.unwrap();
+    until("online", async || hub.hub.pcs().await.unwrap()[0].online).await;
+    let mut v = hub.viewer(&cookie).await;
+    let folder = "/".to_owned();
+    let req = AgentReq::Git(deskroost_proto::git::Req::State { folder });
+    let answer = v.ask(1, &pc, req).await;
+    assert!(matches!(answer, Err(ApiError::Unavailable(m)) if m.contains("too old")));
+    // Nothing but the greeting of the hub went out.
+    while let Ok(Some(Ok(m))) = timeout(Duration::from_millis(300), ws.ws.next()).await {
+        assert!(!m.to_text().unwrap_or("").contains("git"));
+    }
+    assert!(hub.hub.pcs().await.unwrap()[0].online);
+}
+
+#[tokio::test]
 async fn a_pc_cannot_change_its_name() {
     let (hub, _) = TestHub::ready(Tuning::default()).await;
     let key = "aa".repeat(32);
@@ -381,7 +403,7 @@ fn typing() -> (Arc<Routing>, Arc<Lanes>, u64, u32) {
     let routing = Arc::new(Routing::new(vec![info], Arc::new(Tuning::default())));
     let link = lanes();
     routing
-        .link_up(&id, String::new(), "x".into(), 0, link.clone())
+        .link_up(&id, String::new(), "x".into(), 0, 0, link.clone())
         .unwrap();
     let viewer = routing.viewer_up(SESSION, lanes(), Arc::default()).unwrap();
     routing.open(viewer, 1, &id, PaneId("%1".into())).unwrap();

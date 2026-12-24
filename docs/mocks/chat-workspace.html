@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en" data-theme="tokyo-night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mock: Terminal and Chat workspace</title>
+<style>
+:root,[data-theme="tokyo-night"],[data-tt="tokyo-night"]{color-scheme:dark;
+  --bg:#1a1b26;--bar:#16161e;--s1:#1f2133;--s2:#262a40;--s3:#30364f;--bd:#262a3d;--bd2:#3b4261;--ctl:#69739c;
+  --fg:#c8d0f5;--fg2:#b0b9df;--mut:#a1abd2;--blue:#7aa2f7;--purple:#bb9af7;--cyan:#7dcfff;--green:#9ece6a;--amber:#e0af68;--red:#f98499;
+  --on:#16161e;--shadow:0 16px 48px rgba(0,0,0,.5);--scrim:rgba(13,14,20,.62)}
+[data-theme="tokyo-day"],[data-tt="tokyo-day"]{color-scheme:light;
+  --bg:#f6f7fb;--bar:#eceef5;--s1:#eef0f7;--s2:#e4e7f1;--s3:#d6dbea;--bd:#dde1ec;--bd2:#b9c0d6;--ctl:#737c9c;
+  --fg:#1f2540;--fg2:#3a4365;--mut:#4d5678;--blue:#184bb0;--purple:#6f38c5;--cyan:#005f78;--green:#2b6419;--amber:#7c4f00;--red:#b3203f;
+  --on:#ffffff;--shadow:0 16px 40px rgba(31,37,64,.18);--scrim:rgba(31,37,64,.32)}
+[data-theme="graphite"],[data-tt="graphite"]{color-scheme:dark;
+  --bg:#171717;--bar:#111111;--s1:#1e1e1e;--s2:#272727;--s3:#323232;--bd:#262626;--bd2:#474747;--ctl:#808080;
+  --fg:#ececec;--fg2:#c8c8c8;--mut:#ababab;--blue:#74b4ff;--purple:#c9a8ff;--cyan:#62d3e3;--green:#8fd17b;--amber:#eab75c;--red:#ff8088;
+  --on:#111111;--shadow:0 16px 48px rgba(0,0,0,.6);--scrim:rgba(0,0,0,.6)}
+:root{--ui:system-ui,Ubuntu,"Noto Sans",sans-serif;--mono:'FiraCode Nerd Font Mono','Fira Code','JetBrains Mono','DejaVu Sans Mono',ui-monospace,Menlo,Consolas,monospace;
+--fs:14px;--fs2:13px;--hit:36px;--r:8px;--r2:12px;--t1:150ms;--t2:220ms;--ease:cubic-bezier(.2,.7,.2,1);--sideW:264px;--edW:50%;--panH:210px}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}
+html,body{margin:0;height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;background:var(--s3);color:var(--fg);font:var(--fs)/1.5 var(--ui);-webkit-tap-highlight-color:transparent}
+button,textarea,input{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0}button{cursor:pointer;text-align:left}
+h1,h2,p,ul,pre{margin:0;padding:0}ul{list-style:none}
+:focus{outline:none}:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px;border-radius:4px}
+::selection{background:color-mix(in srgb,var(--blue) 35%,transparent)}
+svg.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:var(--mono);font-size:var(--fs2)}.mut{color:var(--mut)}.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.grow{flex:1;min-width:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.add{color:var(--green)}.del{color:var(--red)}.num{font-variant-numeric:tabular-nums}
+/* mock controls, not part of the app */
+#ctl{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:7px 14px;background:var(--bar);border-bottom:1px solid var(--bd2);font-size:var(--fs2);color:var(--mut)}
+#ctl .set{display:flex;gap:2px;align-items:center}#ctl button{padding:4px 10px;border-radius:6px;color:var(--fg2)}#ctl button:hover{background:var(--s2)}#ctl [aria-pressed=true]{background:var(--s3);color:var(--fg);font-weight:600}
+#stage{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+#win{width:100%;height:100%;display:grid;background:var(--bar);grid-template:"top top" 44px "rail main" minmax(0,1fr) "status status" 26px/56px minmax(0,1fr);overflow:hidden;position:relative}
+#win.small{width:min(1080px,100%);height:min(720px,100%);border-radius:var(--r2);box-shadow:var(--shadow)}
+#win.phone{--hit:44px;width:min(390px,100%);height:min(844px,100%);border-radius:28px;box-shadow:var(--shadow);grid-template:"main" minmax(0,1fr) "rail" 62px/minmax(0,1fr)}
+/* shell */
+#top{grid-area:top;display:flex;align-items:center;gap:20px;padding:0 12px 0 20px;white-space:nowrap;overflow:hidden}
+#top b.brand{font-size:18px;font-weight:750;letter-spacing:-.01em;margin-right:16px}#top .brand i{font-style:normal;color:var(--blue)}
+#top .met{font-size:var(--fs2);color:var(--fg2)}#top .met b{font:500 13px var(--mono);color:var(--fg)}
+.wait{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--amber);border-radius:var(--r);color:var(--amber);font-weight:550}
+.wait:hover{background:color-mix(in srgb,var(--amber) 14%,transparent)}
+#rail{grid-area:rail;display:flex;flex-direction:column;gap:2px;padding:8px 0}
+#rail button{position:relative;height:var(--hit);margin:0 8px;border-radius:var(--r);display:grid;place-items:center;color:var(--fg2);transition:background-color var(--t1)}
+#rail button:hover{background:var(--s1)}#rail [aria-current]{background:var(--s2);color:var(--fg)}
+#rail small{display:none}
+.cnt{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--amber);color:var(--on);font-size:12px;font-weight:700;line-height:18px;text-align:center}#rail .cnt{position:absolute;top:-2px;right:-2px}
+.phone #top,.phone #status{display:none}
+.phone #rail{flex-direction:row;padding:4px 6px 10px;gap:0}.phone #rail button{flex:1;margin:0;height:48px;align-content:center;justify-items:center;gap:1px}.phone #rail small{display:block;font-size:12px}.phone #rail .extra{display:none}.phone #rail .cnt{right:14px}.phone #rail [aria-current]{background:none;color:var(--blue)}
+#status{grid-area:status;display:flex;align-items:center;gap:16px;padding:0 14px;font-size:var(--fs2);color:var(--mut);white-space:nowrap;overflow:hidden}
+#status b{font-weight:500;color:var(--fg2)}kbd{font:12px/1.4 var(--mono);color:var(--fg2);background:var(--s2);border:1px solid var(--bd2);border-radius:5px;padding:0 5px}
+#main{grid-area:main;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg);border-top-left-radius:var(--r2);overflow:hidden;position:relative}
+.phone #main{border-radius:0}
+/* tab strip: the same in both views */
+.tabrow{display:flex;height:36px;background:var(--bar);flex:none;user-select:none}
+.ptabs{display:flex;min-width:0;overflow-x:auto;scrollbar-width:none}
+.ptab{display:flex;align-items:center;gap:8px;padding:0 24px 0 22px;margin-right:-10px;white-space:nowrap;flex:none;font-size:var(--fs2);background:var(--s1);color:var(--fg2);clip-path:polygon(0 0,calc(100% - 13px) 0,100% 100%,13px 100%);transition:background-color var(--t1)}
+.ptab:first-child{clip-path:polygon(0 0,calc(100% - 13px) 0,100% 100%,0 100%);padding-left:16px}.ptab:nth-child(even){background:var(--s2)}.ptab:hover{background:var(--s3)}
+.ptab.waiting{color:var(--amber)}.ptab[aria-selected=true]{background:var(--blue);color:var(--on);font-weight:650}.ptab[aria-selected=true] .st{color:inherit}.ptab .ix{font-family:var(--mono)}
+.tools{margin-left:auto;display:flex;align-items:center;gap:2px;padding:0 8px;flex:none}
+.ib{height:30px;width:32px;border-radius:var(--r);display:grid;place-items:center;color:var(--mut);flex:none;transition:background-color var(--t1),color var(--t1)}.ib:hover{color:var(--fg);background:var(--s2)}.ib[aria-pressed=true]{color:var(--blue)}
+.ib svg.ic{width:17px;height:17px}.ib.s{height:26px;width:26px}.ib.s svg.ic{width:15px;height:15px}
+.swap{display:flex;align-items:center;justify-content:center;gap:7px;height:28px;width:112px;margin-left:6px;border:1px solid var(--bd2);border-radius:var(--r);font-size:var(--fs2);font-weight:550;background:var(--s1);transition:background-color var(--t1)}.swap:hover{background:var(--s3)}.swap svg.ic{width:16px;height:16px}
+.phone .tabrow{height:44px}.phone .ib{height:44px;width:44px}
+.st{display:inline-flex}.st svg{width:14px;height:14px}.st.running{color:var(--cyan)}.st.running .trk{fill:none;stroke:currentColor;stroke-opacity:.3;stroke-width:2}.st.running .arc{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.st.running svg{animation:spin 1.1s linear infinite}
+.st.waiting{color:var(--amber)}.st.waiting path{fill:currentColor}.st.idle{color:var(--mut)}.st.idle circle{fill:none;stroke:currentColor;stroke-width:1.75}
+@keyframes spin{to{transform:rotate(1turn)}}
+/* terminal view */
+.panes{flex:1;min-height:0;display:grid;gap:1px;background:var(--bd)}
+.panes.n3{grid-template:"a b" 1.35fr "a c" 1fr/1.45fr 1fr}.panes.n3>:first-child{grid-area:a}.panes.n2{grid-template-columns:1.45fr 1fr}
+.pane{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}.panes:not(:focus-within)>.foc,.pane:focus-within{box-shadow:inset 0 0 0 1px var(--blue)}
+.phead{display:flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 12px;font-size:var(--fs2);color:var(--mut);background:var(--bar);flex:none;margin:1px 1px 0}.phead b{font-weight:500;color:var(--fg2)}
+.term{flex:1;min-height:0;overflow:auto;padding:8px 14px;font:14px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.term .u{color:var(--green)}.term .d{color:var(--blue)}.term .c{color:var(--amber)}.term .g{color:var(--green)}.term .r{color:var(--red)}
+.term .line{display:flex;white-space:pre}.term .line input{flex:1;min-width:20px;font:inherit;caret-color:var(--fg);outline:none}
+.phone .panes>.pane:not(:first-child){display:none}.phone .panes{display:flex}.phone .panes>.pane{flex:1}
+/* chat workspace */
+.work{flex:1;min-height:0;display:flex}
+.side{width:var(--sideW);flex:none;display:flex;flex-direction:column;min-height:0;background:var(--bar)}
+.views{display:flex;height:38px;flex:none;padding:0 6px;border-bottom:1px solid var(--bd)}
+.views button{position:relative;display:flex;align-items:center;gap:6px;padding:0 9px;font-size:var(--fs2);color:var(--mut);white-space:nowrap}.views button:hover{color:var(--fg)}
+.views [aria-selected=true]{color:var(--fg);font-weight:600}.views [aria-selected=true]::after{content:"";position:absolute;left:9px;right:9px;bottom:-1px;height:2px;background:var(--blue)}
+.views .n{font-weight:500;color:var(--mut);font-variant-numeric:tabular-nums}
+.sbody{flex:1;overflow:auto;padding:8px}
+.where{display:flex;align-items:center;gap:8px;padding:2px 8px 8px;font-size:var(--fs2);color:var(--mut)}.where svg.ic{width:15px;height:15px}
+.find{display:flex;align-items:center;gap:8px;height:32px;margin:0 0 8px;padding:0 9px;border:1px solid var(--bd2);border-radius:var(--r);background:var(--bg);color:var(--mut);font-size:var(--fs2)}.find:focus-within{border-color:var(--blue)}.find input{flex:1;min-width:0;color:var(--fg);outline:none}.find svg.ic{width:15px;height:15px}::placeholder{color:var(--mut);opacity:1}
+.row{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:0 8px;border-radius:6px;min-width:0;color:var(--fg2)}.row:hover{background:var(--s1)}.row[aria-current=true]{background:var(--s3);color:var(--fg)}
+.row svg.ic{width:15px;height:15px;color:var(--mut)}.row .tw{transition:transform var(--t1)}.row[aria-expanded=true] .tw{transform:rotate(90deg)}
+.gl{font:600 12px var(--mono);width:12px;text-align:center;flex:none}.M{color:var(--amber)}.A{color:var(--green)}.D{color:var(--red)}
+.row .dir{color:var(--mut);font-size:12px;flex:1;min-width:0}.row .stat{font:12px var(--mono);white-space:nowrap}
+.sec{display:flex;justify-content:space-between;padding:10px 8px 4px;font-size:var(--fs2);font-weight:600;color:var(--mut)}
+.ag{display:flex;align-items:center;border-radius:var(--r)}.ag:hover{background:var(--s1)}.ag.here{background:var(--s3)}.ag>button:first-child{flex:1;display:flex;gap:10px;padding:6px 8px;min-width:0}.ag .two{display:grid;min-width:0}.ag small{color:var(--mut);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--fg2);flex:none;margin-top:7px}.dot.good{background:var(--green)}.dot.live{background:var(--cyan);animation:live 1.6s ease-in-out infinite}.dot.ring{background:none;box-shadow:inset 0 0 0 1.5px var(--mut)}@keyframes live{50%{opacity:.35}}
+.none{padding:10px 8px;color:var(--mut);font-size:var(--fs2);text-wrap:pretty}.none b{display:block;color:var(--fg2);font-weight:600}
+.phone .row{min-height:44px}.phone .ag{min-height:52px}.phone .find{height:44px;font-size:16px}
+.sep{flex:none;position:relative;background:var(--bd);z-index:3;touch-action:none}.sep.v{width:1px;cursor:col-resize}.sep.h{height:1px;cursor:row-resize}
+.sep::before{content:"";position:absolute;inset:-4px}.sep::after{content:"";position:absolute;transition:background-color var(--t1)}.sep.v::after{inset:0 -1px}.sep.h::after{inset:-1px 0}.sep:hover::after,.sep:active::after,.sep:focus-visible::after{background:var(--blue)}.sep:focus-visible{outline:none}
+.mid{flex:1;min-width:0;display:flex;flex-direction:column}.upper{flex:1;min-height:0;display:flex}
+.conv{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;position:relative}
+.crumb{display:flex;align-items:center;gap:6px;height:38px;flex:none;padding:0 12px 0 6px;border-bottom:1px solid var(--bd);font-size:var(--fs2)}.crumb button{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:6px;color:var(--blue)}.crumb button:hover{background:var(--s2)}.crumb svg.ic{width:16px;height:16px}
+.msgs{flex:1;overflow:auto;overscroll-behavior:contain}.msgs>div{max-width:820px;margin:0 auto;padding:18px 20px;display:flex;flex-direction:column;gap:13px;font-size:15px;line-height:1.55}
+.me{background:var(--s2);border-radius:var(--r);padding:8px 12px;display:grid;grid-template-columns:18px 1fr}.me i{font-style:normal;color:var(--blue);font-weight:700}
+.ai,.step{display:grid;grid-template-columns:18px minmax(0,1fr);text-wrap:pretty}.step{width:100%;border-radius:6px;align-items:start}button.step:hover{background:var(--s1)}.step>span:last-child{display:flex;gap:8px;align-items:baseline;min-width:0}.step b{font-weight:600}.step .stat{font:13px var(--mono);white-space:nowrap}
+.lk{color:var(--blue);font-family:var(--mono);font-size:.92em}button.lk:hover{text-decoration:underline;text-underline-offset:3px}
+.out{margin-left:23px;padding-left:13px;border-left:1px solid var(--bd2);color:var(--mut);white-space:pre-wrap;margin-top:-8px}
+.busy{color:var(--cyan)}
+.foot{flex:none;width:100%;max-width:820px;margin:0 auto;padding:0 16px 12px}
+.box{border:1px solid var(--ctl);border-radius:14px;background:var(--s1)}.box:focus-within{border-color:var(--blue)}.box textarea{display:block;width:100%;resize:none;padding:11px 14px 3px;outline:none;font-size:15px;line-height:1.5;max-height:180px;field-sizing:content;min-height:38px}
+.bt{display:flex;align-items:center;gap:2px;padding:2px 6px 6px;font-size:var(--fs2)}.bt .g{display:flex;align-items:center;gap:7px;height:32px;padding:0 9px;border-radius:var(--r);color:var(--fg2);white-space:nowrap}.bt .g:hover{background:var(--s2)}.bt .g i{width:8px;height:8px;border-radius:50%;background:var(--purple)}
+.send{width:34px;height:32px;border-radius:var(--r);display:grid;place-items:center;background:var(--blue);color:var(--on);margin-left:4px}.send:hover{background:color-mix(in srgb,var(--blue) 86%,var(--fg))}.send.stop{background:var(--red)}
+.ask{border:1px solid var(--amber);border-radius:14px;background:var(--s1);padding:14px;display:grid;gap:10px}.ask h2{font-size:15px;font-weight:600}.ask pre{font:13px/1.5 var(--mono);background:var(--bar);border-radius:var(--r);padding:8px 12px;white-space:pre-wrap;color:var(--fg2)}.ask .ch{display:flex;gap:10px;width:100%;min-height:var(--hit);align-items:center;padding:0 12px;border:1px solid var(--bd2);border-radius:var(--r)}.ask .ch:hover{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 9%,transparent)}.ask div{display:grid;gap:6px}
+/* file and diff beside the chat */
+.ed{width:var(--edW);flex:none;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.upper.cover .conv,.upper.cover>.sep{display:none}.upper.cover .ed{width:100%}
+.etabs{display:flex;height:38px;flex:none;background:var(--bar);border-bottom:1px solid var(--bd)}.etabs .scroll{display:flex;min-width:0;overflow-x:auto;scrollbar-width:none}
+.etab{display:flex;align-items:center;flex:none;border-right:1px solid var(--bd);font-size:var(--fs2);color:var(--mut)}.etab.on{background:var(--bg);color:var(--fg);margin-bottom:-1px}.etab>button:first-child{display:flex;align-items:center;gap:8px;height:100%;padding:0 4px 0 12px}.etab:hover{color:var(--fg)}.etab .ib{margin-right:4px}
+.ebar{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 8px 0 12px;font-size:var(--fs2);color:var(--mut);flex:none}
+.seg{display:inline-flex;border-radius:7px;background:var(--s2);padding:2px;gap:2px;flex:none}.seg button{height:24px;padding:0 9px;border-radius:5px;color:var(--fg2)}.seg [aria-pressed=true]{background:var(--bg);color:var(--fg);font-weight:600;box-shadow:0 0 0 1px var(--ctl)}
+.txt{display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:7px;color:var(--fg2);white-space:nowrap}.txt:hover{background:var(--s2);color:var(--fg)}.txt svg.ic{width:15px;height:15px}
+.code{flex:1;overflow:auto;font:13px/1.6 var(--mono);padding:4px 0 16px}.code>div{min-width:max-content}
+.ln{display:grid;grid-template-columns:48px 20px 1fr;white-space:pre;padding-right:16px}.ln>:first-child{text-align:right;color:var(--mut);user-select:none}.ln>:nth-child(2){text-align:center;user-select:none}
+.ln.p{background:color-mix(in srgb,var(--green) 15%,transparent)}.ln.m{background:color-mix(in srgb,var(--red) 15%,transparent)}.ln.p>:nth-child(2){color:var(--green)}.ln.m>:nth-child(2){color:var(--red)}
+.gap{padding:3px 0 3px 68px;color:var(--mut);background:var(--s1);margin:4px 0}
+.code .k{color:var(--purple)}.code .s{color:var(--green)}.code .cm{color:var(--mut)}.code .f{color:var(--blue)}
+/* terminal docked below */
+.panel{height:var(--panH);flex:none;display:flex;flex-direction:column;min-height:0}.panel.max{height:auto;flex:1}.mid.pmax .upper,.mid.pmax>.sep{display:none}
+.ptop{display:flex;align-items:center;height:34px;flex:none;background:var(--bar);padding:0 6px}.ptop .pt{display:flex;align-items:center;gap:7px;height:100%;padding:0 11px;font-size:var(--fs2);color:var(--mut);position:relative;white-space:nowrap}.ptop .pt:hover{color:var(--fg)}.ptop .pt[aria-selected=true]{color:var(--fg);font-weight:600}.ptop .pt[aria-selected=true]::after{content:"";position:absolute;left:11px;right:11px;bottom:0;height:2px;background:var(--blue)}
+/* phone: one part at a time */
+.phone .views{height:44px;background:var(--bar);overflow-x:auto;scrollbar-width:none;padding:0 4px}.phone .views button{padding:0 10px}
+.phone .side{width:100%;flex:1;background:var(--bg)}.phone .panel{flex:1;height:auto;min-width:0}.phone .ed{width:100%;flex:1}.phone .msgs>div{padding:12px 12px}.phone .foot{padding:0 8px 8px}.phone .box textarea{font-size:16px}.phone .etabs,.phone .ebar{height:44px}.phone .seg button{height:34px}.phone .txt{height:44px}.phone .send,.phone .bt .g{height:44px}.phone .send{width:44px}
+#toast{position:absolute;left:50%;bottom:44px;transform:translate(-50%,8px);background:var(--s3);border-radius:var(--r);padding:8px 14px;box-shadow:var(--shadow);opacity:0;transition:.2s;pointer-events:none;font-size:var(--fs2);z-index:9;max-width:90%}#toast.on{opacity:1;transform:translate(-50%,0)}
+/* keys after the prefix, and tab search */
+#keys{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);z-index:20;background:var(--s2);border:1px solid var(--bd2);border-radius:var(--r2);box-shadow:var(--shadow);padding:10px 14px;max-width:calc(100% - 24px);max-height:calc(100% - 60px);overflow:auto;font-size:var(--fs2)}
+#keys[hidden]{display:none}#keys .pill{display:flex;gap:10px;align-items:center;white-space:nowrap}#keys .cols{display:none;grid-template-columns:repeat(4,auto);gap:4px 26px;margin-top:10px}#keys.all .cols{display:grid}
+#keys h2{font-size:var(--fs2);font-weight:600;color:var(--mut);padding:0 6px 4px}#keys .cols button{display:flex;gap:10px;align-items:center;width:100%;min-height:26px;padding:0 6px;border-radius:6px;white-space:nowrap;color:var(--fg)}#keys .cols button:hover{background:var(--s3)}#keys kbd{min-width:22px;text-align:center}
+.small #keys .cols{grid-template-columns:repeat(3,auto)}
+#tabs{margin:10vh auto auto;width:min(560px,calc(100% - 24px));padding:0;border:1px solid var(--bd2);border-radius:var(--r2);background:var(--s1);color:var(--fg);box-shadow:var(--shadow)}#tabs::backdrop{background:var(--scrim)}
+#tabs label{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-bottom:1px solid var(--bd2);color:var(--mut)}#tabs input{flex:1;min-width:0;color:var(--fg);font-size:16px;outline:none}#tabs [role=listbox]{padding:6px;max-height:50vh;overflow:auto}
+#tabs [role=option]{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:0 10px;border-radius:var(--r)}#tabs [role=option]:hover{background:var(--s2)}#tabs [aria-selected=true],#tabs [aria-selected=true]:hover{background:var(--s3)}#tabs .ix{font-family:var(--mono);color:var(--mut);width:12px}#tabs .kind{color:var(--mut);font-size:var(--fs2)}#tabs footer{display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 16px;border-top:1px solid var(--bd2);color:var(--mut);font-size:var(--fs2)}
+/* the one movement: each terminal goes to its place in the other view */
+::view-transition-group(*){animation-duration:var(--t2);animation-timing-function:var(--ease)}
+::view-transition-old(*),::view-transition-new(*){height:100%;width:100%;object-fit:cover;object-position:top left;overflow:clip}
+::view-transition-old(root),::view-transition-new(root){animation-duration:120ms}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+</style></head><body>
+<div id="ctl"><span>Mock</span>
+<div class="set" id="sizes" role="group" aria-label="Window"><button data-size="">Full window</button><button data-size="small">Small window</button><button data-size="phone">Phone</button></div>
+<div class="set" id="themes" role="group" aria-label="Theme"><button data-th="tokyo-night">Night</button><button data-th="tokyo-day">Day</button><button data-th="graphite">Graphite</button></div>
+<span>Tabs: 1 working, 2 waiting for you, 3 no changes, 4 not a git folder. Keys: <kbd>Ctrl+;</kbd> then a letter, <kbd>Ctrl+0</kbd> tabs</span></div>
+<div id="stage"><div id="win"><div id="top"></div><nav id="rail" aria-label="Screens"></nav><main id="main"></main><div id="status"></div><div id="toast" role="status"></div><div id="keys" role="status" hidden></div><dialog id="tabs" aria-label="Search tabs"></dialog></div></div>
+<script>
+const ICONS={"term": "<path d=\"M4 17l6-5-6-5\"/><path d=\"M12 19h8\"/>", "act": "<path d=\"M22 12h-4l-3 9L9 3l-3 9H2\"/>", "disk": "<path d=\"M22 12H2\"/><path d=\"M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.8 4H7.2a2 2 0 00-1.7 1.1z\"/><path d=\"M6 16h.01M10 16h.01\"/>", "folder": "<path d=\"M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z\"/>", "file": "<path d=\"M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z\"/><path d=\"M14 3v5h5\"/>", "monitor": "<rect x=\"2\" y=\"4\" width=\"20\" height=\"13\" rx=\"2\"/><path d=\"M8 21h8M12 17v4\"/>", "plus": "<path d=\"M12 5v14M5 12h14\"/>", "x": "<path d=\"M6 6l12 12M18 6L6 18\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M21 21l-4.3-4.3\"/>", "splitr": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M12 4v16\"/>", "splitd": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 12h18\"/>", "zoom": "<path d=\"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7\"/>", "chevr": "<path d=\"M9 6l6 6-6 6\"/>", "stop": "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"1\"/>", "power": "<path d=\"M12 3v9\"/><path d=\"M6.3 6.3a8 8 0 1011.4 0\"/>", "back": "<path d=\"M19 12H5M11 6l-6 6 6 6\"/>", "side": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M9 4v16\"/>", "gauge": "<path d=\"M4 18a9 9 0 1116 0\"/><path d=\"M12 14l4-5\"/><circle cx=\"12\" cy=\"14\" r=\"1.2\"/>", "tree": "<path d=\"M5 4v14h6M5 10h6\"/><rect x=\"13\" y=\"7\" width=\"7\" height=\"6\" rx=\"1\"/><rect x=\"13\" y=\"15\" width=\"7\" height=\"6\" rx=\"1\"/>", "bell": "<path d=\"M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9\"/><path d=\"M10.3 21a1.9 1.9 0 003.4 0\"/>", "talk": "<path d=\"M4 5h16v11H9l-5 4z\"/>", "send": "<path d=\"M12 19V5M6 11l6-6 6 6\"/>"};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mark=s=>`<span class="st ${s}"><svg viewBox="0 0 16 16" aria-hidden="true">${{running:'<circle cx="8" cy="8" r="5.5" class="trk"/><path d="M8 2.5a5.5 5.5 0 015.5 5.5" class="arc"/>',waiting:'<path d="M8 1l7 7-7 7-7-7z"/>',idle:'<circle cx="8" cy="8" r="5"/>'}[s]}</svg><span class="sr">${{running:'running',waiting:'waiting for you',idle:'idle'}[s]}</span></span>`;
+// ---------------------------------------------------------------- made-up content. In files: first character is ' ', '+' or '-'
+const F=t=>t.replace(/^\n/,'').replace(/\n$/,'').split('\n');
+const LIST=F(`
+ use crate::db::Db;
+-use crate::orders::items::items_of;
++use crate::orders::items::items_of_all;
+ use crate::orders::{Order, OrderId};
++use std::collections::HashMap;
+ 
+ pub struct Page {
+     pub after: Option<OrderId>,
+     pub limit: u32,
+ }
+ 
+ impl Default for Page {
+     fn default() -> Self {
+         Page { after: None, limit: 50 }
+     }
+ }
+ 
+ /// Orders of one customer, newest first.
+ pub async fn list(db: &Db, customer: u64, page: Page) -> Result<Vec<Order>> {
+     let mut orders = db
+         .query("select * from orders where customer = $1 order by id desc limit $2")
+         .bind(customer)
+         .bind(page.limit)
+         .fetch_all()
+         .await?;
+ 
+-    for order in &mut orders {
+-        order.items = items_of(&db, order.id).await?;
+-    }
++    let ids: Vec<OrderId> = orders.iter().map(|o| o.id).collect();
++    let items = items_of_all(&db, &ids).await?;
++    attach(&mut orders, items);
+     Ok(orders)
+ }
++
++/// Puts each item into its order.
++fn attach(orders: &mut [Order], items: HashMap<OrderId, Vec<Item>>) {
++    for order in orders {
++        order.items = items.get(&order.id).cloned().unwrap_or_default();
++    }
++}`);
+const ITEMS=F(`
+ use crate::db::Db;
+ use crate::orders::{Item, OrderId};
++use std::collections::HashMap;
+ 
+ pub async fn items_of(db: &Db, order: OrderId) -> Result<Vec<Item>> {
+     db.query("select * from order_items where order_id = $1").bind(order).fetch_all().await
+ }
++
++/// Items of many orders with one query.
++pub async fn items_of_all(db: &Db, orders: &[OrderId]) -> Result<HashMap<OrderId, Vec<Item>>> {
++    let rows: Vec<Item> = db
++        .query("select * from order_items where order_id = any($1)")
++        .bind(orders)
++        .fetch_all()
++        .await?;
++    let mut by_order = HashMap::new();
++    for item in rows {
++        by_order.entry(item.order_id).or_insert_with(Vec::new).push(item);
++    }
++    Ok(by_order)
++}`);
+const TEST=F(`
++use shop_api::orders::list::{list, Page};
++use shop_api::testing::{db, seed_orders};
++
++#[tokio::test]
++async fn loads_items_with_one_query() {
++    let db = db().await;
++    seed_orders(&db, 1, 400).await;
++    db.count_queries();
++    let orders = list(&db, 1, Page { after: None, limit: 400 }).await.unwrap();
++    assert_eq!(orders.len(), 400);
++    assert_eq!(db.queries(), 2);
++}`);
+const plain=t=>F(t).map(l=>' '+l);
+const T={
+orders:{n:1,name:'orders',dir:'~/code/shop-api',state:'running',model:'Opus 5.6',branch:'faster-orders',git:'2 ahead of main',
+ files:{'src/orders/list.rs':['M',LIST],'src/orders/items.rs':['M',ITEMS],'tests/orders_queries.rs':['A',TEST],
+  'src/orders/mod.rs':['',plain('pub mod items;\npub mod list;\n\npub type OrderId = u64;\n\n#[derive(Clone)]\npub struct Item {\n    pub order_id: OrderId,\n    pub product: u64,\n    pub count: u32,\n}')],'src/main.rs':['',plain('#[tokio::main]\nasync fn main() {\n    let db = Db::open().await;\n    serve(routes(db)).await;\n}')],
+  'src/old_list.rs':['D',F('-// Replaced by orders/list.rs.\n-pub fn list_orders() -> Vec<Order> {\n-    unimplemented!()\n-}')],
+  'Cargo.toml':['',plain('[package]\nname = "shop-api"\nversion = "0.4.0"\nedition = "2024"')],'README.md':['',plain('# shop-api\n\nOrders, stock and payments for the shop.')]},
+ msgs:[['me','The orders page takes 4 seconds for large customers. Find out why and fix it.'],['ai','I\'ll look at the query first.'],['step','Read','src/orders/list.rs','file'],['step','Search','"order_items"','','9 matches'],
+  ['ai','One query runs per order to load its items. For 400 orders that is 401 queries. I\'ll load all items in a single one.'],['step','Edit','src/orders/items.rs','diff'],['step','Edit','src/orders/list.rs','diff'],['step','Write','tests/orders_queries.rs','diff'],['step','Run','cargo test orders','term','23 passed'],
+  ['ai','The page now needs 2 queries. Two agents check the rest while I measure it with 400 orders.'],['step','Agent','started 2 agents','agents'],['busy','Measuring, 1 min 12 s']],
+ agents:[['Look for other queries in loops','Explore, 18 tool uses, 1 min',[['me','Find other places in src/ that run a query for each row of a result.'],['step','Search','"for .* in .*await"','','6 matches'],['step','Read','src/orders/items.rs','file'],['ai','src/stock/check.rs has the same pattern: one query per product. Still reading src/payments.'],['busy','Searching src/payments']]],
+  ['Review the new index','general-purpose, 7 tool uses, 40 s',[['me','Does order_items have an index that suits "order_id = any($1)"?'],['step','Run','psql -c "\\d order_items"','','ok'],['ai','Yes, order_items_order_id_idx covers it.'],['busy','Checking the query plan']]]],
+ tasks:[['cargo bench orders','1 min']],
+ terms:[['bash',`<span class="c">a14a588</span> (<span class="d">HEAD</span> -> <span class="g">faster-orders</span>) Return 404 for unknown orders\n<span class="c">4e48aaf</span> Log slow queries\n<span class="c">e699b7f</span> Paginate customers`,1],['node',`21:30:56 GET /cart         <span class="g">200</span> 8 ms\n21:31:02 GET /checkout     <span class="g">200</span> 24 ms\n21:31:08 GET /orders/1042  <span class="g">200</span> 21 ms\n21:31:14 GET /login        <span class="g">200</span> 37 ms\n21:31:17 GET /checkout     <span class="g">200</span> 19 ms`,0]]},
+checkout:{n:2,name:'checkout',dir:'~/code/shop-web',state:'waiting',model:'Sonnet 5.6',branch:'main',git:'up to date',
+ files:{'src/Checkout.tsx':['M',F(`
+ export function Checkout({ cart }: { cart: Cart }) {
+   const [busy, setBusy] = useState(false);
+-  const pay = () => send(cart);
++  const pay = async () => {
++    if (busy) return;
++    setBusy(true);
++    await send(cart).finally(() => setBusy(false));
++  };
+   return (
+-    <button onClick={pay}>Pay</button>
++    <button onClick={pay} disabled={busy}>
++      {busy ? "Paying…" : "Pay"}
++    </button>
+   );
+ }`)],'package.json':['',plain('{\n  "name": "shop-web",\n  "scripts": { "dev": "vite", "test": "vitest" }\n}')]},
+ msgs:[['me','A double click on Pay sends the order twice.'],['step','Read','src/Checkout.tsx','file'],['ai','Nothing stops a second click while the first request runs. I\'ll block the button until it ends.'],['step','Edit','src/Checkout.tsx','diff']],
+ ask:['Run this command?','npm test -- Checkout',['Yes','Yes, and do not ask again for npm test','No, and say what to do instead']],agents:[],tasks:[],terms:[['npm','  <span class="g">VITE</span> ready in 412 ms\n  Local: http://localhost:5173/',0]]},
+docs:{n:3,name:'docs',dir:'~/code/handbook',state:'idle',model:'Haiku 5.5',branch:'main',git:'up to date',files:{'setup.md':['',plain('# Setup\n\nInstall Node.js 22 or later, then run `npm ci`.')],'README.md':['',plain('# Handbook\n\nHow we work.')]},
+ msgs:[['me','Is the setup page still right?'],['step','Read','setup.md','file'],['ai','Yes. The Node.js version and the command both match the repository.']],agents:[],tasks:[],terms:[]},
+parser:{n:4,name:'parser',dir:'~/code/csv-parser',state:'running',model:'Opus 5.6',branch:null,files:{'parse.py':['',plain('def rows(text):\n    for line in text.splitlines():\n        yield line.split(",")')]},
+ msgs:[['me','Support quoted fields.'],['step','Read','parse.py','file'],['busy','Thinking, 8 s']],agents:[],tasks:[],terms:[]},
+db:{n:5,name:'db',dir:'~/code/shop-api',terms:[['psql','shop=# select count(*) from orders;\n count \n-------\n 18204\n(1 row)\n\nshop=# ',0]]},
+shell:{n:6,name:'shell',dir:'~',terms:[['bash','',1]]}};
+// ---------------------------------------------------------------- state: every chat keeps its own layout
+const S={view:'chat',tab:'orders',size:'',pv:'chat',per:{},open:new Set()};
+for(const k in T)S.per[k]={side:'files',sideOpen:true,open:[],at:null,how:{},ed:false,panel:false,pt:0,max:false,agent:null,draft:'',extra:[],shut:new Set(),q:'',log:{},said:[]};
+Object.assign(S.per.orders,{side:'changes',open:['src/orders/list.rs'],at:'src/orders/list.rs',how:{'src/orders/list.rs':'diff'},ed:true,panel:true});
+const t=()=>T[S.tab],p=()=>S.per[S.tab],phone=()=>S.size==='phone';
+const $=q=>document.querySelector(q),win=$('#win');
+const stat=l=>[l.filter(x=>x[0]==='+').length,l.filter(x=>x[0]==='-').length];
+const pm=l=>{const[a,d]=stat(l);return `<span class="stat">${a?`<span class="add">+${a}</span>`:''}${a&&d?' ':''}${d?`<span class="del">-${d}</span>`:''}</span>`};
+const changed=c=>Object.entries(c.files||{}).filter(([,f])=>f[0]);
+const base=s=>s.split('/').pop(),dirOf=s=>s.split('/').slice(0,-1).join('/');
+const ib=(act,icon,label,o={})=>`<button class="ib ${o.s?'s':''}" data-do="${e(act)}" aria-label="${e(label)}" title="${e(label+(o.k?` (${o.k})`:''))}" ${o.on!==undefined?`aria-pressed="${o.on}"`:''}>${ic(icon)}</button>`;
+// ---------------------------------------------------------------- parts
+function strip(){
+ const chat=S.view==='chat',c=t();
+ const tabs=Object.entries(T).filter(([,x])=>!chat||x.state).map(([k,x])=>`<button class="ptab ${x.state||''}" role="tab" aria-selected="${k===S.tab}" data-do="tab:${k}" title="${x.name}, Ctrl+${x.n}"><span class="ix">${x.n}</span>${x.state?mark(x.state):''}<span>${x.name}</span></button>`).join('');
+ const swap=c.state&&!phone()?`<button class="swap" data-do="swap" title="The same tab as ${chat?'terminal':'chat'} (Ctrl+; e)">${ic(chat?'term':'talk')}${chat?'Terminal':'Chat'}</button>`:'';
+ const tools=phone()?'':chat?ib('side','side','Files, changes and agents',{on:p().sideOpen,k:'Ctrl+; b'})+ib('panel','splitd','Terminal below',{on:p().panel,k:'Ctrl+; t'})+ib('ed','splitr','File beside the chat',{on:p().ed,k:'Ctrl+; d'}):ib('mock:Split side by side','splitr','Split side by side',{k:'Ctrl+; s'})+ib('mock:Split below','splitd','Split below',{k:'Ctrl+; v'});
+ return `<div class="tabrow" style="view-transition-name:tabs"><div class="ptabs" role="tablist" aria-label="${chat?'Chats':'Tabs'}">${tabs}</div>${phone()?'':ib(chat?'mock:New chat':'mock:New tab','plus',chat?'New chat':'New tab',{k:'Ctrl+; c'})}<div class="tools">${tools}${swap}</div></div>`}
+function sideTabs(){
+ const c=t(),n=changed(c).length,a=c.agents.length+c.tasks.length;
+ const b=(id,l,k)=>`<button role="tab" data-do="view:${id}" aria-selected="${(phone()?S.pv:p().side)===id}">${l}${k?`<span class="n">${k}</span>`:''}</button>`;
+ return `<div class="views" role="tablist" aria-label="Parts of this chat">${phone()?b('chat','Chat'):''}${b('files','Files')}${b('changes','Changes',n)}${b('agents','Agents',a)}${phone()?b('terminal','Terminal'):''}</div>`}
+function files(){
+ const c=t(),P=p(),q=P.q.toLowerCase();let h='';const seen=new Set();
+ const row=(f,s,d,full)=>`<button class="row" style="padding-left:${8+d*14}px" data-do="open:${e(f)}:file" ${P.ed&&P.at===f?'aria-current="true"':''}>${ic('file')}<span class="grow ell ${s}">${e(full?f:base(f))}</span>${s?`<span class="gl ${s}" title="${{M:'Modified',A:'New',D:'Deleted'}[s]}">${s}</span>`:''}</button>`;
+ const all=Object.entries(c.files).filter(([f,x])=>x[0]!=='D'&&f.toLowerCase().includes(q));
+ if(q)h=all.map(([f,x])=>row(f,x[0],0,1)).join('')||`<p class="none">No file has “${e(P.q)}” in its name.</p>`;
+ else{all.sort(([a],[b])=>(b.includes('/')-a.includes('/'))||dirOf(a).localeCompare(dirOf(b))*0||a.localeCompare(b));
+  const walk=(pre,d)=>{const dirs=new Set,fs=[];for(const[f,x]of all)if(f.startsWith(pre)){const r=f.slice(pre.length);r.includes('/')?dirs.add(r.split('/')[0]):fs.push([f,x])}
+   for(const n of dirs){const full=pre+n+'/',o=!P.shut.has(full);const has=all.some(([f,x])=>f.startsWith(full)&&x[0]);h+=`<button class="row" style="padding-left:${8+d*14}px" data-do="fold:${e(full)}" aria-expanded="${o}"><span class="tw" style="display:flex">${ic('chevr')}</span><span class="grow ell">${e(n)}</span>${has&&!o?'<span class="dot" style="margin:0;background:var(--amber)"></span>':''}</button>`;if(o)walk(full,d+1)}
+   for(const[f,x]of fs)h+=row(f,x[0],d)};walk('',0)}
+ return `<label class="find">${ic('search')}<span class="sr">Find a file</span><input data-q placeholder="Find a file" value="${e(P.q)}"></label>${h}`}
+function changes(){
+ const c=t(),P=p(),l=changed(c);
+ if(!c.branch)return `<p class="none"><b>Not a git folder</b>${e(c.dir)} has no git history to compare with. Edits of this chat still show in its messages.</p>`;
+ const w=`<div class="where">${ic('tree')}<span class="ell"><b style="color:var(--fg2);font-weight:600">${e(c.branch)}</b>, ${c.git}</span></div>`;
+ if(!l.length)return w+'<p class="none"><b>No changes</b>All files match the last commit. What Claude edits shows up here.</p>';
+ const tot=l.reduce((s,[,f])=>{const[a,d]=stat(f[1]);return[s[0]+a,s[1]+d]},[0,0]);
+ return w+`<div class="sec"><span>Since the last commit</span><span class="stat" style="font:12px var(--mono)"><span class="add">+${tot[0]}</span> <span class="del">-${tot[1]}</span></span></div>`+l.map(([f,x])=>`<button class="row" data-do="open:${e(f)}:diff" title="${e(f)}" ${P.ed&&P.at===f?'aria-current="true"':''}><span class="gl ${x[0]}" title="${{M:'Modified',A:'New',D:'Deleted'}[x[0]]}">${x[0]}</span><span style="white-space:nowrap">${e(base(f))}</span><span class="dir ell">${e(dirOf(f))}</span>${pm(x[1])}</button>`).join('')}
+function agents(){
+ const c=t(),P=p();if(!c.agents.length&&!c.tasks.length)return '<p class="none"><b>Nothing is running</b>Agents and background commands of this chat show up here while they work.</p>';
+ const r=(i,l,s,live)=>`<div class="ag ${(P.agent??-1)===i?'here':''}"><button data-do="agent:${i}"><span class="dot ${live?'live':'ring'}"></span><span class="two"><span class="ell">${e(l)}</span><small class="ell">${e(s)}</small></span></button>${i>=0?ib('mock:Stop this agent','stop','Stop this agent',{s:1}):''}</div>`;
+ return r(-1,'Main chat',c.model)+`<div class="sec"><span>Agents</span><span>${c.agents.length}</span></div>`+c.agents.map((a,i)=>r(i,a[0],a[1],1)).join('')+(c.tasks.length?`<div class="sec"><span>Background tasks</span><span>${c.tasks.length}</span></div>`+c.tasks.map(a=>`<div class="ag"><button data-do="mock:Show the output of ${e(a[0])}"><span class="dot live"></span><span class="two"><span class="ell mono">${e(a[0])}</span><small>${a[1]}</small></span></button></div>`).join(''):'')}
+const sideBody=v=>({files,changes,agents}[v])();
+function msg(m){
+ const[k,a,b,go,x]=m,c=t();
+ if(k==='me')return `<div class="me"><i>&gt;</i><span>${e(a)}</span></div>`;
+ if(k==='ai')return `<div class="ai"><span class="dot"></span><p>${e(a).replace(/(src\/[\w\/.]+\w)/g,(_,f)=>c.files[f]?`<button class="lk" data-do="open:${f}:file">${f}</button>`:`<span class="lk" style="color:inherit">${f}</span>`)}</p></div>`;
+ if(k==='busy')return `<div class="ai busy" role="status"><span class="dot live"></span><p>${e(a)}</p></div>`;
+ const act=go==='file'||go==='diff'?`open:${b}:${go}`:go==='agents'?'view:agents':go==='term'?'panel:on':'';const tag=act?'button':'div';
+ return `<${tag} class="step" ${act?`data-do="${e(act)}"`:''}><span class="dot good"></span><span><b>${a}</b><span class="mono ell ${act?'lk':''}">${e(b)}</span>${go==='diff'?pm(c.files[b][1]):x?`<span class="mut" style="white-space:nowrap">${x}</span>`:''}</span></${tag}>`}
+function conv(){
+ const c=t(),P=p(),ag=P.agent!==null?c.agents[P.agent]:null,run=c.state==='running'&&!P.draft.trim();
+ const ms=ag?ag[2]:[...c.msgs.filter(m=>m[0]!=='busy'),...P.said.map(s=>['me',s]),...c.msgs.filter(m=>m[0]==='busy')];
+ const crumb=ag?`<div class="crumb"><button data-do="agent:-1">${ic('back')}Main chat</button><span class="mut">/</span><b class="ell" style="font-weight:600">${e(ag[0])}</b></div>`:'';
+ const ask=c.ask&&!ag?`<div class="ask" role="group" aria-label="Claude asks"><h2>${c.ask[0]}</h2><pre>${e(c.ask[1])}</pre><div>${c.ask[2].map((a,i)=>`<button class="ch" data-do="answer:${i}"><kbd>${i+1}</kbd>${a}</button>`).join('')}</div></div>`:'';
+ return `<section class="conv" aria-label="Chat" style="view-transition-name:claude">${crumb}<div class="msgs" data-keep="msgs-${S.tab}-${P.agent}" tabindex="0" aria-label="Messages"><div>${ms.map(msg).join('')}</div></div><div class="foot">${ask||`<div class="box"><label class="sr" for="say">Message</label><textarea id="say" rows="1" placeholder="${ag?'Write to this agent':'Write to Claude, @ for files, / for commands'}">${e(P.draft)}</textarea><div class="bt"><button class="g" data-do="mock:Choose how much Claude may do by itself"><i></i>Accept edits</button><button class="g" data-do="mock:Choose the model">${c.model}</button><span class="grow"></span><span class="g mut num" title="How full the context is">42%</span><button class="send ${run?'stop':''}" data-do="${run?'mock:Stop Claude':'send'}" aria-label="${run?'Stop':'Send'}" title="${run?'Stop (Esc)':'Send (Enter)'}">${ic(run?'stop':'send')}</button></div></div>`}</div></section>`}
+const KW=/(\/\/.*$|"(?:[^"\\]|\\.)*")|\b(use|pub|async|await|fn|let|mut|for|in|impl|struct|enum|mod|return|if|const|export|function|def|yield|type|Self|Ok|None|Some)\b|\b([a-z_]\w*)(?=\()/g;
+const paint=s=>{let o='',i=0;for(const m of s.matchAll(KW)){o+=e(s.slice(i,m.index))+`<span class="${m[1]?(m[1][0]==='"'?'s':'cm'):m[2]?'k':'f'}">${e(m[0])}</span>`;i=m.index+m[0].length}return o+e(s.slice(i))};
+function code(f,how){
+ const L=f[1],near=(i)=>L.slice(Math.max(0,i-3),i+4).some(x=>x[0]!==' ');let o=1,n=1,h='',skip=0;
+ const fl=()=>{if(skip){h+=`<div class="gap">${skip} unchanged line${skip>1?'s':''}</div>`;skip=0}};
+ L.forEach((l,i)=>{const k=l[0],no=k==='-'?o:n;if(k!=='+')o++;if(k!=='-')n++;
+  if(how==='file'&&k==='-')return;if(how==='diff'&&!near(i)){skip++;return}fl();
+  const d=how==='diff';h+=`<div class="ln ${d&&k==='+'?'p':d&&k==='-'?'m':''}"><span>${no}</span><span>${d&&k!==' '?k:''}</span><span>${paint(l.slice(1))||' '}</span></div>`});fl();return h}
+function editor(){
+ const c=t(),P=p(),f=c.files[P.at];
+ const back=`<button class="txt" data-do="ed" style="align-self:center;margin-left:4px;color:var(--blue)">${ic('back')}${phone()&&S.from&&S.from!=='chat'?S.from[0].toUpperCase()+S.from.slice(1):'Chat'}</button>`;
+ if(!f)return `<section class="ed" aria-label="File"><div class="etabs"><span class="grow"></span>${ib('ed','x','Close')}</div><p class="none" style="padding:20px"><b>No file is open</b>Choose one under Files or Changes, or press a file name in the chat.</p></section>`;
+ const how=f[0]==='D'?'diff':f[0]?(P.how[P.at]||'file'):'file';
+ return `<section class="ed" aria-label="File"><div class="etabs">${phone()||S.cover?back:''}<div class="scroll" role="group" aria-label="Open files">${P.open.map(x=>`<div class="etab ${x===P.at?'on':''}"><button data-do="open:${e(x)}:" aria-current="${x===P.at}">${c.files[x][0]?`<span class="gl ${c.files[x][0]}">${c.files[x][0]}</span>`:ic('file').replace('"ic"','"ic" style="width:15px;height:15px"')}${e(base(x))}</button>${ib('shut:'+x,'x','Close '+base(x),{s:1})}</div>`).join('')}</div></div>
+ <div class="ebar"><span class="mono ell grow" title="${e(P.at)}">${e(phone()?base(P.at):P.at)}</span>${f[0]&&f[0]!=='D'?`<span class="seg" role="group" aria-label="Show"><button data-do="how:diff" aria-pressed="${how==='diff'}">Changes</button><button data-do="how:file" aria-pressed="${how==='file'}">File</button></span>`:f[0]?'Deleted':''}<button class="txt" data-do="mention" title="Put this file into your message (Ctrl+; i)">${ic('talk')}Mention</button></div>
+ <div class="code" tabindex="0" data-keep="code-${e(P.at)}-${how}" aria-label="${e(base(P.at))}"><div>${code(f,how)}</div></div></section>`}
+const prompt=()=>`<span class="u">sam@lark</span>:<span class="d">${e(t().dir)}</span>$ `;
+const claudeText=c=>c.msgs.map(m=>m[0]==='me'?`<span class="mut">&gt; ${e(m[1])}</span>`:m[0]==='step'?`<span class="g">●</span> <b>${m[1]}</b> ${e(m[2])}${m[4]?` <span class="mut">(${m[4]})</span>`:''}`:m[0]==='busy'?`<span class="r">✻ ${e(m[1])}</span>`:`● ${e(m[1])}`).join('\n\n')+(c.ask?`\n\n${c.ask[0]}\n  ${c.ask[1]}\n\n${c.ask[2].map((a,i)=>`${i?'  ':'❯ '}${i+1}. ${a}`).join('\n')}`:'\n\n<span class="mut">────────────────────────────</span>\n&gt; ');
+const termsOf=c=>[...(c.terms||[]),...p().extra];
+function termBody(x,i){if(x==='claude')return `<div class="term" tabindex="0" data-keep="t-claude">${claudeText(t())}</div>`;const log=p().log[i]||'';return `<div class="term" data-keep="t-${i}" ${x[2]?'':'tabindex="0"'}>${x[1]}${x[1]&&(log||x[2])?'\n':''}${log}${x[2]?`<div class="line">${prompt()}<input data-term="${i}" aria-label="Type in ${x[0]}" spellcheck="false" autocomplete="off"></div>`:''}</div>`}
+function panel(){
+ const P=p(),l=[...termsOf(t()),'claude'];const at=Math.min(P.pt,l.length-1);
+ return `<section class="panel ${P.max?'max':''}" aria-label="Terminal" style="view-transition-name:shell"><div class="ptop"><div role="tablist" aria-label="Terminals of this tab" style="display:flex;height:100%;min-width:0;overflow:hidden">${l.map((x,i)=>`<button class="pt" role="tab" aria-selected="${i===at}" data-do="pt:${i}" ${x==='claude'?'title="The terminal this chat runs in"':''}>${x==='claude'?'claude':x[0]}</button>`).join('')}</div>${ib('newterm','plus','New terminal in '+t().dir,{s:1})}<span class="grow"></span>${phone()?'':ib('max','zoom',P.max?'Smaller':'Larger',{s:1})+ib('panel','x','Hide the terminal',{s:1,k:'Ctrl+; t'})}</div>${termBody(l[at],at)}</section>`}
+const sep=(id,dir,label)=>`<div class="sep ${dir}" role="separator" tabindex="0" data-sep="${id}" aria-orientation="${dir==='v'?'vertical':'horizontal'}" aria-label="${label}" title="Drag to resize. Double click for the usual size"></div>`;
+function chatView(){
+ const c=t(),P=p();
+ if(phone()){const v=S.pv;return `${strip()}${sideTabs()}<div class="work">${v==='chat'?conv():v==='terminal'?panel():v==='file'?editor():`<aside class="side"><div class="sbody">${sideBody(v)}</div></aside>`}</div>`}
+ return strip()+`<div class="work">${P.sideOpen?`<aside class="side" aria-label="Files, changes and agents">${sideTabs()}<div class="sbody" data-keep="side-${P.side}">${sideBody(P.side)}</div></aside>${sep('side','v','Width of the side bar')}`:''}<div class="mid ${P.panel&&P.max?'pmax':''}"><div class="upper ${S.cover&&P.ed?'cover':''}">${conv()}${P.ed?sep('ed','v','Width of the file')+editor():''}</div>${P.panel?sep('pan','h','Height of the terminal')+panel():''}</div></div>`}
+function termView(){
+ const c=t(),l=[...(c.state?['claude']:[]),...termsOf(c)];const off=c.state?1:0;
+ return strip()+`<div class="panes n${Math.min(3,l.length)}">${l.slice(0,3).map((x,i)=>`<section class="pane ${i===0?'foc':''}" style="view-transition-name:${x==='claude'?'claude':i===off?'shell':'p'+i}">${l.length>1?`<div class="phead">${x==='claude'?mark(c.state):''}<b>${x==='claude'?'claude':x[0]}</b><span class="ell grow">${e(c.dir)}</span>${phone()?'':ib('mock:Zoom this split','zoom','Zoom this split',{s:1})+ib('mock:Close this split','x','Close this split',{s:1})}</div>`:''}${termBody(x,i-off)}</section>`).join('')}</div>`}
+const scr=new Map;
+function render(focus){
+ const a=document.activeElement,key=a?.dataset?.do||(a?.id==='say'?'#say':a?.dataset?.q!==undefined?'q':a?.dataset?.term?'term':null),sel=a?.selectionStart;
+ document.querySelectorAll('#main [data-keep]').forEach(x=>scr.set(x.dataset.keep,[x.scrollTop,x.scrollLeft,x.scrollTop+x.clientHeight>=x.scrollHeight-4]));
+ win.className=S.size;
+ // Narrow: the file covers the chat instead of squeezing it.
+ if(!phone())S.cover=win.clientWidth-56-(p().sideOpen&&S.view==='chat'?parseInt(getComputedStyle(win).getPropertyValue('--sideW')):0)<820;
+ const wait=Object.values(T).filter(x=>x.state==='waiting').length;
+ $('#top').innerHTML=`<b class="brand">Desk<i>Roost</i></b><span class="met">CPU <b>74%</b></span><span class="met">RAM <b>70%</b></span><span class="met">Disk <b>70%</b></span><span class="grow"></span>${wait?`<button class="wait" data-do="tab:checkout">${mark('waiting')}${wait} waiting</button>`:''}<span>lark</span>`;
+ const r=(id,i,l,n,x)=>`<button class="${x?'extra':''}" ${S.view===id?'aria-current="page"':''} data-do="${id==='chat'||id==='term'?'go:'+id:'mock:'+l}" aria-label="${l}" title="${l}">${ic(i)}<small>${l}</small>${n?`<span class="cnt">${n}</span>`:''}</button>`;
+ $('#rail').innerHTML=r('term','term','Terminal')+r('chat','talk','Chats',wait)+r('r','act','Resources')+r('d','disk','Disk',0,1)+r('m','monitor','Desktop',0,1)+r('u','gauge','Claude usage',0,1)+r('a','bell','Alerts')+r('p','power','Power',0,1);
+ $('#status').innerHTML=`<span><b>lark</b> Ubuntu 26.04 LTS</span>${t().branch?`<span>${e(t().branch)}</span>`:''}<span>6 tabs, 4 chats</span><span class="grow"></span><span>Tabs <kbd>Ctrl+0</kbd> All keys <kbd>Ctrl+;</kbd></span>`;
+ $('#main').innerHTML=S.view==='chat'?chatView():termView();
+ document.querySelectorAll('#main [data-keep]').forEach(x=>{const s=scr.get(x.dataset.keep);if(s&&!(s[2]&&/^(msgs|t-)/.test(x.dataset.keep)))[x.scrollTop,x.scrollLeft]=s;else if(/^(msgs|t-)/.test(x.dataset.keep))x.scrollTop=1e6});
+ $('.ptab[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ document.querySelectorAll('#sizes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.size===S.size));document.querySelectorAll('#themes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===document.documentElement.dataset.theme));
+ const f=focus?$(focus):key==='#say'?$('#say'):key==='q'?$('[data-q]'):key==='term'?$('[data-term]'):key?[...document.querySelectorAll('[data-do]')].find(x=>x.dataset.do===key):null;
+ if(f){f.focus({preventScroll:true});if(sel!=null&&f.setSelectionRange&&!focus)f.setSelectionRange(sel,sel);if(focus==='#say')f.setSelectionRange(9e4,9e4)}}
+let tt;const toast=s=>{const x=$('#toast');x.textContent=s;x.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>x.classList.remove('on'),2200)};
+function go(view){if(view===S.view)return;if(view==='chat'&&!t().state)S.tab=S.lastChat||'orders';const to=()=>{S.view=view;if(t().state)S.lastChat=S.tab;render(phone()?null:view==='chat'?'#say':'.pane .term')};
+ document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches?document.startViewTransition(to):to()}
+const DO={
+ tab(k){if(k!==S.tab)S.before=S.tab;S.used=[k,...(S.used||[S.tab]).filter(x=>x!==k)];if(!T[k].state)S.view='term';S.tab=k;if(T[k].state)S.lastChat=k;if(phone())S.pv='chat';render()},swap(){go(S.view==='chat'?'term':'chat')},go,
+ mock(s){toast(s+': same as today, not part of this mock')},
+ side(){p().sideOpen=!p().sideOpen;render()},ed(){if(phone())S.pv=S.from||'chat';else p().ed=!p().ed;render()},
+ panel(on){if(phone())S.pv='terminal';else{p().panel=on==='on'||!p().panel;p().max=false}render(p().panel&&on!=='on'?'[data-term]':null)},max(){p().max=!p().max;render()},pt(i){p().pt=+i;render()},
+ newterm(){p().extra.push(['bash '+(p().extra.length+2),'',1]);p().pt=termsOf(t()).length-1;render('[data-term]')},
+ view(v){if(phone())S.pv=v;else{p().side=v;p().sideOpen=true}render()},fold(d){const s=p().shut;s.has(d)?s.delete(d):s.add(d);render()},
+ open(f,how){const P=p();if(!P.open.includes(f))P.open.push(f);P.at=f;if(how)P.how[f]=how;P.ed=true;if(P.max)P.max=false;if(phone()){if(S.pv!=='file')S.from=S.pv;S.pv='file'}render()},
+ shut(f){const P=p(),i=P.open.indexOf(f);P.open.splice(i,1);if(P.at===f)P.at=P.open[Math.min(i,P.open.length-1)]||null;if(!P.at){P.ed=false;if(phone())S.pv=S.from||'chat'}render()},
+ how(h){p().how[p().at]=h;render()},mention(){const P=p();if(t().ask)return toast('Answer the question first');P.draft=(P.draft?P.draft.trimEnd()+' ':'')+'@'+P.at+' ';if(phone())S.pv='chat';else if(S.cover)P.ed=false;render('#say')},
+ agent(i){p().agent=+i<0?null:+i;if(phone())S.pv='chat';else if(S.cover)p().ed=false;render()},
+ answer(i){const c=t();c.msgs.push(['step','Run','npm test -- Checkout','term',+i<2?'started':'not run']);if(+i<2){c.state='running';c.msgs.push(['busy','Running the tests'])}else c.state='idle';delete c.ask;render('#say')},
+ send(){const P=p();if(!P.draft.trim())return;P.said.push(P.draft.trim());P.draft='';scr.delete(`msgs-${S.tab}-null`);document.querySelector('.msgs')?.removeAttribute('data-keep');render('#say')}};
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-do]');if(b){const[k,...r]=b.dataset.do.split(':');DO[k](...r);return}
+ const z=ev.target.closest('[data-size]');if(z){S.size=z.dataset.size;render();return}const h=ev.target.closest('[data-th]');if(h){document.documentElement.dataset.theme=h.dataset.th;render();return}
+ if(getSelection().isCollapsed)ev.target.closest('.term')?.querySelector('input')?.focus()});
+document.addEventListener('input',ev=>{if(ev.target.id==='say'){const was=!!p().draft.trim();p().draft=ev.target.value;if(was!==!!p().draft.trim())render()}if(ev.target.dataset.q!==undefined){p().q=ev.target.value;render()}});
+// ---------------------------------------------------------------- prefix: one key for everything, the same meaning in both views
+const inChat=()=>S.view==='chat';
+const step=d=>{const l=Object.keys(T).filter(k=>!inChat()||T[k].state);DO.tab(l[(l.indexOf(S.tab)+d+l.length)%l.length]);home()};
+const home=()=>(inChat()?$('#say')||$('.ask .ch'):$('.pane .term input')||$('.pane .term'))?.focus({preventScroll:true});
+const PART={side:()=>$('.sbody [aria-current=true],.sbody .here button')||$('.sbody button'),chat:()=>$('#say')||$('.ask .ch')||$('.msgs'),ed:()=>$('.code'),pan:()=>$('.panel .term input')||$('.panel .term')};
+const partOf=()=>{const a=document.activeElement;return a?.closest('.side')?'side':a?.closest('.ed')?'ed':a?.closest('.panel')?'pan':'chat'};
+const showSide=v=>{if(p().sideOpen&&p().side===v&&partOf()==='side'){DO.side();home();return}DO.view(v);(v==='files'?$('[data-q]'):PART.side())?.focus()};
+function move(k){
+ if(!inChat()){const l=[...document.querySelectorAll('.pane')],i=Math.max(0,l.findIndex(x=>x.contains(document.activeElement)));const to=l[{h:0,l:i?i:1,j:Math.min(i+1,l.length-1),k:i>1?i-1:i}[k]];(to?.querySelector('input')||to?.querySelector('.term'))?.focus();return}
+ const at=partOf(),to={chat:{h:'side',l:'ed',j:'pan'},ed:{h:S.cover?'side':'chat',j:'pan'},side:{l:'chat',j:'pan'},pan:{k:'chat',h:'side'}}[at][k];
+ let el=to&&PART[to]();if(to==='chat'&&S.cover&&p().ed)el=PART.ed();el?.focus({preventScroll:true})}
+const nextFile=d=>{const P=p();if(P.open.length>1&&P.ed)DO.open(P.open[(P.open.indexOf(P.at)+d+P.open.length)%P.open.length],'');else toast('Only one file is open')};
+const both=(a,b)=>()=>inChat()?a():b();const m=s=>()=>DO.mock(s);
+// [keys, group, in Chat, in Terminal, run]. No text: the key does nothing there.
+const KEYS=[
+ ['0 w','Tabs','Search tabs','Search tabs',()=>tabs()],['1','Tabs','Tab by number, 1 to 9','Tab by number, 1 to 9',null],['n','Tabs','Next tab','Next tab',()=>step(1)],['p','Tabs','Previous tab','Previous tab',()=>step(-1)],['Tab','Tabs','The tab before','The tab before',()=>{if(S.before){DO.tab(S.before);home()}}],['u','Tabs','Next chat that waits for you','Next chat that waits for you',()=>{const k=Object.keys(T).find(k=>T[k].state==='waiting');if(k){S.view='chat';DO.tab(k);home()}else toast('No chat is waiting for you')}],['c','Tabs','New chat','New tab',both(m('New chat'),m('New tab'))],['X','Tabs','Close this tab','Close this tab',m('Close this tab')],
+ ['e','Parts','Show as terminal','Show as chat',()=>t().state?DO.swap():toast('No Claude chat runs in this tab')],['f','Parts','Files','',()=>showSide('files')],['g','Parts','Git changes','',()=>showSide('changes')],['r','Parts','Running agents','',()=>showSide('agents')],['t','Parts','Terminal below','',()=>{DO.panel();(p().panel?PART.pan():PART.chat())?.focus()}],['d','Parts','File beside the chat','Leave the terminal',both(()=>{DO.ed();(p().ed?PART.ed():PART.chat())?.focus()},()=>document.activeElement.blur())],['b','Parts','Left bar','',()=>{DO.side();if(!p().sideOpen)home()}],['m','Parts','Message box','',()=>{if(S.cover&&p().ed)DO.ed();if(p().agent!==null)DO.agent('-1');home()}],
+ ['h j k l','Move and size','To the part on that side','To the split on that side',null],['z','Move and size','Terminal or file larger','Zoom this split',both(()=>{const a=partOf();if(a==='ed'){win.style.setProperty('--edW',S.big?'50%':'70%');S.big=!S.big}else{if(!p().panel)p().panel=true;DO.max();PART.pan()?.focus()}},m('Zoom this split'))],['x','Move and size','Close this part','Close this split',both(()=>{const a=partOf();if(a==='chat')return toast('The chat stays open. X closes the tab');if(a==='ed'&&p().at)DO.shut(p().at);else if(a==='pan')DO.panel();else if(a==='side')DO.side();else DO.ed();if(partOf()==='chat')home()},m('Close this split'))],['s','Move and size','New terminal below','Split side by side',both(()=>{p().panel=true;DO.newterm()},m('Split side by side'))],['v','Move and size','Changes or whole file','Split below',both(()=>{const P=p(),f=t().files[P.at];if(!P.ed||!f?.[0]||f[0]==='D')return toast('Open a changed file first');DO.how(P.how[P.at]==='diff'?'file':'diff');PART.ed()?.focus()},m('Split below'))],['o','Move and size','Next terminal','Next split',both(()=>{const n=termsOf(t()).length+1;p().panel=true;p().pt=(Math.min(p().pt,n-1)+1)%n;render();PART.pan()?.focus()},()=>{const l=[...document.querySelectorAll('.pane')];const i=l.findIndex(x=>x.contains(document.activeElement));const q=l[(i+1)%l.length];(q.querySelector('input')||q.querySelector('.term')).focus()})],
+ [', .','Chat','Previous, next open file','',null],['i','Chat','Mention this file','',()=>p().ed&&p().at?DO.mention():toast('Open a file first')],['M','Chat','Model','',m('Choose the model')],['P','Chat','What Claude may do','',m('Choose how much Claude may do by itself')],['q','Chat','Stop Claude','',()=>t().state==='running'?DO.mock('Stop Claude'):toast('Claude is not working')],['Space','Chat','A label on everything','A label on everything',m('A label on everything')],
+ ['/','Chat','Find in the messages','Find in the terminal',both(m('Find in the messages'),m('Find in the terminal'))],[':','Chat','Commands','Commands',m('Commands')],['G','Chat','Other screen or PC','Other screen or PC',m('Go to a screen or PC')],['?','Chat','All shortcuts','All shortcuts',m('All shortcuts')]];
+let armed=0,wide=0;
+function arm(on){clearTimeout(armed);clearTimeout(wide);armed=0;const k=$('#keys');k.hidden=true;k.classList.remove('all');if(!on)return;
+ const g=[...new Set(KEYS.map(x=>x[1]))];
+ k.innerHTML=`<div class="pill"><kbd>Ctrl+;</kbd><b style="font-weight:600">then one key</b><span class="mut">Esc cancels</span></div><div class="cols">${g.map(n=>{const l=KEYS.filter(x=>x[1]===n&&x[inChat()?2:3]);return l.length?`<div><h2>${n==='Chat'&&!inChat()?'More':n==='Chat'?'Chat and more':n}</h2>${l.map(x=>`<button tabindex="-1" data-key="${e(x[0].split(' ')[0])}"><kbd>${e(x[0])}</kbd>${x[inChat()?2:3]}</button>`).join('')}</div>`:''}).join('')}</div>`;
+ k.hidden=false;armed=setTimeout(()=>arm(false),8000);
+ // Fast typing never sees the list.
+ wide=setTimeout(()=>k.classList.add('all'),350)}
+function press(k){arm(false);
+ if(/^[1-9]$/.test(k)){const x=Object.keys(T).find(q=>T[q].n===+k);if(x){DO.tab(x);home()}else toast('There is no tab '+k);return}
+ k={' ':'Space',ArrowLeft:'h',ArrowDown:'j',ArrowUp:'k',ArrowRight:'l'}[k]||k;if(/^[hjkl]$/.test(k))return move(k);if(inChat()&&(k===','||k==='.'))return nextFile(k===','?-1:1);
+ const x=KEYS.find(x=>x[4]&&x[0].split(' ').includes(k)&&x[inChat()?2:3]);x?x[4]():toast(`${k} does nothing here`)}
+document.addEventListener('mousedown',ev=>{const b=ev.target.closest('#keys [data-key]');if(b){ev.preventDefault();press(b.dataset.key)}else if(armed)arm(false)});
+// ---------------------------------------------------------------- tab search, last used first
+let tq='',ta=0,back=null;
+function found(){const u=S.used||[S.tab];const l=Object.keys(T).sort((a,b)=>{const x=u.indexOf(a),y=u.indexOf(b);return(x<0?99:x)-(y<0?99:y)||T[a].n-T[b].n});l.push(l.shift());
+ const w=tq.toLowerCase().split(/\s+/).filter(Boolean);return l.filter(k=>w.every(q=>`${T[k].n} ${T[k].name} ${T[k].dir} ${T[k].state||''} ${T[k].state?'chat':'terminal'}`.toLowerCase().includes(q)))}
+function tabList(){const l=found();ta=Math.max(0,Math.min(ta,l.length-1));$('#tl').innerHTML=l.map((k,i)=>{const x=T[k];return `<button role="option" id="to${i}" tabindex="-1" aria-selected="${i===ta}" data-to="${k}"><span class="ix">${x.n}</span>${x.state?mark(x.state):ic('term').replace('"ic"','"ic" style="width:14px;height:14px"')}<b style="font-weight:550">${x.name}</b><span class="mono mut ell grow">${e(x.dir)}</span><span class="kind">${k===S.tab?'here':x.state?({waiting:'waiting for you',running:'running',idle:'idle'}[x.state]):'terminal'}</span></button>`}).join('')||'<p class="none">No tab matches.</p>';$('#tabs input').setAttribute('aria-activedescendant','to'+ta);$('#to'+ta)?.scrollIntoView({block:'nearest'})}
+function tabs(){const d=$('#tabs');if(d.open)return d.close();back=document.activeElement?.closest('#main')?partOf():null;tq='';ta=0;
+ d.innerHTML=`<label>${ic('search')}<span class="sr">Search tabs</span><input role="combobox" aria-expanded="true" aria-controls="tl" placeholder="Tab name, number, folder or state" autocomplete="off" spellcheck="false"></label><div id="tl" role="listbox" aria-label="Tabs"></div><footer><span><kbd>Enter</kbd> open</span><span><kbd>Ctrl+Enter</kbd> open as ${inChat()?'terminal':'chat'}</span><span><kbd>Esc</kbd> close</span></footer>`;d.showModal();$('#tabs input').focus();tabList()}
+function openTab(k,other){$('#tabs').close();if(!k)return;const v=other?(inChat()?'term':'chat'):S.view;S.view=T[k].state?v:'term';DO.tab(k);home()}
+$('#tabs').addEventListener('input',ev=>{tq=ev.target.value;ta=0;tabList()});
+$('#tabs').addEventListener('click',ev=>{const b=ev.target.closest('[data-to]');if(b)openTab(b.dataset.to,ev.ctrlKey);else if(ev.target===ev.currentTarget)ev.target.close()});
+$('#tabs').addEventListener('keydown',ev=>{if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){const n=found().length||1;ta=(ta+(ev.key==='ArrowDown'?1:-1)+n)%n;tabList()}else if(ev.key==='Enter')openTab(found()[ta],ev.ctrlKey);else return;ev.preventDefault();ev.stopPropagation()});
+document.addEventListener('keydown',ev=>{
+ if(['Control','Shift','Alt','Meta','CapsLock','AltGraph'].includes(ev.key))return;
+ const eat=()=>{ev.preventDefault();ev.stopImmediatePropagation()};
+ const prefix=(ev.ctrlKey&&!ev.shiftKey&&!ev.altKey&&ev.code==='Semicolon');
+ if(armed){eat();if(ev.repeat&&prefix)return;if(ev.key==='Escape'||prefix)return arm(false);return press(ev.key)}
+ if(ev.ctrlKey&&!ev.shiftKey&&!ev.altKey&&ev.code==='Digit0'){eat();if(!ev.repeat)tabs();return}
+ if($('#tabs').open)return;
+ if(prefix&&!phone()){eat();arm(true);return}
+ if(ev.target.closest?.('.ask')&&/^[1-9]$/.test(ev.key)){const c=document.querySelectorAll('.ask .ch')[ev.key-1];if(c){eat();c.click()}return}
+ if(ev.target.dataset?.q!==undefined&&(ev.key==='ArrowDown'||ev.key==='Enter')){const f=[...document.querySelectorAll('.sbody .row')];const x=ev.key==='Enter'?f.find(b=>b.dataset.do.startsWith('open')):f[0];if(x){eat();x.focus();if(ev.key==='Enter')x.click()}}
+},true);
+document.addEventListener('keydown',ev=>{
+ const el=ev.target,inTerm=el.closest?.('.term');
+ if(ev.ctrlKey&&ev.shiftKey&&ev.code==='KeyE'){ev.preventDefault();if(t().state)DO.swap();return}
+ if(S.view==='chat'&&ev.ctrlKey&&ev.code==='Backquote'){ev.preventDefault();DO.panel();if(!p().panel)$('#say')?.focus();return}
+ if(S.view==='chat'&&ev.ctrlKey&&!ev.shiftKey&&ev.code==='KeyB'&&!inTerm){ev.preventDefault();DO.side();return}
+ if(el.id==='say'&&ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();DO.send();return}
+ if(el.dataset?.term!==undefined&&ev.key==='Enter'){const v=el.value.trim(),i=el.dataset.term,P=p();const n=changed(t());const out=v==='git status'?(t().branch?`On branch ${t().branch}\n`+n.map(([f,x])=>`  ${x[0]}  ${f}`).join('\n'):'fatal: not a git repository'):v==='ls'?[...new Set(Object.keys(t().files||{}).map(f=>f.split('/')[0]))].join('  '):v?'(this is a mock: try git status or ls)':'';
+  P.log[i]=v==='clear'?'':(P.log[i]||'')+prompt()+e(v)+'\n'+(out?e(out)+'\n':'');scr.delete('t-'+i);el.closest('.term').removeAttribute('data-keep');render(`[data-term="${i}"]`);return}
+ if(el.dataset?.sep){const w={side:['--sideW',ev.key==='ArrowRight'?24:ev.key==='ArrowLeft'?-24:0],ed:['--edW',ev.key==='ArrowLeft'?24:ev.key==='ArrowRight'?-24:0],pan:['--panH',ev.key==='ArrowUp'?24:ev.key==='ArrowDown'?-24:0]}[el.dataset.sep];if(w[1]){ev.preventDefault();size(el.dataset.sep,now(el.dataset.sep)+w[1])}return}
+ if(/^Arrow(Up|Down)$/.test(ev.key)&&el.closest?.('.sbody')&&el.matches('button')){const l=[...el.closest('.sbody').querySelectorAll('.row,.ag>button:first-child')];l[l.indexOf(el)+(ev.key==='ArrowDown'?1:-1)]?.focus();ev.preventDefault()}
+ if(/^Arrow(Left|Right)$/.test(ev.key)&&el.getAttribute?.('role')==='tab'){const l=[...el.parentElement.querySelectorAll('[role=tab]')];l[(l.indexOf(el)+(ev.key==='ArrowRight'?1:-1)+l.length)%l.length].click();ev.preventDefault()}
+});
+const now=id=>id==='side'?$('.side').offsetWidth:id==='ed'?$('.ed').offsetWidth:$('.panel').offsetHeight;
+function size(id,n){const up=$('.upper')?.clientWidth||900,mh=$('.mid')?.clientHeight||700;const[v,lo,hi]={side:['--sideW',200,420],ed:['--edW',320,up-380],pan:['--panH',96,mh-220]}[id];win.style.setProperty(v,Math.round(Math.max(lo,Math.min(hi,n)))+'px')}
+let drag=null;
+document.addEventListener('pointerdown',ev=>{const s=ev.target.closest('.sep');if(!s||ev.button)return;s.setPointerCapture(ev.pointerId);drag={id:s.dataset.sep,x:ev.clientX,y:ev.clientY,n:now(s.dataset.sep)};ev.preventDefault()});
+document.addEventListener('pointermove',ev=>{if(!drag)return;size(drag.id,drag.n+(drag.id==='side'?ev.clientX-drag.x:drag.id==='ed'?drag.x-ev.clientX:drag.y-ev.clientY))});
+document.addEventListener('pointerup',()=>drag=null);document.addEventListener('pointercancel',()=>drag=null);
+document.addEventListener('dblclick',ev=>{const s=ev.target.closest('.sep');if(s)win.style.removeProperty({side:'--sideW',ed:'--edW',pan:'--panH'}[s.dataset.sep])});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(render,80)});
+if(innerWidth<700){S.size='phone';$('#ctl').style.display='none';win.style.cssText='width:100%;height:100%;border-radius:0'}
+render();
+</script></body></html>

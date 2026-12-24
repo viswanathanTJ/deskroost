@@ -1,24 +1,23 @@
-// What runs beside a chat, in a bar at its right: agents and background commands. A small window shows the bar over the
+// What runs beside a chat, in a bar at its left: agents and background commands. A small window shows the bar over the
 // messages, a phone as a sheet from below.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { toBox } from "../focus";
 import type { Running } from "../claude-view";
 import { useNow } from "../powerParts";
 import type { AgentAct } from "../talk";
-import { useApp } from "../state";
-import { duration, Icon } from "../ui";
+import { getState, type Left, setLeft, setState, useApp } from "../state";
+import { duration, Icon, toast } from "../ui";
 
 const KEPT = "deskroost-side";
 interface Look {
-  /** Only for a window with room for it. Elsewhere it opens when asked for. */
-  open: boolean;
   agents: boolean;
   tasks: boolean;
   width: number;
   /** Of the sheet on a phone, in percent of the chat. */
   height: number;
 }
-const USUAL: Look = { open: true, agents: true, tasks: true, width: 288, height: 55 };
+const USUAL: Look = { agents: true, tasks: true, width: 288, height: 55 };
 const LEAST = 200;
 const MOST = 560;
 function readLook(): Look {
@@ -31,24 +30,43 @@ function readLook(): Look {
 /** A chat narrower than this has no room for a bar beside the messages. */
 const ROOM = 840;
 
+/** The list of chats has a place of its own. */
+const inBar = (left: Left) => left !== null && left !== "chats";
 /** Whether the bar shows and how. `box` is the chat with the bar. */
 export function useSide(count: number) {
   const phone = useApp((s) => s.phone);
   const box = useRef<HTMLDivElement>(null);
   const [look, setLook] = useState(readLook);
-  const [room, setRoom] = useState(() => innerWidth > 1300);
+  const [room, setRoom] = useState(true);
+  /** Before that nobody knows, and the bar must not close by a guess. */
+  const [measured, setMeasured] = useState(false);
   const [over, setOver] = useState(false);
   // It stays until the chat is left, so that the messages do not jump whenever something ends.
   const [was, setWas] = useState(count > 0);
   if (count > 0 && !was) setWas(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const size = new ResizeObserver(() => setRoom(el.clientWidth >= ROOM));
+    const measure = () => {
+      if (!el.clientWidth) return;
+      setRoom(el.clientWidth >= ROOM);
+      setMeasured(true);
+    };
+    measure();
+    const size = new ResizeObserver(measure);
     size.observe(el);
     return () => size.disconnect();
   }, []);
   const beside = room && !phone;
+  const left = useApp((s) => s.left);
+  // Over the messages it is open only when asked for.
+  useEffect(() => {
+    if (measured && !beside && !phone && inBar(getState().left)) setLeft(null);
+  }, [measured, beside, phone]);
+  useEffect(() => {
+    setState({ running: count });
+    return () => setState({ running: 0 });
+  }, [count]);
   const change = (c: Partial<Look>) => {
     const next = { ...look, ...c };
     setLook(next);
@@ -58,23 +76,55 @@ export function useSide(count: number) {
       // Private mode. The choice lasts until the chat closes.
     }
   };
-  const open = beside ? was && look.open : over && was;
-  const show = (on: boolean) => (beside ? change({ open: on }) : setOver(on));
+  const open = phone ? over && was : inBar(left);
+  const show = (on: boolean) => (phone ? setOver(on) : setLeft(on ? "agents" : null));
+  const opens = useRef(() => {});
+  opens.current = () => {
+    if (phone && !was) return toast("Nothing runs beside this chat");
+    show(true);
+    requestAnimationFrame(() => requestAnimationFrame(intoSide));
+  };
+  useEffect(() => {
+    const asked = () => opens.current();
+    addEventListener("deskroost-running", asked);
+    return () => removeEventListener("deskroost-running", asked);
+  }, []);
   return { box, look, change, beside, open, show, shows: was };
+}
+/** Files or changes in the same bar. */
+export function Part({ side, name, children }: { side: SideState; name: string; children: React.ReactNode }) {
+  const close = () => side.show(false);
+  return (
+    <>
+      {!side.beside && <div className="tsidescrim" onClick={close} />}
+      <aside className="tside" aria-label={name} style={{ width: side.look.width }}
+        onKeyDownCapture={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (!side.beside) close();
+          toBox();
+        }}
+      >
+        <Edge side={side} phone={false} close={close} />
+        <div className="tsidein">{children}</div>
+      </aside>
+    </>
+  );
 }
 export type SideState = ReturnType<typeof useSide>;
 
-const toBox = () => document.querySelector<HTMLElement>(".tbox textarea")?.focus();
 /** From the keyboard: the row of what is shown now. */
 export const intoSide = () => (document.querySelector<HTMLElement>(".tside .here [data-row]") ?? document.querySelector<HTMLElement>(".tside [data-row]"))?.focus();
 
 export function RunningButton({ side, count }: { side: SideState; count: number }) {
   const phone = useApp((s) => s.phone);
-  if (!side.shows) return null;
+  // Elsewhere the bar at the left says it.
+  if (!side.shows || !phone) return null;
   return (
     <button className="btn ghost tchip" aria-expanded={side.open} aria-label={`${count} running. ${side.open ? "Hide" : "Show"} them`} title="Agents and background tasks (↓ in an empty message box)" onClick={() => side.show(!side.open)}>
       <span className={`tbullet ${count ? "live" : ""}`} aria-hidden />
-      {phone ? count : `${count} running`}
+      {count}
     </button>
   );
 }
@@ -224,7 +274,8 @@ function Edge({ side, phone, close }: { side: SideState; phone: boolean; close()
   const least = phone ? 20 : LEAST;
   const fit = (n: number) => Math.round(Math.max(least, Math.min(most, n)));
   const keep = (n: number) => side.change(phone ? { height: fit(n) } : { width: fit(n) });
-  const at = (e: React.PointerEvent) => (phone ? e.clientY : e.clientX);
+  // Pulled up on a phone, to the right elsewhere.
+  const at = (e: React.PointerEvent) => (phone ? e.clientY : -e.clientX);
   const size = (e: React.PointerEvent) => {
     const f = from.current;
     return f ? f.size + ((f.at - at(e)) * (phone ? 100 : 1)) / (phone ? f.whole : 1) : value;
@@ -270,7 +321,7 @@ function Edge({ side, phone, close }: { side: SideState; phone: boolean; close()
       }}
       onDoubleClick={() => side.change(phone ? { height: USUAL.height } : { width: USUAL.width })}
       onKeyDown={(e) => {
-        const by = { [phone ? "ArrowUp" : "ArrowLeft"]: 1, [phone ? "ArrowDown" : "ArrowRight"]: -1 }[e.key];
+        const by = { [phone ? "ArrowUp" : "ArrowRight"]: 1, [phone ? "ArrowDown" : "ArrowLeft"]: -1 }[e.key];
         if (!by || e.ctrlKey || e.altKey || e.metaKey) return;
         e.preventDefault();
         e.stopPropagation();

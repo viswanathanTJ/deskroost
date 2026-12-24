@@ -1,6 +1,7 @@
 // Everything that opens over a screen.
 
 import { chordName } from "./chords";
+import { GROUPS, shownKeys, TABLE } from "./command-keys";
 import { fontsHere } from "./fonts";
 import { HELP } from "./prefix";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -323,6 +324,7 @@ function commands(): Command[] {
   return [
     ...tabs,
     ...s.pcs.filter((p) => p.id !== s.pc).map((p) => ({ name: `Switch to ${p.name}`, note: p.online ? "" : "offline", run: () => selectPc(p.id) })),
+    { name: "Search tabs", keys: "Ctrl+0", run: () => setTimeout(() => openOverlay("tabs")) },
     { name: "Next chat that waits for you", keys: "Alt+J", run: waitingOrSay },
     { name: "New chat in a folder", keys: "Alt+N", run: () => setTimeout(newChat) },
     { name: "Between a chat and its terminal", keys: "Ctrl+Shift+E", run: swapView },
@@ -437,6 +439,15 @@ export function Cheat({ onClose }: Opened) {
               <kbd>Ctrl+Shift+V</kbd>
             </span>
           </div>
+        </div>
+        <h3>Everywhere: {labels.map(chordName).join(" or ")}, then</h3>
+        <div className="cheat">
+          {GROUPS.flatMap((g) => TABLE.filter((r) => r.group === g)).map((r) => (
+            <div key={`${r.does} ${shownKeys(r)}`}>
+              <span>{[...new Set(Object.values(r.what))].join(" / ")}</span>
+              <kbd>{shownKeys(r)}</kbd>
+            </div>
+          ))}
         </div>
         {prefixes.length > 0 && <h3>In a terminal: {prefixes.map(chordName).join(" or ")}, then</h3>}
         {prefixes.length > 0 &&

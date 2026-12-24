@@ -1,5 +1,6 @@
 // The messages of crates/proto, as the browser sees them.
 
+import type * as git from "./git";
 import type * as files from "./files";
 import type * as power from "./power";
 import type * as space from "./space";
@@ -145,6 +146,7 @@ export interface Replies {
   space: space.Reply;
   power: power.Reply;
   talk: talk.Reply;
+  git: git.Reply;
   tmux: TmuxTree;
   chats: Chat[];
   usage: UsageRow[];
@@ -171,7 +173,8 @@ export type AgentReq =
   | ({ op: "files" } & files.Req)
   | ({ op: "space" } & space.Req)
   | ({ op: "power" } & power.Req)
-  | ({ op: "talk" } & talk.Req);
+  | ({ op: "talk" } & talk.Req)
+  | ({ op: "git" } & git.Req);
 export type ReplyTo<R extends AgentReq> = R["op"] extends "new_window" | "new_session" | "new_shell" | "split_pane"
   ? PaneId
   : R["op"] extends "close_window" | "close_pane" | "end_process"

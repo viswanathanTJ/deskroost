@@ -340,6 +340,8 @@ async fn a_day_in_the_life() {
         let data = Bytes::from_static(data.as_bytes());
         v.frame(1, FrameBody::Paste { data, last }).await;
     }
+    // Shells such as bash wait for Enter after a paste, whatever is in it.
+    v.frame(1, typed("\r")).await;
     v.until(1, "pasted-62").await;
 
     // Every kind of question is answered.

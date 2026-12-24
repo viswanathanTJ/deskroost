@@ -5,6 +5,7 @@ import { nameOf, shown } from "./files";
 import { Login } from "./Login";
 import { handleKey, onOverlay, type Overlay } from "./keys";
 import { Cheat, GoTo, Palette, More, PcMenu, ThemeMenu, Vitals } from "./menus";
+import { KeyList } from "./KeyList";
 import { NewTerminal } from "./NewTerminal";
 import { NewChat } from "./NewChat";
 import { PowerBar } from "./powerParts";
@@ -19,6 +20,7 @@ import { Settings } from "./screens/Settings";
 import { Terminal } from "./screens/Terminal";
 import { Usage } from "./screens/Usage";
 import { Navigation, StatusBar, TopBar } from "./shell";
+import { TabSearch } from "./TabSearch";
 import { type Look, type Screen, SCREENS, useApp, useCurrentPc, waitingIn, currentText } from "./state";
 import { Toasts } from "./ui";
 
@@ -93,6 +95,8 @@ function Main() {
       {file && <FileView path={file} />}
       {overlay === "palette" && <Palette onClose={close} />}
       {overlay === "cheat" && <Cheat onClose={close} />}
+      {overlay === "tabs" && <TabSearch onClose={close} />}
+      {overlay === "keys" && <KeyList />}
       {overlay === "goto" && <GoTo onClose={close} />}
       {overlay === "newchat" && <NewChat onClose={close} />}
       {overlay === "newterm" && <NewTerminal onClose={close} />}

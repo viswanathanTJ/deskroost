@@ -17,7 +17,7 @@ use std::{
 use bytes::Bytes;
 use deskroost_proto::{
     AgentBackend, AgentEvent, AgentReply, AgentReq, AgentToHub, ApiError, Frame, FrameBody,
-    HubToAgent, PROTOCOL, PaneEvent, PaneId, PaneInput, PaneStream,
+    HubToAgent, KNOWS, PROTOCOL, PaneEvent, PaneId, PaneInput, PaneStream,
 };
 use futures_util::{SinkExt, Stream, StreamExt};
 use rand::Rng;
@@ -431,6 +431,7 @@ impl Agent {
             version: env!("CARGO_PKG_VERSION").into(),
             hostname: read_line("/proc/sys/kernel/hostname"),
             os: os_name(),
+            knows: KNOWS,
         });
         let greeting = sink.send(message(Wire::Text(hello)));
         match timeout(self.timing.stall, greeting).await {

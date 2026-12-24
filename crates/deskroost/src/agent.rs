@@ -20,7 +20,7 @@ use deskroost_tmux::{TmuxServer, TmuxTarget};
 use tokio::sync::{Notify, broadcast};
 use tokio::task::spawn_blocking;
 
-use crate::talk;
+use crate::{git, talk};
 
 /// Memory per chat changes without any announcement.
 const CHATS_EVERY: Duration = Duration::from_secs(5);
@@ -275,6 +275,7 @@ impl AgentBackend for LocalPc {
                     .await
                     .map(AgentReply::Talk);
             }
+            AgentReq::Git(req) => return git::answer(req).await.map(AgentReply::Git),
             AgentReq::CloseWindow { window } => {
                 if deskroost_shell::is_shell(&PaneId(window.0.clone())) {
                     self.shells.close(&window.0)?;
@@ -320,7 +321,8 @@ impl AgentBackend for LocalPc {
                 | AgentReq::Files(_)
                 | AgentReq::Space(_)
                 | AgentReq::Power(_)
-                | AgentReq::Talk(_) => {
+                | AgentReq::Talk(_)
+                | AgentReq::Git(_) => {
                     unreachable!("answered above")
                 }
                 AgentReq::Chats => AgentReply::Chats(claude.chats(&tree)),

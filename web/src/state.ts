@@ -2,6 +2,8 @@ import { address, chatAddress, fileAddress, readAddress } from "./address";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
 import { Hub, type LinkState, sessionState, type SessionState } from "./hub";
+import type { Dock } from "./docks";
+import type { Docs } from "./docs";
 import type * as files from "./files";
 import { BAR, type Bar, readBar } from "./bar";
 import type * as power from "./power";
@@ -70,7 +72,7 @@ export interface Look extends TermLook {
   /** What the top bar shows. */
   bar: Bar;
 }
-const isPhone = () => innerWidth <= 760 || (innerHeight <= 500 && innerWidth <= 960);
+export const isPhone = () => innerWidth <= 760 || (innerHeight <= 500 && innerWidth <= 960);
 const LOOK: Look = {
   theme: "tokyo-night",
   light: "tokyo-day",
@@ -87,6 +89,8 @@ const LOOK: Look = {
   rail: "auto",
   bar: BAR,
 };
+
+export type Left = "files" | "changes" | "agents" | "chats" | null;
 
 export interface State {
   auth: SessionState | "unknown";
@@ -107,8 +111,17 @@ export interface State {
   around: string[];
   /** The chat that is open on the chats screen. */
   chat: string | null;
-  /** Tabs whose chat is shown as text on the terminal screen, by PC and window. */
-  asChat: Record<string, boolean>;
+  /** What the bar at the left of a chat shows. */
+  left: Left;
+  /** The same for each chat, by PC and chat. */
+  lefts: Record<string, Left>;
+  /** Agents and background commands of the chat in view, and files that changed in its folder. */
+  running: number;
+  changed: number;
+  /** Files that are open beside a chat, by PC and chat. */
+  docs: Record<string, Docs>;
+  /** The terminals below a chat, in the same way. */
+  docks: Record<string, Dock>;
   /** The part of the settings that is open. */
   prefs: Prefs;
 }
@@ -177,7 +190,12 @@ let state: State = {
   file: readAddress(location.hash).file,
   around: [],
   chat: readAddress(location.hash).chat,
-  asChat: {},
+  left: read<{ left: Left }>("deskroost-left", { left: "chats" }).left,
+  running: 0,
+  changed: 0,
+  docs: {},
+  docks: {},
+  lefts: {},
   prefs: "look",
 };
 const listeners = new Set<() => void>();
@@ -422,16 +440,14 @@ export function selectPane(pane: PaneId) {
   if (w.id !== currentWindow()?.id) selectWindow(w.id);
   setState({ pane: { ...state.pane, [`${state.pc} ${w.id}`]: pane } });
 }
-/** The tab in view as text or as terminal. */
-export function setAsChat(on: boolean) {
-  const w = currentWindow();
-  if (w) setState({ asChat: { ...state.asChat, [`${state.pc} ${w.id}`]: on } });
+export function setLeft(left: Left) {
+  keep("deskroost-left", { left });
+  const { pc, chat, lefts } = state;
+  setState({ left, ...(pc && chat && { lefts: { ...lefts, [`${pc} ${chat}`]: left } }) });
 }
-export const seenAsChat = (s: State = state): boolean => s.screen === "terminal" && !!s.asChat[`${s.pc} ${currentWindow(s)?.id}`] && !!chatHere(s);
 /** Shows a pane on the terminal screen, wherever it is. */
 export function showPane(pane: PaneId) {
   selectPane(pane);
-  setAsChat(false);
   go("terminal");
 }
 export function stepWindow(by: number) {

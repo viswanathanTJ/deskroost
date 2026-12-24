@@ -244,7 +244,7 @@ export function ModelButton({ name, effort, say, disabled }: { name: string; eff
   };
   return (
     <div className="tpop" ref={box}>
-      <button className="btn ghost" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} title="Model and effort" onClick={() => setOpen(!open)}>
+      <button className="btn ghost" data-model aria-haspopup="dialog" aria-expanded={open} disabled={disabled} title="Model and effort" onClick={() => setOpen(!open)}>
         {name}
         {effort && <span className="mut teffort">{effort}</span>}
       </button>

@@ -29,6 +29,7 @@ pub async fn hello(ws: &mut View, protocol: u32, hostname: &str) {
         version: "1".into(),
         hostname: hostname.into(),
         os: "Test OS".into(),
+        knows: 0,
     };
     let text = serde_json::to_string(&m).unwrap();
     ws.ws.send(Message::text(text)).await.unwrap();

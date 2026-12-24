@@ -4,6 +4,7 @@
 //! wait behind metrics.
 
 pub mod files;
+pub mod git;
 pub mod power;
 pub mod space;
 pub mod talk;
@@ -15,6 +16,10 @@ use tokio::sync::{broadcast, mpsc};
 
 /// Raised on any incompatible change. The hub refuses agents with another value.
 pub const PROTOCOL: u32 = 1;
+
+/// Raised with every new kind of question. An agent hangs up when it gets one that it cannot read, so the hub asks
+/// only what [`AgentReq::since`] allows. Agents from before this number say nothing, which counts as 0.
+pub const KNOWS: u32 = 1;
 
 /// Milliseconds since the Unix epoch, UTC.
 pub type Millis = i64;
@@ -354,6 +359,7 @@ pub enum AgentReq {
     Space(space::Req),
     Power(power::Req),
     Talk(talk::Req),
+    Git(git::Req),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -377,6 +383,7 @@ pub enum AgentReply {
     Space(space::Reply),
     Power(power::Reply),
     Talk(talk::Reply),
+    Git(git::Reply),
 }
 
 /// Pushed without being asked, only when something changed.
@@ -442,6 +449,16 @@ pub trait Pcs: Send + Sync + 'static {
     async fn request(&self, pc: &PcId, req: AgentReq) -> Result<AgentReply, ApiError>;
 }
 
+impl AgentReq {
+    /// The first [`KNOWS`] with this question.
+    pub fn since(&self) -> u32 {
+        match self {
+            Self::Git(_) => 1,
+            _ => 0,
+        }
+    }
+}
+
 // ---------------------------------------------------------------- hub <-> agent (JSON text)
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -453,6 +470,9 @@ pub enum AgentToHub {
         version: String,
         hostname: String,
         os: String,
+        /// Its [`KNOWS`].
+        #[serde(default)]
+        knows: u32,
     },
     Reply {
         id: u64,
@@ -915,6 +935,11 @@ mod tests {
                 force: false,
             },
             AgentReq::Files(files::Req::State),
+            AgentReq::Git(git::Req::Diff {
+                folder: "/home".into(),
+                path: "a/b".into(),
+                from: None,
+            }),
         ]
         .map(|req| ViewerToHub::Request {
             id: 1,

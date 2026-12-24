@@ -1,0 +1,176 @@
+// The tabs above a terminal and above a chat. They are the same ones with the same numbers, and the switch between the
+// two views stays at the same place.
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { closeThisSplit, closeThisTab, newChat, newTab, openOverlay, openTab, split, swapView, zoom } from "./keys";
+import type { Chat, ChatState, TmuxWindow } from "./proto";
+import { isNormal, NORMAL, stepPane, useApp, useCurrentPc, usePcData, windowsOf } from "./state";
+import { closeTab } from "./screens/ending";
+import { chatName, Dialog, DialogHead, Icon, MARK_TEXT, StateMark } from "./ui";
+
+const URGENT: ChatState[] = ["waiting", "running", "idle", "unknown"];
+/** The chat that matters most in a tab. */
+export function chatOf(w: TmuxWindow, chats: Chat[] | null): Chat | null {
+  const here = chats?.filter((c) => w.panes.some((p) => p.id === c.pane)) ?? [];
+  return here.sort((a, b) => URGENT.indexOf(a.state) - URGENT.indexOf(b.state))[0] ?? null;
+}
+/** tmux names a window after its program, so most would be called "claude". */
+export const tabName = (w: TmuxWindow, chat: Chat | null) => (chat ? chatName(chat) : w.name || "shell");
+
+/** `w` is the tab in view. `hasChat`: the other view can show it too. */
+export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"; w: TmuxWindow | null; hasChat: boolean; children?: ReactNode }) {
+  const pc = useCurrentPc();
+  const phone = useApp((s) => s.phone);
+  const { tmux, chats } = usePcData();
+  const [menu, setMenu] = useState<{ window: string; at: HTMLElement } | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [w?.id]);
+  const inChat = view === "chat";
+  const tabs = windowsOf(tmux);
+  const groups = (tmux?.sessions ?? [])
+    .map((s) => ({ ...s, windows: s.windows.filter((t) => !inChat || chatOf(t, chats)) }))
+    .filter((s) => s.windows.length);
+  const ready = !!pc?.online && !!tmux;
+  return (
+    <div className="tabrow">
+      <div className="ptabs" role="tablist" aria-label="Tabs" ref={strip}>
+        {groups.map((session) => (
+          <div className={`tgroup ${session.id === NORMAL ? "normal" : ""}`} role="presentation" key={session.id}>
+            <span className="tglabel" title={session.id === NORMAL ? "Normal terminals, without tmux" : `tmux session ${session.name}`}>
+              <i>{session.id === NORMAL ? "SH" : "TM"}</i>
+              <span>{session.name}</span>
+            </span>
+            {session.windows.map((t) => {
+              const i = tabs.indexOf(t);
+              const chat = chatOf(t, chats);
+              const name = tabName(t, chat);
+              return (
+                <button
+                  key={t.id}
+                  className={`ptab ${chat?.state ?? ""}`}
+                  role="tab"
+                  data-key={i < 9 ? i + 1 : undefined}
+                  aria-selected={t.id === w?.id}
+                  title={`${name}${chat ? ` · ${MARK_TEXT[chat.state]}` : ""}${i < 9 ? ` · Ctrl+${i + 1}` : ""}`}
+                  aria-keyshortcuts="Delete"
+                  onClick={() => openTab(t.id)}
+                  onKeyDown={(e) => e.key === "Delete" && void closeTab(t.id)}
+                  // Else Linux pastes the selected text into the terminal, and the page starts to scroll.
+                  onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+                  onMouseUp={(e) => e.button === 1 && e.preventDefault()}
+                  onAuxClick={(e) => {
+                    if (e.button !== 1) return;
+                    e.preventDefault();
+                    void closeTab(t.id);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ window: t.id, at: e.currentTarget });
+                  }}
+                >
+                  <span className="ix">{i + 1}</span>
+                  {chat && <StateMark state={chat.state} />}
+                  <span>{name}</span>
+                  <span
+                    className="tx"
+                    aria-hidden="true"
+                    title={`Close this tab${t.id === w?.id && !inChat ? " (Ctrl+Shift+Q)" : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void closeTab(t.id);
+                    }}
+                  >
+                    <Icon name="x" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="plus">
+        {inChat ? (
+          <button className="btn" aria-label="New chat" title="New chat (Alt+N)" disabled={!ready} onClick={newChat}>
+            <Icon name="plus" />
+          </button>
+        ) : (
+          <button className="btn" aria-label="New tab" title="New tab of the same kind, in the same folder (Ctrl+Shift+T)" disabled={!ready} onClick={() => void newTab()}>
+            <Icon name="plus" />
+          </button>
+        )}
+        <button className="btn" id="newterm" data-key="N" aria-label="Choose what to open" aria-haspopup="dialog" title="Choose what to open, and where (Ctrl+; then C)" disabled={!ready} onClick={() => openOverlay("newterm")}>
+          <Icon name="chevd" />
+        </button>
+      </div>
+      <div className="tools">
+        {hasChat && phone && (
+          <button className="btn swap" onClick={swapView}>
+            {inChat ? "Terminal" : "Chat"}
+          </button>
+        )}
+        {hasChat && !phone && (
+          <div className="seg" role="group" aria-label="Show this tab as" title="Ctrl+; then e, or Ctrl+Shift+E">
+            <button data-key={inChat ? undefined : "W"} aria-pressed={inChat} onClick={() => inChat || swapView()}>
+              Chat
+            </button>
+            <button data-key={inChat ? "W" : undefined} aria-pressed={!inChat} onClick={() => inChat && swapView()}>
+              Terminal
+            </button>
+          </div>
+        )}
+        {phone && !inChat && (
+          <button className="btn" aria-label="Tab and split actions" disabled={!w} onClick={(e) => w && setMenu({ window: w.id, at: e.currentTarget })}>
+            <Icon name="more" />
+          </button>
+        )}
+        {children}
+      </div>
+      {menu && <TabMenu {...menu} current={!inChat && menu.window === w?.id ? w : null} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** `current` is the tab in view, when the menu belongs to it. */
+function TabMenu(p: { window: string; at: HTMLElement; current: TmuxWindow | null; onClose(): void }) {
+  const phone = useApp((s) => s.phone);
+  const zoomed = useApp((s) => s.zoomed);
+  const splits = p.current?.panes.length ?? 0;
+  const item = (icon: string, text: string, run: () => void, keys?: string) => (
+    <button
+      className="li"
+      onClick={() => {
+        p.onClose();
+        run();
+      }}
+    >
+      <Icon name={icon} />
+      <span className="grow">{text}</span>
+      {keys && !phone && <kbd>{keys}</kbd>}
+    </button>
+  );
+  return (
+    <Dialog kind="pop" label="Tab and splits" anchor={p.at} onClose={p.onClose}>
+      <DialogHead title="Tab and splits" onClose={p.onClose} />
+      <div className="list" data-menu>
+        {p.current && (
+          <>
+            {item("plus", "New tab of the same kind", () => void newTab(), "Ctrl+Shift+T")}
+            {!isNormal(p.current.id) && item("splitr", "Split side by side", () => void split(false), "Ctrl+Shift+Enter")}
+            {!isNormal(p.current.id) && item("splitd", "Split below", () => void split(true), "Ctrl+Shift+\\")}
+            {splits > 1 && (
+              <>
+                {!phone && item("zoom", zoomed ? "Show all splits" : "Zoom this split", zoom, "Ctrl+Shift+Z")}
+                {item("chevr", "Next split", () => stepPane(1), "Ctrl+O")}
+                {item("x", "Close this split", closeThisSplit, "Ctrl+Shift+W")}
+              </>
+            )}
+            <div className="msep" role="separator" />
+          </>
+        )}
+        {p.current ? item("x", "Close this tab", closeThisTab, "Ctrl+Shift+Q") : item("x", "Close this tab", () => void closeTab(p.window))}
+      </div>
+    </Dialog>
+  );
+}

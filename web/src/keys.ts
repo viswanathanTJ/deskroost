@@ -1,10 +1,13 @@
 // App shortcuts. Every other key belongs to the terminal that has focus.
 
 import { listAll } from "./files-api";
-import { arrowInHints } from "./nav";
+import { type Does, doesOf, type Place } from "./command-keys";
+import { addDocked, dockedNow, dockNow, setDock, shownIn, stepDocked } from "./docks";
+import { later, tellClaude, toBox } from "./focus";
+import { closeDoc, docsNow, flipDoc, growDoc, stepDoc, toggleDoc } from "./docs";
+import { arrowFrom, arrowInHints } from "./nav";
 import {
   chatHere,
-  chatsInOrder,
   currentPane,
   currentWindow,
   getState,
@@ -18,12 +21,12 @@ import {
   currentText,
   resetText,
   isNormal,
-  seenAsChat,
-  setAsChat,
   setLook,
   setText,
   setState,
   showChat,
+  type Left,
+  setLeft,
   showPane,
   stepChat,
   stepPane,
@@ -32,13 +35,14 @@ import {
   tmuxSessions,
   windowsOf,
 } from "./state";
-import { closeSplit, closeTab } from "./screens/ending";
+import { inOrder, visited } from "./recent";
+import { askToEnd, closeSplit, closeTab } from "./screens/ending";
 import { closeHints, hintKey, hintsOpen, toggleHints } from "./hints";
 import { chordName, chordOf, isModifier, unfit } from "./chords";
-import { type Act, actOf, beside } from "./prefix";
-import { toast } from "./ui";
+import { type Act, actOf, beside, type Way } from "./prefix";
+import { chatName, toast } from "./ui";
 
-export type Overlay = "palette" | "goto" | "cheat" | "newchat" | "newterm" | null;
+export type Overlay = "palette" | "goto" | "cheat" | "newchat" | "newterm" | "tabs" | "keys" | null;
 let show: (o: Overlay | ((now: Overlay) => Overlay)) => void = () => {};
 export const onOverlay = (f: typeof show) => {
   show = f;
@@ -75,7 +79,7 @@ export async function openTerminal(kind: Kind, where: Where = null): Promise<boo
       toast("Starting Claude in a new tab…");
       const from = where === null ? (currentWindow()?.panes.find((p) => p.id === currentPane())?.cwd ?? null) : where || null;
       const pane = await runInTab(from, "claude", revealSoon);
-      if (pane) asChatSoon(pc, pane);
+      if (pane) chatSoon(pc, pane);
       return !!pane;
     }
     const at = { beside: where === null ? currentPane() : null, folder: where || null };
@@ -87,7 +91,7 @@ export async function openTerminal(kind: Kind, where: Where = null): Promise<boo
   }
 }
 /** Until Claude has a chat its terminal is shown, which may ask whether to trust the folder. */
-function asChatSoon(pc: string, pane: string) {
+function chatSoon(pc: string, pane: string) {
   let done = false;
   const until = Date.now() + 60_000;
   const look = () => {
@@ -95,7 +99,11 @@ function asChatSoon(pc: string, pane: string) {
     if (!getState().data[pc]?.chats?.some((c) => c.pane === pane && c.id)) return;
     done = true;
     // Later, not inside the change that is going on. Only while this tab is in view.
-    setTimeout(() => getState().pc === pc && currentPane() === pane && setAsChat(true));
+    setTimeout(() => {
+      const s = getState();
+      const id = chatHere()?.id;
+      if (s.pc === pc && s.screen === "terminal" && currentPane() === pane && id) openChat(id);
+    });
   };
   onChange(look);
   look();
@@ -199,10 +207,9 @@ export function goTab(n: number) {
 
 const onChats = () => getState().screen === "chats";
 export function goChat(n: number) {
-  const s = getState();
-  const c = chatsInOrder(s.data[s.pc ?? ""])[n - 1];
-  if (c) showChat(c);
-  else toast(`There is no chat ${n}`);
+  const w = tabsNow()[n - 1];
+  if (w && getState().data[getState().pc ?? ""]?.chats?.some((c) => w.panes.some((p) => p.id === c.pane))) openTab(w.id);
+  else toast(w ? `No Claude chat runs in tab ${n}` : `There is no tab ${n}`);
 }
 /** Starts Claude in a new tab and opens its chat when it is known. */
 export const inShell = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -228,19 +235,30 @@ export async function startChat(folder: string | null, command = "claude", says 
     if (getState().pc === pc && onChats()) setTimeout(() => openChat(made));
   });
 }
-/** The same chat, as text or in its terminal. */
+/** The same tab in the other view. */
 export function swapView() {
   const s = getState();
   if (onChats()) {
     const pane = s.data[s.pc ?? ""]?.chats?.find((c) => c.id && c.id === s.chat)?.pane;
-    if (pane) showPane(pane);
-    else go("terminal");
-    return;
+    return smoothly(() => (pane ? showPane(pane) : go("terminal")));
   }
-  const chat = s.screen === "terminal" ? chatHere() : null;
-  if (chat) setAsChat(!seenAsChat());
+  const id = s.screen === "terminal" ? chatHere()?.id : null;
+  if (id) smoothly(() => openChat(id));
   else if (s.screen === "terminal") toast("No Claude chat runs in this tab");
   else go("chats");
+}
+/** Longer than this the old view does not stay. */
+const READY_WITHIN = 400;
+/** The old view stays until the new one has its text, then one fades into the other. Nothing flashes in between. */
+function smoothly(change: () => void) {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  document.startViewTransition(async () => {
+    change();
+    const until = Date.now() + READY_WITHIN;
+    // Not by frames: the browser draws none until this is done.
+    do await new Promise((r) => setTimeout(r, 16));
+    while (Date.now() < until && document.querySelector("#main .stale, #main [data-opening]"));
+  });
 }
 /** Asks for the folder. */
 export const newChat = () => show("newchat");
@@ -271,9 +289,15 @@ const inField = (e: KeyboardEvent) =>
 export const SHORTCUTS: Shortcut[] = [
   {
     keys: "Ctrl+;",
-    what: "Leave the terminal or text field, and label everything to press it by key. Twice: back to typing",
+    what: "Then one key for everything, listed below. Twice: back to typing",
     test: escapes,
-    run: (e) => !e.repeat && toggleHints(),
+    run: (e) => !e.repeat && prefix(),
+  },
+  {
+    keys: "Ctrl+0",
+    what: "Search tabs, terminals and chats together. Then Enter: back to the tab before",
+    test: (e) => plain(e, "C", "Digit0"),
+    run: (e) => !e.repeat && show((o) => (o === "tabs" ? null : "tabs")),
   },
   { keys: "Arrows", what: "To the nearest button, row or field on that side. Enter presses it", test: () => false, run: () => {} },
   {
@@ -331,7 +355,252 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: "Ctrl+Shift+B", what: "Collapse the sidebar", test: (e) => plain(e, "CS", "KeyB"), run: toggleRail },
   { keys: "Ctrl+Shift+/", what: "All shortcuts", test: (e) => plain(e, "CS", "Slash"), run: () => show((o) => (o === "cheat" ? null : "cheat")) },
 ];
-const OVERLAYS = new Set(["Ctrl+;", "Ctrl+Shift+P", "Ctrl+Shift+G", "Ctrl+Shift+/"]);
+const OVERLAYS = new Set(["Ctrl+;", "Ctrl+0", "Ctrl+Shift+P", "Ctrl+Shift+G", "Ctrl+Shift+/"]);
+
+// ------------------------------------------------------------ tabs in the order of use
+
+const USED = new Map<string, string[]>();
+const tabsNow = (s = getState()) => windowsOf(s.data[s.pc ?? ""]?.tmux);
+/** The tab that is on the screen, as terminal or as chat. */
+export function tabInView(): string | null {
+  const s = getState();
+  if (s.screen === "terminal") return currentWindow()?.id ?? null;
+  const pane = onChats() && s.data[s.pc ?? ""]?.chats?.find((c) => c.id && c.id === s.chat)?.pane;
+  return (pane && tabsNow(s).find((w) => w.panes.some((p) => p.id === pane))?.id) || null;
+}
+export const usedTabs = () => USED.get(getState().pc ?? "") ?? [];
+onChange(() => {
+  const s = getState();
+  // The chosen tab has just closed. tmux names another one, but nobody has looked at that yet.
+  const chosen = s.window[s.pc ?? ""];
+  if (s.screen === "terminal" && chosen && !tabsNow(s).some((w) => w.id === chosen)) return;
+  const id = tabInView();
+  if (id) USED.set(getState().pc ?? "", visited(usedTabs(), id));
+});
+/** As it was seen on this screen, or with `other` the other way. A tab without a chat is always a terminal. */
+export function openTab(id: string, other = false) {
+  const s = getState();
+  const w = tabsNow(s).find((x) => x.id === id);
+  if (!w) return toast("This tab has closed");
+  // It lies over everything.
+  if (s.file !== null) setState({ file: null, around: [] });
+  const chats = s.data[s.pc ?? ""]?.chats ?? [];
+  const pane = s.pane[`${s.pc} ${id}`];
+  const mine = chats.filter((c) => c.id && w.panes.some((p) => p.id === c.pane));
+  const chat = mine.find((c) => c.pane === pane) ?? mine[0];
+  if (chat && onChats() !== other) {
+    // A chat that opens takes the keyboard only when nothing else has it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (onChats() && chat.id === s.chat) document.querySelector<HTMLElement>(".tbox textarea")?.focus();
+    return showChat(chat);
+  }
+  const show = pane && w.panes.some((p) => p.id === pane) ? pane : (w.panes.find((p) => p.active) ?? w.panes[0])?.id;
+  if (show) showPane(show);
+}
+function lastTab() {
+  const here = tabInView();
+  const to = inOrder(tabsNow().filter((w) => usedTabs().includes(w.id) && w.id !== here), usedTabs(), here)[0];
+  if (to) openTab(to.id);
+  else toast("No other tab was open before");
+}
+
+// ------------------------------------------------------------ the prefix: one key for everything
+
+let waits = false;
+/** The key that ended the prefix. */
+let held: string | null = null;
+/** Where the keyboard was. */
+let from: HTMLElement | null = null;
+export function placeNow(): Place {
+  const s = getState();
+  if (onChats()) return "chat";
+  return s.screen === "terminal" ? "terminal" : "other";
+}
+function prefix() {
+  // Behind a dialog nothing may happen, so there the keys are those of what it shows.
+  if (hintsOpen() || document.querySelector("dialog[open]")) return toggleHints();
+  const at = document.activeElement;
+  from = at instanceof HTMLElement && at !== document.body ? at : null;
+  // At once, so that the browser's own keys such as Ctrl+L work from here on.
+  from?.blur();
+  waits = true;
+  show("keys");
+  addEventListener("blur", away);
+  addEventListener("pointerdown", pointed, true);
+}
+const pointed = (e: PointerEvent) => !(e.target instanceof Element && e.target.closest("#keylist")) && leavePrefix();
+/** To another window. Back here the keyboard is where it was. */
+function away() {
+  leavePrefix();
+  focusBack();
+}
+function leavePrefix() {
+  waits = false;
+  removeEventListener("blur", away);
+  removeEventListener("pointerdown", pointed, true);
+  show((o) => (o === "keys" ? null : o));
+}
+const focusBack = () => from?.isConnected && from.focus({ preventScroll: true });
+/** True when the key belongs to the prefix. */
+function prefixKey(e: KeyboardEvent): boolean {
+  if (!waits) {
+    // Still held down from the command: it must not be typed.
+    if (e.repeat && held === e.code) return true;
+    held = null;
+    return false;
+  }
+  if (isModifier(e.key)) return false;
+  if (escapes(e)) {
+    // Still held down.
+    if (e.repeat) return true;
+    leavePrefix();
+    focusBack();
+    return true;
+  }
+  // The browser's or the app's own, such as Ctrl+L or Ctrl+Shift+P.
+  if (e.ctrlKey || e.altKey || e.metaKey) {
+    leavePrefix();
+    // This key is already on its way to the page, so what gets the keyboard back does not see it.
+    focusBack();
+    return false;
+  }
+  held = e.code;
+  const does = doesOf(e, placeNow());
+  if (does) runKey(does.does, does.n, does.way);
+  else {
+    leavePrefix();
+    focusBack();
+    if (e.key !== "Escape") toast(`${e.key.length === 1 ? `“${e.key}”` : e.key} does nothing here`);
+  }
+  return true;
+}
+const press = (selector: string, otherwise: string) => {
+  const el = document.querySelector<HTMLButtonElement>(selector);
+  if (el && !el.disabled) el.click();
+  else toast(otherwise);
+};
+let lastLeft: Left = "files";
+onChange(() => {
+  const { left } = getState();
+  if (left) lastLeft = left;
+});
+/** A phone shows one part of the chat at a time. */
+const showPart = (part: string) => dispatchEvent(new CustomEvent("deskroost-part", { detail: part }));
+const DOCK = ".tdock .xterm-helper-textarea";
+const inDock = () => !!from?.closest(".tdock");
+function shutDock() {
+  setDock({ open: false });
+  toBox();
+}
+function intoDock() {
+  if (getState().phone) return showPart(document.querySelector(".tcover .tdock") ? "chat" : "terminal");
+  if (!dockedNow().length) return void addDocked().then((made) => made && later(DOCK));
+  setDock({ open: true });
+  later(DOCK);
+}
+/** Shows it and goes into it. */
+function toLeft(left: Left) {
+  if (getState().phone && (left === "files" || left === "changes")) return showPart(left);
+  setLeft(left);
+  later(".tside [aria-current=true][data-row]", ".tside [data-row]:not(:disabled)");
+}
+/** From one part of the chat to the one beside it. */
+function toPart(way: Way) {
+  const inside = (selector: string) => !!from?.closest(selector);
+  if (way === "down" && inDock()) return;
+  if (way === "down" && dockNow().open) later(DOCK);
+  else if (way === "up" && inDock()) toBox();
+  else if (way === "up") document.querySelector<HTMLElement>(inside(".tbox") ? ".tscroll" : '.ptab[aria-selected="true"]')?.focus();
+  else if (way === "down" || inside(way === "left" ? ".tdoc" : ".tside,.tlist,.tparts")) toBox();
+  else if (way === "left") {
+    if (!getState().left) setLeft(lastLeft);
+    later(".tside [data-row], .tlist input");
+  } else if (docsNow().paths.length) {
+    if (docsNow().hidden) toggleDoc();
+    later(".tdoc .fvtext", ".tdoc .dtab [aria-current=true]");
+  } else toast("No file is open beside this chat");
+}
+const RUN: Record<Does, (n: number, way: Way) => void> = {
+  tabs: () => show("tabs"),
+  number: (n) => (onChats() ? goChat : goTab)(n),
+  next: () => (onChats() ? stepChat : stepWindow)(1),
+  previous: () => (onChats() ? stepChat : stepWindow)(-1),
+  last: lastTab,
+  waiting: waitingOrSay,
+  new: () => (onChats() ? newChat() : void newTab()),
+  choose: () => show("newterm"),
+  close: () => {
+    const s = getState();
+    if (!onChats()) return closeThisTab();
+    const c = s.data[s.pc ?? ""]?.chats?.find((x) => x.id && x.id === s.chat);
+    if (c) askToEnd({ kind: "chat", pid: c.pid, name: chatName(c) });
+    else toast("This chat is not running");
+  },
+  swap: swapView,
+  running: () => dispatchEvent(new Event("deskroost-running")),
+  left: () => (getState().phone ? toast("On a phone the parts are in the row at the top") : setLeft(getState().left ? null : lastLeft)),
+  files: () => toLeft("files"),
+  changes: () => toLeft("changes"),
+  doc: toggleDoc,
+  next_doc: () => stepDoc(1),
+  previous_doc: () => stepDoc(-1),
+  mention: () => {
+    const { paths, at } = docsNow();
+    const s = getState();
+    const cwd = s.data[s.pc ?? ""]?.chats?.find((c) => c.id && c.id === s.chat)?.cwd ?? "";
+    if (paths[at] === undefined) toast("No file is open beside this chat");
+    else tellClaude(paths[at], cwd);
+  },
+  flip: flipDoc,
+  // Among the tabs, from where the arrows go on.
+  leave: () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.querySelector<HTMLElement>('.ptab[aria-selected="true"]')?.focus();
+  },
+  grow: () => (inDock() ? setDock({ large: !dockNow().large }) : growDoc()),
+  close_doc: () => {
+    if (!inDock()) {
+      closeDoc();
+      if (!docsNow().paths.length) toBox();
+      return;
+    }
+    const now = shownIn(dockedNow(), dockNow());
+    // The others are splits of the chat's own tab. They go on, only the panel closes.
+    if (now?.own) void closeTab(now.window);
+    else shutDock();
+  },
+  dock: () => (dockNow().open && inDock() ? shutDock() : intoDock()),
+  dock_new: () => void addDocked().then((made) => made && (getState().phone ? showPart("terminal") : later(DOCK))),
+  dock_next: () => {
+    stepDocked(1);
+    later(DOCK);
+  },
+  chats: () => {
+    if (getState().phone) return go("chats");
+    setLeft("chats");
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".tlist input")?.focus());
+  },
+  write: toBox,
+  side: (_, way) => (placeNow() === "terminal" ? toSplit(way) : onChats() ? toPart(way) : arrowFrom(from, way)),
+  next_split: () => stepPane(1),
+  zoom,
+  close_split: closeThisSplit,
+  split: () => void split(false),
+  below: () => void split(true),
+  mode: () => press(".tmode", "Claude shows a question. Answer it first"),
+  model: () => press("[data-model]", "Claude shows a question. Answer it first"),
+  stop: () => press(".tstop", "Claude is not working, or your message is not sent yet"),
+  find: () => dispatchEvent(new Event("deskroost-find")),
+  commands: () => show("palette"),
+  screens: () => show("goto"),
+  labels: toggleHints,
+  help: () => show("cheat"),
+};
+export function runKey(does: Does, n = 0, way: Way = "left") {
+  leavePrefix();
+  focusBack();
+  RUN[does](n, way);
+}
 
 // ------------------------------------------------------------ tmux keys
 
@@ -350,14 +619,7 @@ function arm(chord: string | null) {
   mark.textContent = `${chordName(chord)} …  c new · z zoom · s v split · x close · n p tab · ? all`;
   document.body.append(mark);
 }
-/** Where the prefix, then Tab goes back to. */
-let [here, before]: (string | null)[] = [null, null];
-onChange(() => {
-  const w = currentWindow()?.id ?? null;
-  if (w && w !== here) [here, before] = [w, here];
-});
 function act(a: Act) {
-  const w = currentWindow();
   if (a.do === "tab") void newTab();
   else if (a.do === "split" || a.do === "below") void split(a.do === "below");
   else if (a.do === "zoom") zoom();
@@ -366,18 +628,43 @@ function act(a: Act) {
   else if (a.do === "next" || a.do === "previous") stepWindow(a.do === "next" ? 1 : -1);
   else if (a.do === "next_split") stepPane(1);
   else if (a.do === "number") goTab(a.n);
-  else if (a.do === "list") show("palette");
+  else if (a.do === "list") show("tabs");
   else if (a.do === "help") show("cheat");
   else if (a.do === "send") document.activeElement?.dispatchEvent(new Event("deskroost-ctrl-a"));
   else if (a.do === "leave") (document.activeElement as HTMLElement | null)?.blur();
-  else if (a.do === "last") {
-    const s = getState();
-    if (before && windowsOf(s.data[s.pc ?? ""]?.tmux).some((x) => x.id === before)) selectWindow(before);
-  } else if (a.do === "side") {
-    const from = w?.panes.find((p) => p.id === currentPane());
-    const to = from && w && beside(from, w.panes, a.way);
-    if (to) selectPane(to.id);
-  }
+  else if (a.do === "last") lastTab();
+  else if (a.do === "side") toSplit(a.way);
+}
+const PANEL_KEYS: Record<string, Act["do"]> = {
+  "Ctrl+Shift+Enter": "split",
+  "Ctrl+Shift+\\": "below",
+  "Ctrl+Shift+Z": "zoom",
+  "Ctrl+Shift+W": "close_split",
+  "Ctrl+Shift+Q": "close_split",
+  "Ctrl+O": "next_split",
+  "Ctrl+Q": "previous",
+};
+/** The same keys with the keyboard in a terminal below a chat. The splits of the terminal screen are not in view there. */
+function actBelow(what: Act["do"], n = 0, way: Way = "left") {
+  from = document.activeElement as HTMLElement | null;
+  if (what === "tab" || what === "split" || what === "below") RUN.dock_new(0, way);
+  else if (what === "zoom") RUN.grow(0, way);
+  else if (what === "close_split" || what === "close_tab") RUN.close_doc(0, way);
+  else if (what === "next" || what === "next_split" || what === "previous") {
+    stepDocked(what === "previous" ? -1 : 1);
+    later(DOCK);
+  } else if (what === "number") goChat(n);
+  else if (what === "leave") toBox();
+  else if (what === "side") toPart(way);
+  else return false;
+  return true;
+}
+const isBelow = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest(".tdock");
+function toSplit(way: Way) {
+  const w = currentWindow();
+  const from = w?.panes.find((p) => p.id === currentPane());
+  const to = from && w && beside(from, w.panes, way);
+  if (to) selectPane(to.id);
 }
 /** True when the key belongs to the prefix. Only terminals have one, and twice cancels it. */
 function tmuxKey(e: KeyboardEvent): boolean {
@@ -385,7 +672,7 @@ function tmuxKey(e: KeyboardEvent): boolean {
   const prefix = !e.metaKey && getState().look.prefixes.includes(chordOf(e));
   if (!armed) {
     // A normal terminal has no tmux, so the keys are the shell's.
-    if (!prefix || !inTerminal || e.repeat || isNormal(currentWindow()?.id)) return false;
+    if (!prefix || !inTerminal || e.repeat || (!isBelow(e) && isNormal(currentWindow()?.id))) return false;
     arm(chordOf(e));
     return true;
   }
@@ -396,7 +683,7 @@ function tmuxKey(e: KeyboardEvent): boolean {
   if (prefix) return true;
   if (!inTerminal) return false;
   const a = actOf(e);
-  if (a) act(a);
+  if (a && !(isBelow(e) && actBelow(a.do, a.do === "number" ? a.n : 0, a.do === "side" ? a.way : "left"))) act(a);
   return true;
 }
 
@@ -433,7 +720,7 @@ export function handleKey(e: KeyboardEvent): boolean {
     record(e);
     return true;
   }
-  if (tmuxKey(e)) {
+  if (prefixKey(e) || tmuxKey(e)) {
     e.preventDefault();
     e.stopImmediatePropagation();
     return true;
@@ -454,6 +741,9 @@ export function handleKey(e: KeyboardEvent): boolean {
   if (document.querySelector("dialog[open]") && !OVERLAYS.has(hit.keys)) return false;
   e.preventDefault();
   e.stopPropagation();
-  hit.run(e);
+  const below = isBelow(e) ? PANEL_KEYS[hit.keys] : undefined;
+  if (below) {
+    if (!e.repeat) actBelow(below);
+  } else hit.run(e);
   return true;
 }

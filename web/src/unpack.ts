@@ -33,7 +33,7 @@ export class Unpacker {
 
   add(packed: ArrayBuffer) {
     // A failure shows in `read` as well.
-    this.writer.write(packed).catch(() => {});
+    this.writer.write(new Uint8Array(packed)).catch(() => {});
   }
 
   private async read(from: ReadableStreamDefaultReader<Uint8Array>) {

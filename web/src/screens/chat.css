@@ -1,6 +1,8 @@
 /* one Claude chat as text */
-.talk{display:grid;grid-template-columns:clamp(220px,21vw,310px) minmax(0,1fr);height:100%;min-height:0}
-html.phone .talk{grid-template-columns:minmax(0,1fr)}
+.talk{display:grid;grid-template-columns:44px minmax(0,1fr);flex:1;min-height:0} .talk.listed{grid-template-columns:44px clamp(220px,21vw,310px) minmax(0,1fr)}
+.tparts{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;border-right:1px solid var(--bd)} .tparts .btn{position:relative;width:34px;min-width:34px;height:34px;color:var(--mut)} .tparts .btn[aria-pressed=true]{background:var(--s2);color:var(--fg)}
+.tpn{position:absolute;right:-3px;top:-3px;min-width:16px;padding:0 4px;border-radius:9px;background:var(--blue);color:var(--on);font-size:11px;line-height:16px;text-align:center}
+html.phone .talk,html.phone .talk.listed{grid-template-columns:minmax(0,1fr)}
 .tlist{border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
 .tlist header{display:flex;gap:8px;padding:12px}
 .tlrows{flex:1;overflow:auto;padding:0 8px 12px} .tlrows p{padding:8px}
@@ -104,10 +106,11 @@ html.phone .tfoot{padding:0 8px 4px;gap:2px}
 html.phone .tbox textarea{padding:8px 12px 0;line-height:1.4} html.phone .ttools{padding:0 4px 4px;gap:0} html.phone .ttools .btn,html.phone .tctx{height:38px} html.phone .ttools .btn.icon{width:44px}
 html.phone .tsteps{gap:0} html.phone .tnow{gap:2px} html.phone .tnow>pre,html.phone .tbody{margin-bottom:6px} html.phone .tmoreof svg.ic{width:12px;height:12px} html.phone .tsec svg.ic,html.phone .tgroup svg.ic{width:14px;height:14px}
 /* What runs beside the chat. */
-.tduo{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-width:0;min-height:0} .tduo.beside{grid-template-columns:minmax(0,1fr) auto}
-.tside{position:relative;min-height:0;max-width:60vw;border-left:1px solid var(--bd);display:flex;flex-direction:column;z-index:4} .tsidein{flex:1;overflow:auto;overscroll-behavior:contain;padding:8px;min-height:0}
-.tduo:not(.beside)>.tside{position:absolute;top:54px;right:8px;bottom:108px;max-width:calc(100% - 16px);background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r2);box-shadow:var(--shadow)} .tsidescrim{position:absolute;inset:0;z-index:3}
-.tedge{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none;z-index:1;outline:none} .tedge::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;transition:background-color var(--t1)} .tedge:hover::after,.tedge:active::after,.tedge:focus-visible::after{background:var(--blue)}
+.tduo{position:relative;display:flex;min-width:0;min-height:0} .tside{flex:none}
+.tmid{position:relative;flex:1;display:flex;min-width:0;min-height:0;container-type:inline-size} .tmid>.tconv{flex:1}
+.tside{position:relative;min-height:0;max-width:60vw;border-right:1px solid var(--bd);display:flex;flex-direction:column;z-index:4} .tsidein{flex:1;overflow:auto;overscroll-behavior:contain;padding:8px;min-height:0}
+.tduo:not(.beside)>.tside{position:absolute;top:8px;left:8px;bottom:8px;max-width:calc(100% - 16px);background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r2);box-shadow:var(--shadow)} .tsidescrim{position:absolute;inset:0;z-index:3}
+.tedge{position:absolute;right:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none;z-index:1;outline:none} .tedge::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;transition:background-color var(--t1)} .tedge:hover::after,.tedge:active::after,.tedge:focus-visible::after{background:var(--blue)}
 .tsec{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:0 8px;border-radius:6px;text-align:left;color:var(--mut);font-size:var(--fs2);font-weight:600;font-variant-numeric:tabular-nums} .tsec:hover{background:var(--s2);color:var(--fg)} .tsec svg.ic{width:14px;height:14px;transition:transform var(--t1)} .tsec[aria-expanded=true] svg.ic{transform:rotate(90deg)}
 .tside ul{list-style:none;margin:0 0 10px;padding:0} .tside li{display:flex;align-items:center;min-width:0;border-radius:var(--r)} .tside li:hover{background:var(--s2)} .tside .here{background:var(--s3)}
 .tside .trow{display:flex;flex:1;min-width:0;padding:6px 8px;border-radius:var(--r);text-align:left;color:var(--fg)} .tside .trow .two{display:grid;min-width:0;flex:1} .tside small{color:var(--mut);font-size:var(--fs2);font-variant-numeric:tabular-nums} .tside .tring,.tside .tbullet{align-self:flex-start;margin:7px 10px 0 2px} .tside .here .tring{background:var(--fg);box-shadow:none}
@@ -117,3 +120,33 @@ html.phone .tduo>.tside{inset:auto 0 0;width:auto;max-width:none;border-width:1p
 html.phone .tedge{position:static;flex:none;width:auto;height:28px;cursor:row-resize;display:grid;place-items:center} html.phone .tedge::after{position:static;width:44px;height:4px;border-radius:9px;background:var(--bd2)}
 html.phone .tsidein{padding:0 8px 8px} html.phone .tsec{min-height:40px} html.phone .tside .trow{min-height:44px;align-items:center} html.phone .tside .tring,html.phone .tside .tbullet{align-self:center;margin-top:0} html.phone .tside li>.btn{opacity:1;width:44px;height:44px;margin:0} html.phone .tside .tmoreag{min-height:40px}
 html.phone .tchip{padding:0 8px;min-width:44px;gap:6px} html.phone .task{max-height:52dvh;padding:12px}
+/* One file beside the messages. Without room for both it lies over them. */
+.tdoc{position:relative;flex:none;max-width:calc(100% - 360px);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--bd);background:var(--bg)} .tdoc>.tedge{right:auto;left:-5px}
+.tdoc.large{position:absolute;inset:0;width:auto!important;max-width:none;z-index:3;border:0} .tdoc.large>.tedge{display:none}
+@container (max-width:819px){.tdoc{position:absolute;inset:0;width:auto!important;max-width:none;z-index:3;border:0} .tdoc>.tedge{display:none}}
+.dtabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:6px 8px 0;flex:none} .dtab{display:flex;align-items:center;flex:none;border-radius:7px;color:var(--mut);font-size:var(--fs2)} .dtab:hover{background:var(--s1)} .dtab[data-on]{background:var(--s2);color:var(--fg)}
+.dtab>button:first-child{height:30px;padding:0 4px 0 10px;max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .dx{width:24px;height:30px;display:grid;place-items:center;color:var(--mut)} .dx:hover{color:var(--fg)} .dx svg.ic{width:12px;height:12px}
+.dhead{display:flex;align-items:center;gap:4px;padding:4px 8px 6px 18px;border-bottom:1px solid var(--bd);flex:none;min-width:0} .dhead .seg button{height:26px;padding:0 10px;font-size:var(--fs2)} .dhead .btn{height:32px;font-size:var(--fs2)} .dhead .btn.icon{width:32px;min-width:32px} .dhead small{font-family:var(--mono)}
+.tmid:has(>.tdoc) .ttools{gap:0;padding-inline:4px} .tmid:has(>.tdoc) .ttools .btn:not(.icon){padding-inline:8px;min-width:0}
+.tdoc .md{font-size:var(--fs)} .tdoc .fvbody .empty{align-self:center}
+.gdiff{font:var(--fs2)/1.55 var(--mono);tab-size:4;padding:6px 0 30px} .gline{display:grid;grid-template-columns:5ch 5ch 2ch minmax(0,1fr);padding-right:12px} .gline>.num{color:var(--mut);text-align:right;padding-right:1ch;user-select:none} .gline>span:nth-child(3){text-align:center;user-select:none} .gline code{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.gline.add{background:color-mix(in srgb,var(--green) 15%,transparent)} .gline.add>span:nth-child(3){color:var(--green)} .gline.del{background:color-mix(in srgb,var(--red) 15%,transparent)} .gline.del>span:nth-child(3){color:var(--red)} .gpart{padding:5px 12px 5px 12ch;margin:6px 0 2px;color:var(--mut);background:var(--s1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Files and changes in the bar at the left. */
+.whead{display:flex;align-items:center;padding:0 0 2px 8px} .whead h2{font-size:var(--fs);font-weight:600} .whead .btn{width:30px;min-width:30px;height:30px;color:var(--mut)} .whead svg.ic{width:14px;height:14px}
+.wbranch{display:flex;gap:10px;padding:0 8px 8px;font:var(--fs2) var(--mono)}
+.wrows{display:grid;grid-template-columns:minmax(0,1fr)} .wrow{display:flex;align-items:center;gap:7px;min-height:28px;padding:0 8px;border-radius:6px;text-align:left;min-width:0;color:var(--fg)} .wrow:hover{background:var(--s2)} .wrow[aria-current=true]{background:var(--s3)} .wrow:disabled{color:var(--mut);cursor:default}
+.wrow svg.ic{flex:none;width:14px;height:14px;color:var(--mut)} .wrow[aria-expanded=true] svg.ic{transform:rotate(90deg)} .wrow.dim:not([aria-current]){color:var(--fg2)} .wrow>.ell:not(small):not(.grow){flex:0 1 auto} .wrow small{color:var(--mut);font-size:var(--fs2)}
+.wmark{flex:none;width:14px;text-align:center;font:600 var(--fs2) var(--mono)} .wdot{flex:none;width:6px;height:6px;margin-right:4px;border-radius:50%;background:var(--amber)} .wcount{flex:none;font-size:var(--fs2)} .wempty{font-size:var(--fs2);padding-block:4px}
+/* Terminals below the messages. */
+.tcol{position:relative;flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.tdockbar{display:flex;align-items:center;gap:8px;flex:none;height:30px;padding:0 14px;border-top:1px solid var(--bd);color:var(--fg2);font-size:var(--fs2);text-align:left} .tdockbar:hover{background:var(--s1);color:var(--fg)} .tdockbar svg.ic{width:13px;height:13px}
+.tdock{position:relative;flex:none;display:flex;flex-direction:column;max-height:calc(100% - 220px);min-height:0;border-top:1px solid var(--bd);background:var(--bg)} .tdock.large{position:absolute;inset:0;height:auto!important;max-height:none;z-index:4;border:0} .tdock.large>.dedge{display:none}
+.dedge{position:absolute;left:0;right:0;top:-5px;height:10px;cursor:row-resize;touch-action:none;z-index:2;outline:none} .dedge::after{content:"";position:absolute;left:0;right:0;top:4px;height:2px;transition:background-color var(--t1)} .dedge:hover::after,.dedge:active::after,.dedge:focus-visible::after{background:var(--blue)}
+.dockhead{display:flex;align-items:center;gap:2px;padding:0 8px 4px 0;flex:none} .dockhead .dtabs{flex:0 1 auto;min-width:0;padding:4px 4px 0 8px} .dockhead .btn{width:30px;min-width:30px;height:30px;color:var(--mut)} .dockhead .btn svg.ic{width:14px;height:14px} .dockhead .dtab>button:first-child:last-child{padding-right:10px}
+.tdock .panes.free .pane{outline:0} .tdock .xt{overflow:auto;scrollbar-width:thin}
+/* A phone shows one part at a time. */
+html.phone .tdoc>.tedge{display:none}
+.tpick{display:flex;gap:4px;padding:4px 8px;border-bottom:1px solid var(--bd);flex:none;overflow-x:auto;scrollbar-width:none} .tpick button{flex:1 0 auto;height:44px;padding:0 10px;border-radius:9px;color:var(--mut);font-size:var(--fs2)} .tpick [aria-pressed=true]{background:var(--s2);color:var(--fg);font-weight:600}
+.tcover{position:absolute;inset:0;z-index:2;overflow:auto;overscroll-behavior:contain;padding:8px;background:var(--bg)} html.phone .wrow{min-height:44px} html.phone .whead .btn,html.phone .dhead .btn.icon,html.phone .dockhead .btn{width:44px;min-width:44px;height:44px} html.phone .dhead{padding-left:12px} html.phone .dhead .seg button,html.phone .dhead .btn,html.phone .dtab>button:first-child{height:44px} html.phone .dx{width:44px;height:44px}
+/* Found with the prefix, then slash. */
+::highlight(found){background:color-mix(in srgb,var(--amber) 35%,transparent)} ::highlight(found-now){background:var(--amber);color:var(--bg)}

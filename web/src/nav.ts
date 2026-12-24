@@ -143,6 +143,11 @@ export function arrowInHints(e: KeyboardEvent): boolean {
 }
 
 let before = -1000;
+/** One step from where the keyboard was, also from a terminal. */
+export function arrowFrom(from: HTMLElement | null, way: Way) {
+  const el = from?.closest<HTMLElement>(".xt") ?? from ?? last;
+  move(el && usable(el) ? el : null, way, false);
+}
 /** After everything else on the page had the key. */
 export function arrowKeys(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;

@@ -47,6 +47,8 @@ struct Link {
     /// Tells this link from a later one of the same PC.
     serial: u64,
     address: String,
+    /// Questions newer than this would make it hang up.
+    knows: u32,
     lanes: Arc<Lanes>,
     last_stream: u32,
     last_request: u64,
@@ -58,6 +60,15 @@ struct Link {
 }
 
 impl Link {
+    fn can_read(&self, req: &AgentReq) -> Result<(), ApiError> {
+        if req.since() > self.knows {
+            return Err(ApiError::Unavailable(
+                "DeskRoost on this PC is too old for this. Update it there".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn ask(&mut self, req: AgentReq) -> Waiting {
         self.last_request += 1;
         let request = self.last_request;
@@ -356,6 +367,7 @@ impl Routing {
         pc: &PcId,
         os: String,
         address: String,
+        knows: u32,
         now: i64,
         lanes: Arc<Lanes>,
     ) -> Option<(u64, Option<String>)> {
@@ -375,6 +387,7 @@ impl Routing {
         entry.link = Some(Link {
             serial,
             address,
+            knows,
             lanes,
             last_stream: 0,
             last_request: 0,
@@ -567,6 +580,7 @@ impl Routing {
         }
         let entry = s.pcs.get_mut(pc).ok_or_else(|| unknown_pc(pc))?;
         let link = entry.link.as_mut().ok_or(ApiError::Offline)?;
+        link.can_read(&req)?;
         if link.waiting.len() >= self.t.max_requests_per_pc {
             return Err(ApiError::Unavailable("this PC is busy".into()));
         }
@@ -584,6 +598,7 @@ impl Routing {
             let mut s = self.lock();
             let entry = s.pcs.get_mut(pc).ok_or_else(|| unknown_pc(pc))?;
             let link = entry.link.as_mut().ok_or(ApiError::Offline)?;
+            link.can_read(&req)?;
             if link.waiting.len() >= self.t.max_requests_per_pc / 2 {
                 return Err(ApiError::Unavailable("this PC is busy".into()));
             }

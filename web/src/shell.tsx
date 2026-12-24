@@ -219,7 +219,7 @@ export function StatusBar() {
       </span>
       <span className="grow" />
       <button onClick={() => openOverlay("cheat")}>
-        Go anywhere <kbd>{chordName(useApp((s) => s.look.labels[0]) ?? "")}</kbd> Shortcuts <kbd>Ctrl+Shift+/</kbd>
+        All keys <kbd>{chordName(useApp((s) => s.look.labels[0]) ?? "")}</kbd> Shortcuts <kbd>Ctrl+Shift+/</kbd>
       </button>
     </footer>
   );

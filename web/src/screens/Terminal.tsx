@@ -1,19 +1,17 @@
 import type { Terminal as Xterm } from "@xterm/xterm";
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PaneLink } from "../hub";
-import { closeThisSplit, closeThisTab, newTab, openOverlay, split, zoom } from "../keys";
+import { split, zoom } from "../keys";
 import { StartTerminal } from "../NewTerminal";
-import type { Chat, ChatState, PaneId, Size, TmuxPane, TmuxTree, TmuxWindow } from "../proto";
-import { chatHere,
+import type { Chat, PaneId, Size, TmuxPane, TmuxTree, TmuxWindow } from "../proto";
+import {
+  chatHere,
   currentPane,
   currentWindow,
   getState,
   hub,
   isNormal,
-  NORMAL,
-  seenAsChat,
   selectPane,
-  setAsChat,
   selectWindow,
   stepPane,
   currentText,
@@ -26,9 +24,9 @@ import { chatHere,
   usePcData,
   windowsOf,
 } from "../state";
-import { chatName, Dialog, DialogHead, duration, Icon, MARK_TEXT, shortPath, StateMark, toast } from "../ui";
-import { ChatHere } from "./Chat";
-import { closeSplit, closeTab, Ending } from "./ending";
+import { duration, Icon, shortPath, StateMark, toast } from "../ui";
+import { Tabs } from "../Tabs";
+import { closeSplit, Ending } from "./ending";
 import { find } from "./find";
 import { neighbour } from "./programs";
 import { cellSize, createTerm, fitText, keyBytes, type Mod, type PaneTerm, themeFromPage, trustKeys, waitForPause } from "./term";
@@ -44,15 +42,6 @@ const SETTLE = 900;
 /** Text does not shrink below this by itself on a phone, the pane scrolls sideways instead. */
 const MIN_PHONE = 9;
 const MIN_DESK = 6;
-
-const URGENT: ChatState[] = ["waiting", "running", "idle", "unknown"];
-/** The chat that matters most in a tab. */
-export function chatOf(w: TmuxWindow, chats: Chat[] | null): Chat | null {
-  const here = chats?.filter((c) => w.panes.some((p) => p.id === c.pane)) ?? [];
-  return here.sort((a, b) => URGENT.indexOf(a.state) - URGENT.indexOf(b.state))[0] ?? null;
-}
-/** tmux names a window after its program, so most would be called "claude". */
-export const tabName = (w: TmuxWindow, chat: Chat | null) => (chat ? chatName(chat) : w.name || "shell");
 
 /**
  * The tab in view, kept in view. tmux moves its own active window and pane whenever another terminal
@@ -102,120 +91,24 @@ export function Terminal() {
   const link = useApp((s) => s.link);
   const { tmux, chats } = usePcData();
   const w = useSteadyWindow(pc?.id, tmux);
-  const [menu, setMenu] = useState<{ window: string; at: HTMLElement } | null>(null);
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    strip.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [w?.id]);
-  const tabs = windowsOf(tmux);
   const here = useApp((s) => chatHere(s));
-  const asChat = useApp(seenAsChat);
   const phone = useApp((s) => s.phone);
   return (
     <>
       <Find />
-      <div className="tabrow">
-        <div className="ptabs" role="tablist" aria-label="Tabs" ref={strip}>
-          {(tmux?.sessions ?? []).map((session) => (
-            <div className={`tgroup ${session.id === NORMAL ? "normal" : ""}`} role="presentation" key={session.id}>
-              <span className="tglabel" title={session.id === NORMAL ? "Normal terminals, without tmux" : `tmux session ${session.name}`}>
-                <i>{session.id === NORMAL ? "SH" : "TM"}</i>
-                <span>{session.name}</span>
-              </span>
-              {session.windows.map((t) => {
-                const i = tabs.indexOf(t);
-            const chat = chatOf(t, chats);
-            const name = tabName(t, chat);
-            return (
-              <button
-                key={t.id}
-                className={`ptab ${chat?.state ?? ""}`}
-                role="tab"
-                data-key={i < 9 ? i + 1 : undefined}
-                aria-selected={t.id === w?.id}
-                title={`${name}${chat ? ` · ${MARK_TEXT[chat.state]}` : ""}${i < 9 ? ` · Ctrl+${i + 1}` : ""}`}
-                aria-keyshortcuts="Delete"
-                onClick={() => selectWindow(t.id)}
-                onKeyDown={(e) => e.key === "Delete" && void closeTab(t.id)}
-                // Else Linux pastes the selected text into the terminal, and the page starts to scroll.
-                onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-                onMouseUp={(e) => e.button === 1 && e.preventDefault()}
-                onAuxClick={(e) => {
-                  if (e.button !== 1) return;
-                  e.preventDefault();
-                  void closeTab(t.id);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setMenu({ window: t.id, at: e.currentTarget });
-                }}
-              >
-                <span className="ix">{i + 1}</span>
-                {chat && <StateMark state={chat.state} />}
-                <span>{name}</span>
-                <span
-                  className="tx"
-                  aria-hidden="true"
-                  title={`Close this tab${t.id === w?.id ? " (Ctrl+Shift+Q)" : ""}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void closeTab(t.id);
-                  }}
-                >
-                  <Icon name="x" />
-                </span>
-              </button>
-            );
-              })}
-            </div>
-          ))}
-        </div>
-        <div className="plus">
-          <button className="btn" aria-label="New tab" title="New tab of the same kind, in the same folder (Ctrl+Shift+T)" disabled={!pc?.online || !tmux} onClick={() => void newTab()}>
-            <Icon name="plus" />
-          </button>
-          <button className="btn" id="newterm" data-key="N" aria-label="Choose what to open" aria-haspopup="dialog" title="Choose what to open, and where (Ctrl+; then N)" disabled={!pc?.online || !tmux} onClick={() => openOverlay("newterm")}>
-            <Icon name="chevd" />
-          </button>
-        </div>
-        <div className="tools">
-          {w && here && phone && (
-            <button className="btn swap" data-key="W" onClick={() => setAsChat(!asChat)}>
-              {asChat ? "Terminal" : "Chat"}
+      <Tabs view="terminal" w={w} hasChat={!!w && !!here}>
+        {!phone && !isNormal(w?.id) && (
+          <>
+            <button className="btn" aria-label="Split side by side" title="Split side by side (Ctrl+Shift+Enter)" disabled={!w} onClick={() => void split(false)}>
+              <Icon name="splitr" />
             </button>
-          )}
-          {w && here && !phone && (
-            <div className="seg" role="group" aria-label="Show this tab as" title="Ctrl+; then W, or Ctrl+Shift+E">
-              <button data-key={asChat ? undefined : "W"} aria-pressed={asChat} onClick={() => setAsChat(true)}>
-                Chat
-              </button>
-              <button data-key={asChat ? "W" : undefined} aria-pressed={!asChat} onClick={() => setAsChat(false)}>
-                Terminal
-              </button>
-            </div>
-          )}
-          {phone ? (
-            <button className="btn" aria-label="Tab and split actions" disabled={!w} onClick={(e) => w && setMenu({ window: w.id, at: e.currentTarget })}>
-              <Icon name="more" />
+            <button className="btn" aria-label="Split below" title="Split below (Ctrl+Shift+\\)" disabled={!w} onClick={() => void split(true)}>
+              <Icon name="splitd" />
             </button>
-          ) : (
-            !asChat &&
-            !isNormal(w?.id) && (
-              <>
-                <button className="btn" aria-label="Split side by side" title="Split side by side (Ctrl+Shift+Enter)" disabled={!w} onClick={() => void split(false)}>
-                  <Icon name="splitr" />
-                </button>
-                <button className="btn" aria-label="Split below" title="Split below (Ctrl+Shift+\\)" disabled={!w} onClick={() => void split(true)}>
-                  <Icon name="splitd" />
-                </button>
-              </>
-            )
-          )}
-        </div>
-      </div>
-      {w && pc && asChat && here ? (
-        <ChatHere chat={here} />
-      ) : w && pc ? (
+          </>
+        )}
+      </Tabs>
+      {w && pc ? (
         <Panes key={`${pc.id} ${w.id}`} pc={pc.id} w={w} chats={chats} />
       ) : (
         pc?.online && tmux ? <StartTerminal /> : <div className="empty grow">{!pc ? "No PC yet. Add one in Settings." : "Loading…"}</div>
@@ -234,52 +127,8 @@ export function Terminal() {
           </div>
         </div>
       )}
-      {menu && <TabMenu {...menu} current={menu.window === w?.id ? w : null} onClose={() => setMenu(null)} />}
       <Ending />
     </>
-  );
-}
-
-/** `current` is the tab in view, when the menu belongs to it. */
-function TabMenu(p: { window: string; at: HTMLElement; current: TmuxWindow | null; onClose(): void }) {
-  const phone = useApp((s) => s.phone);
-  const zoomed = useApp((s) => s.zoomed);
-  const splits = p.current?.panes.length ?? 0;
-  const item = (icon: string, text: string, run: () => void, keys?: string) => (
-    <button
-      className="li"
-      onClick={() => {
-        p.onClose();
-        run();
-      }}
-    >
-      <Icon name={icon} />
-      <span className="grow">{text}</span>
-      {keys && !phone && <kbd>{keys}</kbd>}
-    </button>
-  );
-  return (
-    <Dialog kind="pop" label="Tab and splits" anchor={p.at} onClose={p.onClose}>
-      <DialogHead title="Tab and splits" onClose={p.onClose} />
-      <div className="list" data-menu>
-        {p.current && (
-          <>
-            {item("plus", "New tab of the same kind", () => void newTab(), "Ctrl+Shift+T")}
-            {!isNormal(p.current.id) && item("splitr", "Split side by side", () => void split(false), "Ctrl+Shift+Enter")}
-            {!isNormal(p.current.id) && item("splitd", "Split below", () => void split(true), "Ctrl+Shift+\\")}
-            {splits > 1 && (
-              <>
-                {!phone && item("zoom", zoomed ? "Show all splits" : "Zoom this split", zoom, "Ctrl+Shift+Z")}
-                {item("chevr", "Next split", () => stepPane(1), "Ctrl+O")}
-                {item("x", "Close this split", closeThisSplit, "Ctrl+Shift+W")}
-              </>
-            )}
-            <div className="msep" role="separator" />
-          </>
-        )}
-        {p.current ? item("x", "Close this tab", closeThisTab, "Ctrl+Shift+Q") : item("x", "Close this tab", () => void closeTab(p.window))}
-      </div>
-    </Dialog>
   );
 }
 
@@ -414,6 +263,59 @@ function Panes({ pc, w, chats }: { pc: string; w: TmuxWindow; chats: Chat[] | nu
   );
 }
 
+/** One split below a chat. Only a tab of its own (`own`) is laid out for this panel; elsewhere the text shrinks to its width. */
+export function DockedPane({ pc, w, pane, own }: { pc: string; w: TmuxWindow; pane: TmuxPane; own: boolean }) {
+  const phone = useApp((s) => s.phone);
+  const max = useApp((s) => currentText(s).term);
+  const font = useApp((s) => currentText(s).font);
+  const fit = useApp((s) => s.look.fit);
+  const visible = usePageVisible();
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let timer = 0;
+    const watch = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setBox({ w: el.clientWidth, h: el.clientHeight }), 60);
+    });
+    watch.observe(el);
+    return () => {
+      clearTimeout(timer);
+      watch.disconnect();
+    };
+  }, []);
+  const place = box && arrange([pane], w, box, 0, PAD_X, true)[0];
+  const cell = (n: number) => cellSize(themeFromPage(font).font, n);
+  // As above: the keyboard of a phone must not change the size.
+  const tall = useRef({ w: 0, h: 0 });
+  if (box && (box.w !== tall.current.w || box.h > tall.current.h)) tall.current = box;
+  const room = phone ? tall.current : box;
+  const size = useMemo(() => (own && fit && room ? sizeFor(arrange([pane], w, room, 0, PAD_X, true), w, cell(max)) : null), [own, fit, room?.w, room?.h, font, max]);
+  const fits = !size || (w.cols === size.cols && w.rows === size.rows);
+  // As above: smaller text when tmux does not follow, but not for the moment until it does.
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (fits) return;
+    const timer = window.setTimeout(() => setLate(true), SETTLE);
+    return () => clearTimeout(timer);
+  }, [fits, size]);
+  // Its rows may be more than fit: the panel scrolls to the cursor.
+  const px = (size && !late) || !place ? max : fitText([{ w: place.w, h: Infinity, cols: pane.cols, rows: pane.rows }], max, MIN_DESK, cell);
+  return (
+    <>
+    <div className="panes free" ref={ref}>
+      {place && (
+        <Pane pc={pc} place={place} px={px} size={visible ? size : null} fits={fits} chat={null} focused={phone} at={1} of={1} zoomed={false} docked />
+      )}
+    </div>
+    {phone && <KeyRow />}
+    </>
+  );
+}
+
 // The key row acts on the terminal that has focus.
 let active: { term: Xterm; type(s: string): void } | null = null;
 let mods = new Map<Mod, 1 | 2>();
@@ -427,7 +329,7 @@ function useMods(): Set<Mod> {
   return used;
 }
 
-function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits: boolean; chat: Chat | null; focused: boolean; at: number; of: number; zoomed: boolean }) {
+function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits: boolean; chat: Chat | null; focused: boolean; at: number; of: number; zoomed: boolean; /** Below a chat: keeps the line with the cursor in view. */ docked?: boolean }) {
   const { pc, place, px, chat, focused } = p;
   const id: PaneId = place.pane.id;
   const phone = useApp((s) => s.phone);
@@ -508,7 +410,42 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
     // On a phone focus would open the keyboard.
     if (!phone && !document.querySelector("dialog[open]")) t.focus();
   }, [focused, phone, id, pc]);
-  useTouch(host, made, phone, `${pc} ${id}`);
+  const { docked = false } = p;
+  useEffect(() => {
+    const t = made.current?.term;
+    const el = host.current;
+    // A phone has its own way below.
+    if (!t || !el || !docked || phone) return;
+    // Whoever scrolls away reads something and must not be pulled back, until the cursor is in view again or they type.
+    let follow = true;
+    /** Where it was left. The browser reports a scroll only with the next frame, and output may come before. */
+    let at = el.scrollTop;
+    const show = () => {
+      const h = (t.element?.querySelector(".xterm-screen")?.clientHeight ?? 0) / t.rows;
+      const y = t.buffer.active.cursorY * h;
+      const seen = y >= el.scrollTop && y + h <= el.scrollTop + el.clientHeight;
+      if (follow && !(seen && y + 2 * h <= el.scrollTop + el.clientHeight)) el.scrollTop = y + 2 * h - el.clientHeight;
+      at = el.scrollTop;
+      return seen;
+    };
+    const scrolled = () => {
+      const was = follow;
+      follow = false;
+      follow = show() || (was && el.scrollHeight <= el.clientHeight);
+    };
+    const written = t.onWriteParsed(() => void (el.scrollTop === at ? show() : scrolled()));
+    const typed = t.onData(() => {
+      follow = true;
+      show();
+    });
+    el.addEventListener("scroll", scrolled);
+    return () => {
+      written.dispose();
+      typed.dispose();
+      el.removeEventListener("scroll", scrolled);
+    };
+  }, [docked, phone, id, pc]);
+  useTouch(host, made, phone, `${pc} ${id}`, !docked);
   usePinch(host, made, phone, `${pc} ${id}`);
 
   const cwd = shortPath(place.pane.cwd);
@@ -519,7 +456,8 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
       aria-label={`Split ${p.at} of ${p.of}: ${place.pane.command} in ${cwd}`}
       onPointerDown={() => {
         trustKeys();
-        selectPane(id);
+        // The one of the terminal screen stays as it is.
+        if (!docked) selectPane(id);
       }}
       // Another terminal has the size. Whoever touches this one wants to see all of it here.
       onPointerUp={() => !p.fits && size && linked.current?.size(size)}
@@ -615,7 +553,7 @@ function usePinch(host: React.RefObject<HTMLDivElement | null>, made: React.RefO
  * Phone: the pane keeps its own size, which is larger than the screen. The view follows the cursor.
  * A drag moves the view, then the scrollback; a drag sideways from the edge goes to the next tab.
  */
-function useTouch(host: React.RefObject<HTMLDivElement | null>, made: React.RefObject<PaneTerm | null>, on: boolean, id: string) {
+function useTouch(host: React.RefObject<HTMLDivElement | null>, made: React.RefObject<PaneTerm | null>, on: boolean, id: string, /** A drag to the side goes to the next tab. */ steps: boolean) {
   useEffect(() => {
     const el = host.current;
     const term = made.current?.term;
@@ -722,7 +660,7 @@ function useTouch(host: React.RefObject<HTMLDivElement | null>, made: React.RefO
     };
     const end = (e: TouchEvent) => {
       const t = e.changedTouches[0];
-      if (from?.way === "x" && t) {
+      if (from?.way === "x" && t && steps) {
         const dx = t.clientX - from.x;
         const most = el.scrollWidth - el.clientWidth;
         // Only a drag that began at the edge leaves the tab.

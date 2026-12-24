@@ -103,6 +103,7 @@ fn bearer(headers: &HeaderMap) -> Option<Secret> {
 struct Hello {
     name: String,
     os: String,
+    knows: u32,
 }
 
 async fn read_hello(
@@ -134,7 +135,13 @@ async fn read_hello(
         )));
     }
     match serde_json::from_str(&text) {
-        Ok(AgentToHub::Hello { hostname, os, .. }) => Ok(Hello {
+        Ok(AgentToHub::Hello {
+            hostname,
+            os,
+            knows,
+            ..
+        }) => Ok(Hello {
+            knows,
             name: clean_label(&hostname),
             os: clean_label(&os),
         }),
@@ -215,7 +222,7 @@ async fn approved(hub: Hub, pc: PcId, address: String, socket: WebSocket, small:
         })
     };
     let link = match read_hello(&mut stream).await {
-        Ok(hello) => connect(&hub, &pc, hello.os, address).await,
+        Ok(hello) => connect(&hub, &pc, hello, address).await,
         Err(why) => Err(why),
     };
     let link = match link {
@@ -276,11 +283,12 @@ impl Link {
     }
 }
 
-async fn connect(hub: &Hub, pc: &PcId, os: String, address: String) -> Result<Link, Close> {
+async fn connect(hub: &Hub, pc: &PcId, hello: Hello, address: String) -> Result<Link, Close> {
     let failed = |e: HubError| {
         tracing::error!("link could not start: {e}");
         Close::GoingAway
     };
+    let Hello { os, knows, .. } = hello;
     let lanes = new_lanes();
     let now = hub.0.clock.now();
     let (id, seen_os) = (pc.clone(), os.clone());
@@ -292,7 +300,7 @@ async fn connect(hub: &Hub, pc: &PcId, os: String, address: String) -> Result<Li
     let up = |lanes: &Arc<Lanes>| {
         hub.0
             .routing
-            .link_up(pc, os.clone(), address.clone(), now, lanes.clone())
+            .link_up(pc, os.clone(), address.clone(), knows, now, lanes.clone())
     };
     let (serial, old_address) = match up(&lanes) {
         Some(up) => up,

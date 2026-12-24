@@ -50,6 +50,10 @@ export const ICONS: Record<string, string> = {
     '<rect x="6" y="6" width="12" height="12" rx="1"/>',
   lock:
     '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+  branch:
+    '<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3-10.5 6.5"/>',
+  agents:
+    '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M12 7.5v4M5 15.5v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/>',
   refresh:
     '<path d="M20 11a8 8 0 00-14.9-3M4 4v4h4M4 13a8 8 0 0014.9 3M20 20v-4h-4"/>',
   phone:
