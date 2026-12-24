@@ -10,7 +10,8 @@ vi.mock("./state", () => ({
 vi.mock("./ui", () => ({ toast: () => {} }));
 let kept = JSON.stringify({ "pc old": [{ id: "%3", pid: 103 }] });
 vi.stubGlobal("localStorage", { getItem: () => kept, setItem: (_: string, s: string) => (kept = s) });
-const { dockedIn, followChat, madeFor } = await import("./docks");
+vi.stubGlobal("innerHeight", 900);
+const { dockedIn, followChat, madeFor, usualDock } = await import("./docks");
 
 const window = (id: string, ...panes: string[]) => ({ id, panes: panes.map((p) => ({ id: p, pid: 100 + Number(p.slice(1)), command: `run${p}` })) });
 const made = (...ids: string[]) => ids.map((id) => ({ id, pid: 100 + Number(id.slice(1)) }));
@@ -43,4 +44,11 @@ test("after /clear the files and terminals go along", () => {
   expect(state).toEqual({ lefts: { "pc new": "files" }, docks: { "pc new": { open: true } }, docs: { "pc new": { paths: ["/a"] }, "pc other": { paths: ["/b"] } } });
   expect([madeFor("pc old"), madeFor("pc new")]).toEqual([[], [{ id: "%3", pid: 103 }]]);
   expect(JSON.parse(kept)).toEqual({ "pc new": [{ id: "%3", pid: 103 }] });
+});
+
+test("open by itself only when something else than Claude runs there", () => {
+  const all = dockedIn(tree(window("@1", "%1", "%2"), window("@2", "%4")), "%1", []);
+  expect(usualDock(all, "%1").open).toBe(true);
+  expect(usualDock(all, "%1", false).open).toBe(false);
+  expect(usualDock(all.filter((d) => d.pane === "%1"), "%1").open).toBe(false);
 });

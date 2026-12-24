@@ -3,6 +3,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toBox } from "../focus";
+import { otherSide } from "../keys";
 import type { Running } from "../claude-view";
 import { useNow } from "../powerParts";
 import type { AgentAct } from "../talk";
@@ -17,7 +18,7 @@ interface Look {
   /** Of the sheet on a phone, in percent of the chat. */
   height: number;
 }
-const USUAL: Look = { agents: true, tasks: true, width: 288, height: 55 };
+const USUAL: Look = { agents: true, tasks: true, width: 300, height: 55 };
 const LEAST = 200;
 const MOST = 560;
 function readLook(): Look {
@@ -91,6 +92,35 @@ export function useSide(count: number) {
   }, []);
   return { box, look, change, beside, open, show, shows: was };
 }
+/** For the list of chats, so that nothing jumps between the parts. */
+export const sideWidth = () => readLook().width;
+/** What the side bar shows. */
+export function Views() {
+  const left = useApp((s) => s.left);
+  const running = useApp((s) => s.running);
+  const changed = useApp((s) => s.changed);
+  const side = useApp((s) => s.look.side);
+  const view = (id: Left, does: string, name: string, key: string, count = 0) => (
+    <button data-does={does} aria-pressed={left === id} title={`${name} (Ctrl+; then ${key})`} onClick={() => setLeft(id)}>
+      {name}
+      {count > 0 && <span className="num">{count > 99 ? "99+" : count}</span>}
+    </button>
+  );
+  const other = side === "right" ? "left" : "right";
+  return (
+    <div className="tviews">
+      <div role="group" aria-label="What the side bar shows">
+        {view("files", "files", "Files", "f")}
+        {view("changes", "changes", "Changes", "g", changed)}
+        {view("agents", "running", "Agents", "r", running)}
+        {view("chats", "chats", "Chats", "a")}
+      </div>
+      <button className="btn ghost icon" data-does="other_side" aria-label={`Side bar to the ${other}`} title={`Side bar to the ${other} (Ctrl+; then B)`} onClick={otherSide}>
+        <Icon name={`at${other}`} />
+      </button>
+    </div>
+  );
+}
 /** Files or changes in the same bar. */
 export function Part({ side, name, children }: { side: SideState; name: string; children: React.ReactNode }) {
   const close = () => side.show(false);
@@ -107,6 +137,7 @@ export function Part({ side, name, children }: { side: SideState; name: string; 
         }}
       >
         <Edge side={side} phone={false} close={close} />
+        <Views />
         <div className="tsidein">{children}</div>
       </aside>
     </>
@@ -119,7 +150,7 @@ export const intoSide = () => (document.querySelector<HTMLElement>(".tside .here
 
 export function RunningButton({ side, count }: { side: SideState; count: number }) {
   const phone = useApp((s) => s.phone);
-  // Elsewhere the bar at the left says it.
+  // Elsewhere the side bar says it.
   if (!side.shows || !phone) return null;
   return (
     <button className="btn ghost tchip" aria-expanded={side.open} aria-label={`${count} running. ${side.open ? "Hide" : "Show"} them`} title="Agents and background tasks (↓ in an empty message box)" onClick={() => side.show(!side.open)}>
@@ -187,6 +218,7 @@ export function Side({ side, running, asks, manage, agent }: { side: SideState; 
         }}
       >
         <Edge side={side} phone={phone} close={close} />
+        {!phone && <Views />}
         <div className="tsidein">
           {!running.count && <p className="tnote">Nothing is running.</p>}
           {list.length > 0 && (
@@ -274,8 +306,9 @@ function Edge({ side, phone, close }: { side: SideState; phone: boolean; close()
   const least = phone ? 20 : LEAST;
   const fit = (n: number) => Math.round(Math.max(least, Math.min(most, n)));
   const keep = (n: number) => side.change(phone ? { height: fit(n) } : { width: fit(n) });
-  // Pulled up on a phone, to the right elsewhere.
-  const at = (e: React.PointerEvent) => (phone ? e.clientY : -e.clientX);
+  const right = useApp((s) => s.look.side === "right") && !phone;
+  // Pulled up on a phone, away from the edge of the window elsewhere.
+  const at = (e: React.PointerEvent) => (phone ? e.clientY : right ? e.clientX : -e.clientX);
   const size = (e: React.PointerEvent) => {
     const f = from.current;
     return f ? f.size + ((f.at - at(e)) * (phone ? 100 : 1)) / (phone ? f.whole : 1) : value;
@@ -325,7 +358,7 @@ function Edge({ side, phone, close }: { side: SideState; phone: boolean; close()
         if (!by || e.ctrlKey || e.altKey || e.metaKey) return;
         e.preventDefault();
         e.stopPropagation();
-        keep(value + by * (phone ? 5 : 24));
+        keep(value + by * (phone ? 5 : right ? -24 : 24));
       }}
     />
   );

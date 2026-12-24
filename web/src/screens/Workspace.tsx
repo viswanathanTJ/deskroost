@@ -11,7 +11,7 @@ import { ask, sentence } from "../files-api";
 import { type Change, type Diff, type Line, linesOf, MARK, type State } from "../git";
 import { hub, openFile, showPane, useApp, usePcData, windowsOf } from "../state";
 import { Icon, Segments, shortPath } from "../ui";
-import { addDocked, claudesIn, dockedIn, madeFor, setDock, shownIn, SHUT } from "../docks";
+import { addDocked, claudesIn, dockedIn, madeFor, setDock, hasShell, shownIn, usualDock } from "../docks";
 import { closeTab } from "./ending";
 import { DockedPane } from "./Terminal";
 import { FileBody } from "./disk/FileView";
@@ -100,14 +100,9 @@ export function Changes({ view, now, then }: { view: GitView; now: string | unde
   else if (git.is === "missing") body = <p className="tnote">git is not installed on this PC.</p>;
   else if (git.is === "problem") body = <p className="tnote">{git.text}</p>;
   else {
-    const { changes, branch, ahead, behind, cut } = git.state;
+    const { changes, cut } = git.state;
     body = (
       <>
-        <p className="wbranch mut">
-          <span className="ell">{branch ?? "No branch"}</span>
-          {ahead > 0 && <span title={`${ahead} not pushed`}>↑{ahead}</span>}
-          {behind > 0 && <span title={`${behind} not pulled`}>↓{behind}</span>}
-        </p>
         {!changes.length && <p className="tnote">Nothing has changed since the last commit.</p>}
         <div className="wrows" role="group" aria-label="Changed files" onKeyDown={(e) => rowKeys(e)}>
           {changes.map((c, i) => {
@@ -128,15 +123,21 @@ export function Changes({ view, now, then }: { view: GitView; now: string | unde
   }
   return (
     <>
-      <PartHead name="Changes" again={() => void look()} />
+      <PartHead name="Changes" text={branchText(git)} again={() => void look()} />
       {body}
     </>
   );
 }
-function PartHead({ name, again }: { name: string; again(): void }) {
+const branchText = (git: GitView["git"]) => {
+  if (git.is !== "state") return "";
+  const { branch, ahead, behind } = git.state;
+  return [branch ?? "No branch", ahead > 0 && `${ahead} to push`, behind > 0 && `${behind} to pull`].filter(Boolean).join(" · ");
+};
+function PartHead({ name, text, again }: { name: string; text?: string; again(): void }) {
   return (
     <header className="whead">
-      <h2 className="grow">{name}</h2>
+      <h2 className="sr">{name}</h2>
+      <span className="grow ell mut">{text}</span>
       <button className="btn ghost icon" aria-label="Load again" title="Load again" onClick={again}>
         <Icon name="refresh" />
       </button>
@@ -181,12 +182,12 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
     <>
       <PartHead
         name="Files"
+        text={shortPath(cwd)}
         again={() => {
           setAgain((n) => n + 1);
           void look();
         }}
       />
-      <p className="wbranch mut ell">{shortPath(cwd)}</p>
       <div
         className="wrows"
         role="tree"
@@ -344,7 +345,7 @@ export function Beside({ pc, chat, cwd, view }: { pc: string; chat: string; cwd:
             <button aria-current={p === path || undefined} title={shown(p)} onClick={() => openDoc(p)}>
               {shown(nameOf(p))}
             </button>
-            <button className="dx" aria-label={`Close ${shown(nameOf(p))}`} title="Close (Ctrl+; then x)" onClick={() => closeDoc(p)}>
+            <button className="dx" data-does={p === path ? "close_doc" : undefined} aria-label={`Close ${shown(nameOf(p))}`} title="Close (Ctrl+; then x)" onClick={() => closeDoc(p)}>
               <Icon name="x" />
             </button>
           </span>
@@ -370,11 +371,11 @@ export function Beside({ pc, chat, cwd, view }: { pc: string; chat: string; cwd:
             Source
           </button>
         )}
-        <button className="btn ghost icon" aria-label="Mention in the message" title="Mention in the message (Ctrl+; then i)" onClick={() => tellClaude(path, cwd)}>
+        <button className="btn ghost icon" data-does="mention" aria-label="Mention in the message" title="Mention in the message (Ctrl+; then i)" onClick={() => tellClaude(path, cwd)}>
           <Icon name="talk" />
         </button>
         {!phone && (
-        <button className="btn ghost icon" aria-label={docs.large ? "Beside the chat" : "Over the chat"} aria-pressed={docs.large} title="Over the chat, and back (Ctrl+; then z)" onClick={growDoc}>
+        <button className="btn ghost icon" data-does="grow" aria-label={docs.large ? "Beside the chat" : "Over the chat"} aria-pressed={docs.large} title="Over the chat, and back (Ctrl+; then z)" onClick={growDoc}>
           <Icon name="zoom" />
         </button>
         )}
@@ -465,11 +466,12 @@ const LOWEST = 120;
 /** `whole`: on a phone it is all there is to see. */
 export function DockBar({ pc, chat, chatPane, whole = false }: { pc: string; chat: string; chatPane: string | null; whole?: boolean }) {
   const key = `${pc} ${chat}`;
-  const dock = useApp((s) => s.docks[key] ?? SHUT);
+  const chosen = useApp((s) => s.docks[key]);
   const { tmux, chats } = usePcData();
   const box = useRef<HTMLElement>(null);
   const [height, setHeight] = useState(() => Number(localStorage.getItem(HEIGHT)) || 260);
   const all = dockedIn(tmux, chatPane, madeFor(key), claudesIn(chats));
+  const dock = chosen ?? usualDock(all, chatPane);
   const phone = useApp((s) => s.phone);
   const open = dock.open || whole;
   const kept = useKept(open ? shownIn(all, dock)?.pane : undefined, () => (open && all.length ? later(".tdock .xterm-helper-textarea") : !phone && toBox()));
@@ -489,13 +491,15 @@ export function DockBar({ pc, chat, chatPane, whole = false }: { pc: string; cha
   if (!dock.open && !whole)
     return (
       <button className="tdockbar" title="Terminals below the chat (Ctrl+; then t)" onClick={() => {
-        if (!all.length) return void addDocked().then((made) => made && later(".tdock .xterm-helper-textarea"));
+        if (!hasShell(all, chatPane)) return void addDocked().then((made) => made && later(".tdock .xterm-helper-textarea"));
         setDock({ open: true });
         later(".tdock .xterm-helper-textarea");
       }}>
         <Icon name="up" />
         Terminal
-        <span className="mut ell">{all.map((d) => d.name).join(" · ")}</span>
+        <span className="mut ell">{hasShell(all, chatPane) ? all.map((d) => d.name).join(" · ") : "Open one in the folder of this chat"}</span>
+        <span className="grow" />
+        <kbd>t</kbd>
       </button>
     );
   return (
@@ -550,7 +554,7 @@ export function DockBar({ pc, chat, chatPane, whole = false }: { pc: string; cha
             </span>
           ))}
         </div>
-        <button className="btn ghost icon" aria-label="New terminal below" title="New terminal below (Ctrl+; then s)" onClick={() => void addDocked()}>
+        <button className="btn ghost icon" data-does="dock_new" aria-label="New terminal below" title="New terminal below (Ctrl+; then s)" onClick={() => void addDocked()}>
           <Icon name="plus" />
         </button>
         <span className="grow" />

@@ -27,3 +27,10 @@ test("very many at once still never collide", () => {
   expect(all).toHaveLength(261);
   expect(clear([...all, "T"])).toBe(true);
 });
+test("with few free letters every area still gets its labels", () => {
+  const taken = new Set("ABCDEFGIMNOPQRSTUVXZ");
+  const all = labels([10, 1, 2, 8, 9, 3, 7, 4], taken);
+  expect(all.map((l) => l.length)).toEqual([10, 1, 2, 8, 9, 3, 7, 4]);
+  expect(clear([...all.flat(), ...taken])).toBe(true);
+  expect(new Set(all.flat()).size).toBe(44);
+});

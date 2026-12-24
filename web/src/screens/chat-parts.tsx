@@ -56,7 +56,7 @@ export function ModeButton({ screen, press, disabled }: { screen: Screen | null;
   const mode = screen && below(screen.foot).mode;
   const [name, what] = mode ? MODE[mode] : ["Mode", ""];
   return (
-    <button className={`btn ghost tmode ${mode ?? ""}`} title={`${what ? `${what}. ` : ""}Next mode: Shift+Tab`} aria-label={`Mode: ${name}. Change it`} disabled={disabled} onClick={() => press("shift_tab")}>
+    <button data-does="mode" className={`btn ghost tmode ${mode ?? ""}`} title={`${what ? `${what}. ` : ""}Next mode: Shift+Tab`} aria-label={`Mode: ${name}. Change it`} disabled={disabled} onClick={() => press("shift_tab")}>
       <i aria-hidden />
       {name}
     </button>
@@ -244,7 +244,7 @@ export function ModelButton({ name, effort, say, disabled }: { name: string; eff
   };
   return (
     <div className="tpop" ref={box}>
-      <button className="btn ghost" data-model aria-haspopup="dialog" aria-expanded={open} disabled={disabled} title="Model and effort" onClick={() => setOpen(!open)}>
+      <button className="btn ghost" data-does="model" data-model aria-haspopup="dialog" aria-expanded={open} disabled={disabled} title="Model and effort" onClick={() => setOpen(!open)}>
         {name}
         {effort && <span className="mut teffort">{effort}</span>}
       </button>

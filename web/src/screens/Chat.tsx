@@ -8,7 +8,7 @@ import { hideDoc, openDoc } from "../docs";
 import { copyText } from "../files-api";
 import { inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, getState, go, hub, openChat, openFile, selectPc, setLeft, setState, showChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, getState, go, hub, openChat, openFile, selectPc, setState, showChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -36,7 +36,7 @@ import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
 import { Beside, Changes, countOf, DockBar, Files, useGit } from "./Workspace";
-import { intoSide, Part, RunningButton, Side, type SideState, useSide } from "./Side";
+import { intoSide, Part, RunningButton, Side, type SideState, useSide, sideWidth, Views } from "./Side";
 import "./chat.css";
 
 // ------------------------------------------------------------ data
@@ -166,6 +166,7 @@ function unsent(sent: Kept["sent"], items: Item[]): Kept["sent"] {
 
 /** `null`: no chat is chosen. */
 export function ChatPage({ id }: { id: string | null }) {
+  const right = useApp((x) => x.look.side === "right" && !x.phone);
   const pc = useCurrentPc();
   const phone = useApp((s) => s.phone);
   const left = useApp((s) => s.left);
@@ -184,12 +185,11 @@ export function ChatPage({ id }: { id: string | null }) {
   }, [chats, live, id]);
   if (!pc) return null;
   const w = (live?.pane && windowsOf(tmux).find((x) => x.panes.some((p) => p.id === live.pane))) || null;
-  const list = phone ? !id : left === "chats";
+  const list = phone ? !id : left === "chats" || (!id && left !== null);
   return (
     <>
       {!phone && <Tabs view="chat" w={w} hasChat={!!live?.pane} />}
-      <div className={`talk ${list ? "listed" : ""}`}>
-        {!phone && <Parts />}
+      <div className={`talk ${right ? "right" : ""}`}>
         {list && <List id={id} />}
         {id ? (
           <Conversation key={`${pc.id} ${id}`} pc={pc.id} name={pc.name} online={pc.online} id={id} live={live} known={known} />
@@ -215,27 +215,6 @@ export function ChatPage({ id }: { id: string | null }) {
   );
 }
 
-/** What the bar at the left shows. Pressed again it closes. */
-function Parts() {
-  const left = useApp((s) => s.left);
-  const running = useApp((s) => s.running);
-  const changed = useApp((s) => s.changed);
-  const part = (id: "files" | "changes" | "chats" | "agents", icon: string, name: string, key: string, count?: number) => (
-    <button className="btn ghost icon" aria-label={count ? `${name}, ${count}` : name} aria-pressed={left === id} title={`${name} (Ctrl+; then ${key})`} onClick={() => setLeft(left === id ? null : id)}>
-      <Icon name={icon} />
-      {(count ?? 0) > 0 && <span className="tpn num">{(count ?? 0) > 99 ? "99+" : count}</span>}
-    </button>
-  );
-  return (
-    <nav className="tparts" aria-label="Parts of the chat">
-      {part("files", "folder", "Files", "f")}
-      {part("changes", "branch", "Changes", "g", changed)}
-      {part("agents", "agents", "Running agents", "r", running)}
-      {part("chats", "chats", "All chats", "a")}
-    </nav>
-  );
-}
-
 const endChat = (c: Live) => askToEnd({ kind: "chat", pid: c.pid, name: chatName(c) });
 
 function List({ id }: { id: string | null }) {
@@ -251,7 +230,8 @@ function List({ id }: { id: string | null }) {
   const chats = chatsInOrder(data).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
   const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
   return (
-    <section className="tlist" aria-label={`Chats on ${pc?.name}`}>
+    <section className="tlist" aria-label={`Chats on ${pc?.name}`} style={phone ? undefined : { width: sideWidth() }}>
+      {!phone && <Views />}
       <header>
         <label className="field grow">
           <Icon name="search" />
@@ -1100,7 +1080,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
           {soon && <small className="mut">Sends when the picture has arrived…</small>}
         </div>
       )}
-      <textarea
+      <textarea data-does="write"
         ref={area}
         onPaste={(e) => {
           const files = picturesIn(e.clipboardData);
@@ -1141,7 +1121,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
         <ModelButton name={modelName(live?.model ?? null)} effort={p.screen?.status?.effort ?? null} say={p.say} disabled={asks} />
         <span className="grow" />
         <Context status={p.screen?.status} />
-        <button className={`btn icon ${stops ? "tstop" : "pri"}`} aria-label={stops ? (p.agent ? "Stop this agent" : "Stop Claude") : "Send"} title={stops ? (p.agent ? "Stop this agent (Esc)" : "Stop (Esc)") : "Send (Enter)"} disabled={!stops && ((!text.trim() && !pictures.length) || asks)} onClick={() => (stops ? press("escape") : send())}>
+        <button data-does={stops ? "stop" : undefined} className={`btn icon ${stops ? "tstop" : "pri"}`} aria-label={stops ? (p.agent ? "Stop this agent" : "Stop Claude") : "Send"} title={stops ? (p.agent ? "Stop this agent (Esc)" : "Stop (Esc)") : "Send (Enter)"} disabled={!stops && ((!text.trim() && !pictures.length) || asks)} onClick={() => (stops ? press("escape") : send())}>
           <Icon name={stops ? "stop" : "send"} />
         </button>
       </div>

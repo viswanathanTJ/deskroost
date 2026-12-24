@@ -75,11 +75,15 @@ export function followChat(pc: string, from: string, to: string) {
 }
 
 const keyNow = () => `${getState().pc} ${getState().chat}`;
-export const dockNow = (): Dock => getState().docks[keyNow()] ?? SHUT;
+/** Something else than the screen of Claude itself. */
+export const hasShell = (all: Docked[], chat: PaneId | null | undefined) => all.some((d) => d.pane !== chat);
+/** Until someone opens or closes it: open when a terminal runs beside this Claude and there is room. */
+export const usualDock = (all: Docked[], chat: PaneId | null | undefined, room = !getState().phone && innerHeight >= 640): Dock => ({ ...SHUT, open: room && hasShell(all, chat) });
+export const dockNow = (): Dock => getState().docks[keyNow()] ?? usualDock(dockedNow(), chatPane());
 export function setDock(change: Partial<Dock>) {
   setState({ docks: { ...getState().docks, [keyNow()]: { ...dockNow(), ...change } } });
 }
-const chatPane = () => {
+export const chatPane = () => {
   const s = getState();
   return s.data[s.pc ?? ""]?.chats?.find((c) => c.id && c.id === s.chat)?.pane ?? null;
 };

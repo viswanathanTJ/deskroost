@@ -194,3 +194,4 @@ html.phone .nfold button{height:40px}
 html.phone .tabrow .tools>.btn.swap{width:auto;padding:0 8px;height:36px;background:var(--s3)}
 /* Source text. */
 .k-com{color:var(--mut);font-style:italic} .k-str{color:var(--green)} .k-num{color:var(--amber)} .k-key{color:var(--purple)} .k-fun{color:var(--blue)} .k-type{color:var(--cyan)}
+.tlayout{display:flex;gap:2px} .tlayout [aria-pressed=true]{color:var(--blue)}

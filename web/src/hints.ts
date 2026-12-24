@@ -53,6 +53,11 @@ export function labels(areas: number[], taken: ReadonlySet<string>): string[][] 
       label.push(...[...SECOND].slice(0, n - label.length).map((c) => `${first}${c}`));
     }
   }
+  // Too few letters for one of its own in every area: they share them, in the order on the screen.
+  if (out.some((l, i) => l.length < (areas[i] ?? 0))) {
+    const pairs = free.flatMap((a) => [...SECOND].map((b) => a + b));
+    return areas.map((n) => pairs.splice(0, n));
+  }
   return out;
 }
 
@@ -108,7 +113,12 @@ const placeAll = () => shown?.hints.forEach(place);
 let left: HTMLElement | null = null;
 export const hintsFrom = () => (left?.isConnected ? left : null);
 
-function openHints() {
+/** After the prefix: what has a key of its own shows that one, and `taken` are the letters no other label may begin with. */
+export interface Keys {
+  of: ReadonlyMap<string, string>;
+  taken: ReadonlySet<string>;
+}
+export function openHints(keys?: Keys) {
   closeHints();
   const at = document.activeElement;
   left = null;
@@ -119,7 +129,13 @@ function openHints() {
   }
   const found = targets();
   if (!found.length) return;
-  const fixed = new Map(found.flatMap((el) => (el.dataset.key ? [[el, el.dataset.key] as const] : [])));
+  const fixed = new Map(
+    found.flatMap((el) => {
+      const own = keys?.of.get(el.dataset.does ?? "");
+      const key = own ?? (el.dataset.key && (/\d/.test(el.dataset.key) || !keys?.taken.has(el.dataset.key)) ? el.dataset.key : undefined);
+      return key ? [[el, own && /[A-Z]/.test(own) ? `⇧${own}` : key.toUpperCase()] as const] : [];
+    }),
+  );
   const areas = new Map<Element | null, HTMLElement[]>();
   for (const el of found) {
     if (fixed.has(el)) continue;
@@ -127,7 +143,10 @@ function openHints() {
     areas.set(area, [...(areas.get(area) ?? []), el]);
   }
   const groups = [...areas.values()];
-  const given = labels(groups.map((g) => g.length), new Set(fixed.values()));
+  const given = labels(
+    groups.map((g) => g.length),
+    new Set([...fixed.values(), ...(keys?.taken ?? [])]),
+  );
   const others = new Map(groups.flatMap((g, i) => g.map((el, n) => [el, given[i]?.[n]] as const)));
   const box = document.createElement("div");
   box.id = "hints";
@@ -145,7 +164,8 @@ function openHints() {
   help.innerHTML = left?.isConnected
     ? "<b>Type a label</b> <kbd>Esc</kbd> close the same key: back to typing"
     : "<b>Type a label</b> <kbd>Esc</kbd> close";
-  box.append(...hints.map((h) => h.mark), help);
+  // After the prefix the list of keys says it.
+  box.append(...hints.map((h) => h.mark), ...(keys ? [] : [help]));
   document.body.append(box);
   // Above open dialogs, too.
   box.showPopover();
@@ -179,26 +199,32 @@ export function toggleHints() {
   if (left?.isConnected) left.focus();
 }
 
-/** A key while the labels are shown. */
-export function hintKey(e: KeyboardEvent) {
-  if (!shown || ["Shift", "CapsLock", "Control", "Alt", "Meta"].includes(e.key)) return;
-  if (e.key === "Escape") return closeHints();
+/** The first letter of a longer label was typed. */
+export const hintBegun = () => !!shown?.typed;
+/** A key while the labels are shown. False: no label begins like this. */
+export function hintKey(e: KeyboardEvent): boolean {
+  if (!shown || ["Shift", "CapsLock", "Control", "Alt", "Meta"].includes(e.key)) return true;
+  if (e.key === "Escape") {
+    closeHints();
+    return true;
+  }
   if (e.key === "Backspace") {
     shown.typed = shown.typed.slice(0, -1);
   } else {
     const next = shown.typed + e.key.toUpperCase();
     const fits = shown.hints.filter((h) => h.label.startsWith(next) && h.el.isConnected);
-    if (!fits.length) return;
+    if (!fits.length) return false;
     const hit = fits.find((h) => h.label === next);
     if (hit) {
       closeHints();
       press(hit.el);
-      return;
+      return true;
     }
     shown.typed = next;
   }
   for (const h of shown.hints) [...h.mark.children].forEach((c, i) => c.classList.toggle("on", i < (shown?.typed.length ?? 0)));
   placeAll();
+  return true;
 }
 
 export function press(el: HTMLElement) {
@@ -211,7 +237,7 @@ export function press(el: HTMLElement) {
   if (typing(el) || el.matches("[type=range]")) return;
   el.click();
   // Going to a terminal means typing there.
-  if (el.matches(".rbtn,[role=tab],[data-key=W]")) {
+  if (el.matches(".rbtn,[role=tab],[data-does=swap]")) {
     setTimeout(() => {
       // The button may be gone with its screen.
       if ((el.isConnected && document.activeElement !== el) || document.querySelector("dialog[open]")) return;

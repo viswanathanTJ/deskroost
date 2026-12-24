@@ -232,6 +232,18 @@ function Appearance() {
             onChange={(rail) => setLook({ rail })}
           />
         </div>
+        <div className="li">
+          <span className="grow">Side bar of a chat</span>
+          <Segments<Look["side"]>
+            label="Side bar of a chat"
+            value={look.side}
+            options={[
+              ["left", "Left"],
+              ["right", "Right"],
+            ]}
+            onChange={(side) => setLook({ side })}
+          />
+        </div>
         <label className="li">
           <span className="two">
             <span>Interface text</span>
@@ -253,7 +265,7 @@ function Appearance() {
           </span>
           <Switch on={look.fit} label="Fit terminals to this screen" onChange={(fit) => setLook({ fit })} />
         </div>
-        <Keys of="labels" least={1} title="Prefix for all shortcuts" what="Then one key: 0 tabs, e chat or terminal, Space a label on everything, ? all. Wait a moment for the list. Saved in this browser." />
+        <Keys of="labels" least={1} title="Prefix for all shortcuts" what="Puts a label on everything. Type it to press it. Space lists the keys that work without a label. Saved in this browser." />
         <Keys of="prefixes" least={0} title="tmux prefix in terminals" what="Then c new tab, z zoom, s or v split, x close. Twice cancels, a sends Ctrl+A. Saved in this browser." />
       </div>
     </section>

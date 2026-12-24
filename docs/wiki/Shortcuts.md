@@ -7,7 +7,7 @@
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl+;` then one key | Does everything, see [below](#one-key-for-everything). Wait a moment and the keys are listed. It also leaves the terminal or text field, so browser keys such as `Ctrl+L` work. Again, or `Esc`: back to typing |
+| `Ctrl+;` | Puts a label on everything that can be pressed. Type it to press it. Controls with a key of their own show that key, and those keys work also when the control is not in view, see [below](#one-key-for-everything). It also leaves the terminal or text field, so browser keys such as `Ctrl+L` work. Again, or `Esc`: back to typing |
 | `Ctrl+0` | Search tabs, terminals and chats together, by name, number, folder or state. The last used comes first, so `Ctrl+0`, `Enter` goes back to the tab before. `Ctrl+Enter` opens a chat as terminal, or the other way |
 | Arrows | To the nearest control on that side, on every screen. `Enter` presses it. In a terminal and in text they work as usual |
 | `Ctrl+Shift+P` | Search tabs and commands |
@@ -22,7 +22,7 @@
 | `Ctrl+1` … `Ctrl+9` | Tab by number. On the Chats screen: the chat in that tab |
 | `Ctrl+;` then `1` … `9` | On the Chats screen: the chat in that tab, also where the browser keeps `Ctrl+1` for itself |
 | `Ctrl+;` then `e`, or `Ctrl+Shift+E` | Between a chat and its terminal |
-| `↓` in an empty message box | To the agents and background tasks at the left. `↑` `↓` choose, `Enter` opens, `x` stops an agent, `Esc` goes back to the message box |
+| `↓` in an empty message box | To the agents and background tasks in the side bar. `↑` `↓` choose, `Enter` opens, `x` stops an agent, `Esc` goes back to the message box |
 | `←` `→` on the edge of that bar | Makes it wider or narrower. A mouse can drag it, and a double click brings back the usual width |
 | `Esc` in the message box | To the messages: arrows, `PageUp`, `PageDown`, `Home` and `End` scroll. Typing goes back to the box |
 | `PageUp`, `PageDown`, `Shift+↑`, `Shift+↓` in the message box | Scroll the messages while writing |
@@ -47,17 +47,18 @@ After `Ctrl+;`, on every screen and in every terminal:
 
 | Key | Action |
 | --- | --- |
-| `0` or `w`, `1` … `9` | Search tabs, tab by number. On the Chats screen: the chat in that tab |
+| `0`, `1` … `9` | Search tabs, tab by number. On the Chats screen: the chat in that tab |
 | `n` `p`, `Tab` | Next, previous tab or chat, the tab before |
 | `c`, `C`, `X` | New tab or chat, choose what to open, close the tab or end the chat |
 | `e`, `u` | Between a chat and its terminal, next chat that waits for you |
 | `G`, `:`, `?` | Another screen or PC, commands, all shortcuts |
-| `Space` | A label on everything that can be pressed. Type it to press it |
-| Arrows | To the nearest button on that side. In a terminal: to the split on that side, as with `h` `j` `k` `l` |
+| `Space` | List of all these keys |
+| Two letters | Whatever has that label |
+| Arrows | To the nearest button on that side. In a terminal: to the split on that side |
 
 In a terminal: `s` splits side by side, `v` below, `o` next split, `z` zooms, `x` closes the split, `d` leaves the terminal, `/` finds.
-In a chat, for what is around it: `f` files, `g` changes in git, `r` running agents, `a` all chats, `b` opens and closes the bar at the left,
-`t` terminal below, `s` a new one, `o` the next one, `m` message box, `/` find in the messages, `h` `j` `k` `l` or arrows the part on that side.
+In a chat, for what is around it: `f` files, `g` changes in git, `r` running agents, `a` all chats, `b` opens and closes the side bar, `B` moves it to the other side,
+`t` terminal below, `s` a new one, `o` the next one, `m` message box, `/` find in the messages, arrows the part on that side.
 For the open file: `d` shows or hides it, `,` `.` previous and next, `v` changes or the whole file, `i` mentions it to Claude, `z` larger, `x` closes it.
 With the keyboard in the terminal below, `z` and `x` are for that one, and so are the keys for splits, such as `Ctrl+O` and `Ctrl+Shift+W`.
 For Claude: `P` what Claude may do by itself, `M` model and effort, `q` stops Claude.

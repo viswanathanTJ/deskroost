@@ -1,8 +1,8 @@
 // App shortcuts. Every other key belongs to the terminal that has focus.
 
 import { listAll } from "./files-api";
-import { type Does, doesOf, type Place } from "./command-keys";
-import { addDocked, dockedNow, dockNow, setDock, shownIn, stepDocked } from "./docks";
+import { type Does, doesOf, keysOf, type Place } from "./command-keys";
+import { addDocked, chatPane, dockedNow, hasShell, dockNow, setDock, shownIn, stepDocked } from "./docks";
 import { later, tellClaude, toBox } from "./focus";
 import { closeDoc, docsNow, flipDoc, growDoc, stepDoc, toggleDoc } from "./docs";
 import { arrowFrom, arrowInHints } from "./nav";
@@ -37,7 +37,7 @@ import {
 } from "./state";
 import { inOrder, visited } from "./recent";
 import { askToEnd, closeSplit, closeTab } from "./screens/ending";
-import { closeHints, hintKey, hintsOpen, toggleHints } from "./hints";
+import { closeHints, hintBegun, hintKey, hintsOpen, openHints, toggleHints } from "./hints";
 import { chordName, chordOf, isModifier, unfit } from "./chords";
 import { type Act, actOf, beside, type Way } from "./prefix";
 import { chatName, toast } from "./ui";
@@ -425,6 +425,7 @@ function prefix() {
   from?.blur();
   waits = true;
   show("keys");
+  openHints(keysOf(placeNow()));
   addEventListener("blur", away);
   addEventListener("pointerdown", pointed, true);
 }
@@ -436,6 +437,7 @@ function away() {
 }
 function leavePrefix() {
   waits = false;
+  closeHints();
   removeEventListener("blur", away);
   removeEventListener("pointerdown", pointed, true);
   show((o) => (o === "keys" ? null : o));
@@ -465,14 +467,24 @@ function prefixKey(e: KeyboardEvent): boolean {
     return false;
   }
   held = e.code;
-  const does = doesOf(e, placeNow());
-  if (does) runKey(does.does, does.n, does.way);
-  else {
+  // The first letter of a label decides: the second may be one that also is a command.
+  const does = hintBegun() ? null : doesOf(e, placeNow());
+  if (does?.does === "labels") listKeys();
+  else if (does) runKey(does.does, does.n, does.way);
+  else if (e.key !== "Escape" && hintsOpen() && (hintKey(e) || hintBegun())) {
+    // It was pressed, and what it opened has the keyboard now.
+    if (!hintsOpen()) leavePrefix();
+  } else {
     leavePrefix();
     focusBack();
     if (e.key !== "Escape") toast(`${e.key.length === 1 ? `“${e.key}”` : e.key} does nothing here`);
   }
   return true;
+}
+/** Instead of the labels, which would cover it. */
+function listKeys() {
+  closeHints();
+  dispatchEvent(new Event("deskroost-keylist"));
 }
 const press = (selector: string, otherwise: string) => {
   const el = document.querySelector<HTMLButtonElement>(selector);
@@ -494,7 +506,8 @@ function shutDock() {
 }
 function intoDock() {
   if (getState().phone) return showPart(document.querySelector(".tcover .tdock") ? "chat" : "terminal");
-  if (!dockedNow().length) return void addDocked().then((made) => made && later(DOCK));
+  // Claude’s own screen is what the chat shows already.
+  if (!dockNow().open && !hasShell(dockedNow(), chatPane())) return void addDocked().then((made) => made && later(DOCK));
   setDock({ open: true });
   later(DOCK);
 }
@@ -504,6 +517,20 @@ function toLeft(left: Left) {
   setLeft(left);
   later(".tside [aria-current=true][data-row]", ".tside [data-row]:not(:disabled)");
 }
+export function toggleLeft() {
+  if (getState().phone) toast("On a phone the parts are in the row at the top");
+  else setLeft(getState().left ? null : lastLeft);
+}
+export function otherSide() {
+  setLook({ side: getState().look.side === "right" ? "left" : "right" });
+  if (!getState().left && !getState().phone) setLeft(lastLeft);
+}
+export const toggleDock = () => (dockNow().open ? shutDock() : intoDock());
+export function showDoc() {
+  if (docsNow().paths.length) return toggleDoc();
+  toLeft("files");
+  toast("Choose a file to open it beside the chat");
+}
 /** From one part of the chat to the one beside it. */
 function toPart(way: Way) {
   const inside = (selector: string) => !!from?.closest(selector);
@@ -511,14 +538,22 @@ function toPart(way: Way) {
   if (way === "down" && dockNow().open) later(DOCK);
   else if (way === "up" && inDock()) toBox();
   else if (way === "up") document.querySelector<HTMLElement>(inside(".tbox") ? ".tscroll" : '.ptab[aria-selected="true"]')?.focus();
-  else if (way === "down" || inside(way === "left" ? ".tdoc" : ".tside,.tlist,.tparts")) toBox();
-  else if (way === "left") {
-    if (!getState().left) setLeft(lastLeft);
-    later(".tside [data-row], .tlist input");
-  } else if (docsNow().paths.length) {
-    if (docsNow().hidden) toggleDoc();
-    later(".tdoc .fvtext", ".tdoc .dtab [aria-current=true]");
-  } else toast("No file is open beside this chat");
+  else if (way === "down") toBox();
+  else {
+    const right = getState().look.side === "right";
+    const { paths, hidden } = docsNow();
+    const order = (right ? ["chat", "doc", "side"] : ["side", "chat", "doc"]).filter((p) => p !== "doc" || !right || (paths.length && !hidden));
+    const to = order[order.indexOf(inside(".tdoc") ? "doc" : inside(".tside,.tlist") ? "side" : "chat") + (way === "left" ? -1 : 1)];
+    if (to === "chat") toBox();
+    else if (to === "side") {
+      if (!getState().left) setLeft(lastLeft);
+      later(".tside [data-row], .tlist input");
+    } else if (to === "doc" && !paths.length) toast("No file is open beside this chat");
+    else if (to === "doc") {
+      if (hidden) toggleDoc();
+      later(".tdoc .fvtext", ".tdoc .dtab [aria-current=true]");
+    }
+  }
 }
 const RUN: Record<Does, (n: number, way: Way) => void> = {
   tabs: () => show("tabs"),
@@ -538,10 +573,11 @@ const RUN: Record<Does, (n: number, way: Way) => void> = {
   },
   swap: swapView,
   running: () => dispatchEvent(new Event("deskroost-running")),
-  left: () => (getState().phone ? toast("On a phone the parts are in the row at the top") : setLeft(getState().left ? null : lastLeft)),
+  left: toggleLeft,
+  other_side: otherSide,
   files: () => toLeft("files"),
   changes: () => toLeft("changes"),
-  doc: toggleDoc,
+  doc: showDoc,
   next_doc: () => stepDoc(1),
   previous_doc: () => stepDoc(-1),
   mention: () => {
@@ -593,7 +629,7 @@ const RUN: Record<Does, (n: number, way: Way) => void> = {
   find: () => dispatchEvent(new Event("deskroost-find")),
   commands: () => show("palette"),
   screens: () => show("goto"),
-  labels: toggleHints,
+  labels: listKeys,
   help: () => show("cheat"),
 };
 export function runKey(does: Does, n = 0, way: Way = "left") {

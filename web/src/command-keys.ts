@@ -17,6 +17,7 @@ export type Does =
   | "swap"
   | "running"
   | "left"
+  | "other_side"
   | "files"
   | "changes"
   | "doc"
@@ -56,10 +57,10 @@ export interface KeyRow {
   what: Partial<Record<Place, string>>;
 }
 const all = (text: string) => ({ terminal: text, chat: text, other: text });
-const ARROWS: Record<string, Way> = { h: "left", j: "down", k: "up", l: "right", ArrowLeft: "left", ArrowDown: "down", ArrowUp: "up", ArrowRight: "right" };
+const ARROWS: Record<string, Way> = { ArrowLeft: "left", ArrowDown: "down", ArrowUp: "up", ArrowRight: "right" };
 
 export const TABLE: KeyRow[] = [
-  { keys: ["0", "w"], group: "Tabs", does: "tabs", what: all("Search tabs") },
+  { keys: ["0"], group: "Tabs", does: "tabs", what: all("Search tabs") },
   { keys: [..."123456789"], shown: "1 … 9", group: "Tabs", does: "number", what: { terminal: "Tab by number", chat: "Chat by number", other: "Tab by number" } },
   { keys: ["n"], group: "Tabs", does: "next", what: { terminal: "Next tab", chat: "Next chat", other: "Next tab" } },
   { keys: ["p"], group: "Tabs", does: "previous", what: { terminal: "Previous tab", chat: "Previous chat", other: "Previous tab" } },
@@ -77,10 +78,11 @@ export const TABLE: KeyRow[] = [
   { keys: ["s"], group: "Go to", does: "dock_new", what: { chat: "New terminal below" } },
   { keys: ["o"], group: "Go to", does: "dock_next", what: { chat: "Next terminal below" } },
   { keys: ["a"], group: "Go to", does: "chats", what: { chat: "All chats" } },
-  { keys: ["b"], group: "Go to", does: "left", what: { chat: "Bar at the left" } },
+  { keys: ["b"], group: "Go to", does: "left", what: { chat: "Side bar" } },
+  { keys: ["B"], group: "Go to", does: "other_side", what: { chat: "Side bar to the other side" } },
   { keys: ["G"], group: "Go to", does: "screens", what: all("Another screen or PC") },
-  { keys: ["h", "j", "k", "l", "ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"], shown: "h j k l, arrows", group: "Splits", does: "side", what: { terminal: "Split on that side" } },
-  { keys: ["h", "j", "k", "l", "ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"], shown: "h j k l, arrows", group: "Go to", does: "side", what: { chat: "Part on that side" } },
+  { keys: ["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"], shown: "Arrows", group: "Splits", does: "side", what: { terminal: "Split on that side" } },
+  { keys: ["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"], shown: "Arrows", group: "Go to", does: "side", what: { chat: "Part on that side" } },
   { keys: ["ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight"], shown: "Arrows", group: "Go to", does: "side", what: { other: "Nearest button on that side" } },
   { keys: ["o"], group: "Splits", does: "next_split", what: { terminal: "Next split" } },
   { keys: ["z"], group: "Splits", does: "zoom", what: { terminal: "Zoom this split" } },
@@ -100,9 +102,17 @@ export const TABLE: KeyRow[] = [
   { keys: ["q"], group: "Chat", does: "stop", what: { chat: "Stop Claude" } },
   { keys: ["/"], group: "More", does: "find", what: { terminal: "Find in the terminal", chat: "Find in the messages" } },
   { keys: [":"], group: "More", does: "commands", what: all("Commands") },
-  { keys: ["Space"], group: "More", does: "labels", what: all("A label on everything") },
+  { keys: ["Space"], group: "More", does: "labels", what: all("List of these keys") },
   { keys: ["?"], group: "More", does: "help", what: all("All shortcuts") },
 ];
+/** For the labels on the screen: the key of each command, and the letters that are used. */
+export function keysOf(place: Place) {
+  const rows = rowsFor(place);
+  return {
+    of: new Map(rows.filter((r) => !r.shown).map((r) => [r.does as string, r.keys[0] as string])),
+    taken: new Set(rows.flatMap((r) => r.keys).filter((k) => k.length === 1).map((k) => k.toUpperCase())),
+  };
+}
 export const GROUPS: Group[] = ["Tabs", "Go to", "Splits", "File", "Chat", "More"];
 export const rowsFor = (place: Place) => TABLE.filter((r) => r.what[place]);
 export const shownKeys = (r: KeyRow) => r.shown ?? r.keys.join(" ");

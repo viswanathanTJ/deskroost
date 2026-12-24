@@ -2,7 +2,9 @@
 // two views stays at the same place.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { closeThisSplit, closeThisTab, newChat, newTab, openOverlay, openTab, split, swapView, zoom } from "./keys";
+import { docsNow } from "./docs";
+import { dockNow } from "./docks";
+import { closeThisSplit, closeThisTab, newChat, newTab, openOverlay, openTab, showDoc, split, swapView, toggleDock, toggleLeft, zoom } from "./keys";
 import type { Chat, ChatState, TmuxWindow } from "./proto";
 import { isNormal, NORMAL, stepPane, useApp, useCurrentPc, usePcData, windowsOf } from "./state";
 import { closeTab } from "./screens/ending";
@@ -92,15 +94,15 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
       </div>
       <div className="plus">
         {inChat ? (
-          <button className="btn" aria-label="New chat" title="New chat (Alt+N)" disabled={!ready} onClick={newChat}>
+          <button className="btn" data-does="new" aria-label="New chat" title="New chat (Alt+N)" disabled={!ready} onClick={newChat}>
             <Icon name="plus" />
           </button>
         ) : (
-          <button className="btn" aria-label="New tab" title="New tab of the same kind, in the same folder (Ctrl+Shift+T)" disabled={!ready} onClick={() => void newTab()}>
+          <button className="btn" data-does="new" aria-label="New tab" title="New tab of the same kind, in the same folder (Ctrl+Shift+T)" disabled={!ready} onClick={() => void newTab()}>
             <Icon name="plus" />
           </button>
         )}
-        <button className="btn" id="newterm" data-key="N" aria-label="Choose what to open" aria-haspopup="dialog" title="Choose what to open, and where (Ctrl+; then C)" disabled={!ready} onClick={() => openOverlay("newterm")}>
+        <button className="btn" id="newterm" data-does="choose" aria-label="Choose what to open" aria-haspopup="dialog" title="Choose what to open, and where (Ctrl+; then C)" disabled={!ready} onClick={() => openOverlay("newterm")}>
           <Icon name="chevd" />
         </button>
       </div>
@@ -110,12 +112,13 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
             {inChat ? "Terminal" : "Chat"}
           </button>
         )}
+        {inChat && !phone && <Layout />}
         {hasChat && !phone && (
           <div className="seg" role="group" aria-label="Show this tab as" title="Ctrl+; then e, or Ctrl+Shift+E">
-            <button data-key={inChat ? undefined : "W"} aria-pressed={inChat} onClick={() => inChat || swapView()}>
+            <button data-does={inChat ? undefined : "swap"} aria-pressed={inChat} onClick={() => inChat || swapView()}>
               Chat
             </button>
-            <button data-key={inChat ? "W" : undefined} aria-pressed={!inChat} onClick={() => inChat && swapView()}>
+            <button data-does={inChat ? "swap" : undefined} aria-pressed={!inChat} onClick={() => inChat && swapView()}>
               Terminal
             </button>
           </div>
@@ -128,6 +131,29 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
         {children}
       </div>
       {menu && <TabMenu {...menu} current={!inChat && menu.window === w?.id ? w : null} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** Shows and hides what is around a chat. */
+function Layout() {
+  const side = useApp((s) => s.look.side);
+  const left = useApp((s) => s.left);
+  const dock = useApp(() => dockNow().open);
+  const doc = useApp(() => docsNow().paths.length > 0 && !docsNow().hidden);
+  const one = (does: string, icon: string, name: string, key: string, on: boolean, run: () => void) => (
+    <button className="btn" data-does={does} aria-label={name} aria-pressed={on} title={`${name} (Ctrl+; then ${key})`} onClick={run}>
+      <Icon name={icon} />
+    </button>
+  );
+  const bar = one("left", side === "right" ? "atright" : "atleft", "Side bar", "b", left !== null, toggleLeft);
+  const file = one("doc", side === "right" ? "file" : "atright", "File beside the chat", "d", doc, showDoc);
+  return (
+    <div className="tlayout" role="group" aria-label="Parts of the chat">
+      {side === "left" && bar}
+      {one("dock", "below", "Terminal below", "t", dock, toggleDock)}
+      {file}
+      {side === "right" && bar}
     </div>
   );
 }

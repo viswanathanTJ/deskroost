@@ -90,7 +90,7 @@ export function TopBar({ open }: { open(m: Menu): void }) {
       <div className="topr">
         <AwakeChip />
         {waiting > 0 && (
-          <button className="btn wait" onClick={waitingOrSay} title="Next chat that waits for you (Alt+J)">
+          <button data-does="waiting" className="btn wait" onClick={waitingOrSay} title="Next chat that waits for you (Alt+J)">
             <StateMark state="waiting" label={false} />
             <span>
               {waiting}
@@ -103,6 +103,7 @@ export function TopBar({ open }: { open(m: Menu): void }) {
           className={`btn ghost ${phone ? "icon" : ""}`}
           aria-label="Commands"
           title="Commands (Ctrl+Shift+P)"
+          data-does="commands"
           onClick={() => openOverlay("palette")}
         >
           <Icon name="search" />

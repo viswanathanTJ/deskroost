@@ -6,21 +6,21 @@ import { GROUPS, rowsFor, shownKeys } from "./command-keys";
 import { placeNow, runKey } from "./keys";
 import { useApp } from "./state";
 
-const AFTER = 350;
 
 export function KeyList() {
   const prefix = useApp((s) => s.look.labels[0] ?? "");
   const [all, setAll] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setAll(true), AFTER);
-    return () => clearTimeout(timer);
+    const show = () => setAll(true);
+    addEventListener("deskroost-keylist", show);
+    return () => removeEventListener("deskroost-keylist", show);
   }, []);
   const place = placeNow();
   const rows = rowsFor(place);
   return (
     <div id="keylist" role="status">
       <p>
-        <kbd>{chordName(prefix)}</kbd> <b>then one key</b> <span className="mut">Esc cancels</span>
+        <kbd>{chordName(prefix)}</kbd> <b>{all ? "then one key" : "Type a label"}</b> {!all && <><kbd>Space</kbd> <span className="mut">all keys</span> </>}<kbd>Esc</kbd> <span className="mut">back to typing</span>
       </p>
       {all && (
         <div className="klcols">

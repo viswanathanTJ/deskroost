@@ -65,6 +65,8 @@ export interface Look extends TermLook {
   /** Let tmux lay a window out for this screen while it is shown here. */
   fit: boolean;
   rail: "auto" | "labels" | "icons";
+  /** Where files, changes, agents and chats stand on the chats screen. */
+  side: "left" | "right";
   /** Keys that show the labels, as [`chordOf`](./chords.ts) writes them. Never empty. */
   labels: string[];
   /** Keys that start the tmux keys in a terminal. */
@@ -87,6 +89,7 @@ const LOOK: Look = {
   // Key remappers turn Ctrl+A into Home in browsers.
   prefixes: ["Ctrl+KeyA", "Home"],
   rail: "auto",
+  side: "left",
   bar: BAR,
 };
 
@@ -111,7 +114,7 @@ export interface State {
   around: string[];
   /** The chat that is open on the chats screen. */
   chat: string | null;
-  /** What the bar at the left of a chat shows. */
+  /** What the side bar of a chat shows. */
   left: Left;
   /** The same for each chat, by PC and chat. */
   lefts: Record<string, Left>;
