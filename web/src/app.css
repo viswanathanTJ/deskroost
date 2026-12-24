@@ -149,6 +149,7 @@ html:not(.phone) .ptab[aria-selected=true] .tx,html:not(.phone) .ptab:hover .tx{
 .st.running{color:var(--cyan)} .st.running .trk{fill:none;stroke:currentColor;stroke-opacity:.3;stroke-width:2}
 .st.running .arc{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .st.running svg{animation:spin 1.1s linear infinite}
+.st.background{color:var(--cyan)} .st.background .trk{fill:none;stroke:currentColor;stroke-opacity:.55;stroke-width:1.75} .st.background .dot{fill:currentColor;animation:bgdot 2s ease-in-out infinite} @keyframes bgdot{50%{opacity:.35}}
 .st.waiting{color:var(--amber)} .st.waiting path{fill:currentColor}
 .st.idle{color:var(--mut)} .st.idle circle{fill:none;stroke:currentColor;stroke-width:1.75}
 .st.off{color:var(--red)} .st.off path{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
@@ -688,7 +689,7 @@ html.land.rdlive .rdside .btn{height:44px;width:52px;border:0;border-radius:0;ba
 html.land.rdlive .rdside .btn.on{color:var(--blue);background:var(--s2)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
-  .st.running svg,.skel{animation:none}
+  .st.running svg,.st.background .dot,.skel{animation:none}
 }
 
 /* ---------- top bar readings: one size, baseline aligned, spare room after the pair ---------- */

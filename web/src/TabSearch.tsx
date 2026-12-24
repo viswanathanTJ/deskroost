@@ -5,7 +5,7 @@ import { openTab, tabInView, usedTabs } from "./keys";
 import { inOrder, matches } from "./recent";
 import { chatOf, tabName } from "./Tabs";
 import { useApp, usePcData, windowsOf } from "./state";
-import { Dialog, focusFirst, Icon, MARK_TEXT, shortPath, StateMark } from "./ui";
+import { markOf, Dialog, focusFirst, Icon, MARK_TEXT, shortPath, StateMark } from "./ui";
 
 export function TabSearch({ onClose }: { onClose(): void }) {
   const { tmux, chats } = usePcData();
@@ -22,7 +22,7 @@ export function TabSearch({ onClose }: { onClose(): void }) {
       const chat = chatOf(w, chats);
       const name = tabName(w, chat);
       const cwd = shortPath((w.panes.find((p) => p.active) ?? w.panes[0])?.cwd ?? "");
-      const state = chat ? MARK_TEXT[chat.state] : "terminal";
+      const state = chat ? MARK_TEXT[markOf(chat)] : "terminal";
       const text = `${i + 1} ${name} ${w.name} ${cwd} ${chat ? "chat" : ""} ${state} ${w.panes.map((p) => p.command).join(" ")}`;
       return { id: w.id, n: i + 1, name, cwd, chat, state, text };
     });
@@ -75,7 +75,7 @@ export function TabSearch({ onClose }: { onClose(): void }) {
         {found.map((t, i) => (
           <button key={t.id} id={`tab-${i}`} className="pali tabi" role="option" aria-selected={i === at} tabIndex={-1} onClick={(e) => open(t.id, e.ctrlKey)}>
             <span className="tlnum num">{t.n}</span>
-            {t.chat ? <StateMark state={t.chat.state} label={false} /> : <Icon name="term" />}
+            {t.chat ? <StateMark state={markOf(t.chat)} label={false} /> : <Icon name="term" />}
             <span className="ell">{t.name}</span>
             <small className="mono ell grow">{t.cwd}</small>
             <small className={t.chat?.state === "waiting" ? "c-amber" : ""}>{t.id === here ? "in view" : t.state}</small>

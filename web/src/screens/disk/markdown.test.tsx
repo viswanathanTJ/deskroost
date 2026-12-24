@@ -20,6 +20,7 @@ test("lists", () => {
 });
 test("inline", () => {
   expect(html("**b _i_** ~~x~~ snake_case_name 2 * 3 * 4 \\*no\\*")).toBe("<p><strong>b <em>i</em></strong> <del>x</del> snake_case_name 2 * 3 * 4 *no*</p>");
+  expect(html("tap **⋯** and **Move** __a__ or __b c__")).toBe("<p>tap <strong>⋯</strong> and <strong>Move</strong> <strong>a</strong> or <strong>b c</strong></p>");
   expect(html("[a](b.md) [c][d] ![p](x.png)\n\n[d]: https://e.org")).toBe('<p><a href="b.md">a</a> <a href="https://e.org" target="_blank" rel="noopener noreferrer">c</a> <img src="/raw/x.png" alt="p" loading="lazy"/></p>');
   expect(html("see https://e.org/a_b_c.")).toContain('href="https://e.org/a_b_c"');
 });

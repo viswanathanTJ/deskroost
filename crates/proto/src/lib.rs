@@ -160,6 +160,9 @@ pub struct Chat {
     pub pane: Option<PaneId>,
     pub cwd: String,
     pub state: ChatState,
+    /// Idle, but commands that Claude started still run. Older agents do not tell.
+    #[serde(default)]
+    pub background: bool,
     pub state_since: Option<Millis>,
     pub model: Option<String>,
     /// Memory of the chat and its child processes. An estimate: shared pages count once per process
@@ -749,6 +752,12 @@ mod tests {
         );
     }
 
+    #[test]
+    fn chats_of_older_agents_are_read() {
+        let old = r#"{"id":null,"name":null,"profile":"work","pid":1,"pane":null,"cwd":"/","state":"idle","state_since":null,"model":null,"rss_bytes":0}"#;
+        assert!(!serde_json::from_str::<Chat>(old).unwrap().background);
+    }
+
     /// What the web app's own tests decode. After a wanted change run with `UPDATE_SAMPLES=1`.
     #[test]
     fn samples_for_the_web_app_are_current() {
@@ -793,6 +802,7 @@ mod tests {
             pane: Some(pane()),
             cwd: "/srv/api".into(),
             state: ChatState::Unknown,
+            background: false,
             state_since: None,
             model: Some("claude-opus-5-6".into()),
             rss_bytes: 1 << 29,

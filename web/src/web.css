@@ -203,3 +203,4 @@ html.phone .tabrow .tools>.btn.swap{width:auto;padding:0 8px;height:36px;backgro
 .tlayout{display:flex;gap:2px} .tlayout [aria-pressed=true]{color:var(--blue)}
 .appname{display:grid;gap:6px} .appname .inp{width:100%}
 .ptabs.carrying .ptab{transition:transform var(--t1,120ms);cursor:grabbing} .ptabs.carrying .ptab.carried{transition:none;z-index:2;box-shadow:0 4px 14px #0007} .ptabs.carrying .ptab.carried:not([aria-selected=true]){background:var(--s3)}
+.ptab{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}

@@ -24,7 +24,7 @@ import {
   usePcData,
   windowsOf,
 } from "../state";
-import { duration, Icon, shortPath, StateMark, toast } from "../ui";
+import { markOf, duration, Icon, shortPath, StateMark, toast } from "../ui";
 import { Tabs } from "../Tabs";
 import { closeSplit, Ending } from "./ending";
 import { find } from "./find";
@@ -464,7 +464,7 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
     >
       {p.of > 1 && (
         <div className="phead">
-          {chat && <StateMark state={chat.state} />}
+          {chat && <StateMark state={markOf(chat)} />}
           <span className="ell grow">
             <span className={focused ? "c-blue" : ""}>{place.pane.command}</span> {cwd}
             {chat?.state === "waiting" && <span className="c-amber"> · waiting for you</span>}

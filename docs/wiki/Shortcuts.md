@@ -47,7 +47,7 @@ DeskRoost does not read key bindings from your tmux config. `Ctrl+A` goes to the
 
 | Key | Action |
 | --- | --- |
-| `T` `C` `R` `D` `M` `U` `A` `P` | Terminal, Chats, Resources, Disk, Desktop, Claude usage, Alerts, Power |
+| `C` `T` `R` `D` `M` `U` `A` `P` | Chats, Terminal, Resources, Disk, Desktop, Claude usage, Alerts, Power |
 | `1` … `9`, `0` | Tab by number, search tabs. On the Chats screen: the chat in that tab |
 | `W`, `N`, `+` | Between a chat and its terminal, choose what to open, new tab or chat |
 | `!`, `:` | Next chat that waits for you, commands |

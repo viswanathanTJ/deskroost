@@ -308,6 +308,8 @@ impl Inner {
                     (None, Some(s)) => (s.state(), s.since()),
                     (None, None) => (ChatState::Unknown, None),
                 };
+                let background = state == ChatState::Idle
+                    && session.as_ref().is_some_and(Session::in_background);
                 let hook_model = hook.as_ref().map_or(0, |h| h.model_at);
                 let pane = pane_of(c, scan, tree, hook.as_ref().and_then(|h| h.pane.as_deref()));
                 let (id, cwd, model) = match hook {
@@ -337,6 +339,7 @@ impl Inner {
                     pane,
                     cwd: cwd.or_else(|| c.cwd()).unwrap_or_default(),
                     state,
+                    background,
                     state_since: since.filter(|_| state != ChatState::Unknown),
                     model: if status.model_at >= hook_model {
                         status.model.or(model)

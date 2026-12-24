@@ -163,3 +163,4 @@ html.phone .thead .tnext{padding:0 6px;gap:2px;min-width:44px}
 .tlgrip{touch-action:none;cursor:grab;color:var(--mut);-webkit-touch-callout:none;user-select:none} html:not(.phone) .tlgrip{opacity:.55;width:28px;min-width:28px} html:not(.phone) .tlrow:hover .tlgrip,.tlgrip:focus-visible,.tlrow.carried .tlgrip{opacity:1!important}
 .tlrow.carried{position:relative;z-index:2;background:var(--s3);border-radius:var(--r);box-shadow:var(--shadow)} .tlrow.carried .tlgrip{cursor:grabbing;color:var(--blue)} .carrying .tlrow:not(.carried){transition:transform var(--t1,120ms)}
 .tlaside{display:grid;gap:2px;margin-top:10px;padding:12px 10px 8px;border-top:1px solid var(--bd2);color:var(--mut);font-size:var(--fs2)} .tlaside b{font-weight:600;color:var(--fg2)} .carrying .tlaside{transition:transform var(--t1,120ms);color:var(--blue)}
+.tlrow,.tlrow>button{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}

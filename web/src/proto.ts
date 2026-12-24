@@ -52,6 +52,8 @@ export interface Chat {
   pane: PaneId | null;
   cwd: string;
   state: ChatState;
+  /** Idle, but commands that Claude started still run. Older agents do not tell. */
+  background?: boolean;
   state_since: Millis | null;
   model: string | null;
   rss_bytes: number;

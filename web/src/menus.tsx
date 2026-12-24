@@ -34,7 +34,7 @@ import {
   windowsOf,
 } from "./state";
 import { THEMES } from "./themes";
-import { Avatar, bytes, chatName, Dialog, DialogHead, duration, folderName, Icon, level, MARK_TEXT, mbits, percent, focusFirst } from "./ui";
+import { markOf, Avatar, bytes, chatName, Dialog, DialogHead, duration, folderName, Icon, level, MARK_TEXT, mbits, percent, focusFirst } from "./ui";
 
 interface Opened {
   onClose(): void;
@@ -339,7 +339,7 @@ function commands(): Command[] {
     const chat = data?.chats?.find((c) => w.panes.some((p) => p.id === c.pane));
     return {
       name: `Go to tab ${i + 1}: ${w.name}`,
-      note: chat ? `${chatName(chat)} · ${MARK_TEXT[chat.state]}` : folderName(pane?.cwd ?? ""),
+      note: chat ? `${chatName(chat)} · ${MARK_TEXT[markOf(chat)]}` : folderName(pane?.cwd ?? ""),
       keys: i < 9 ? `Ctrl+${i + 1}` : undefined,
       run: () => pane && showPane(pane.id),
     };

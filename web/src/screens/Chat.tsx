@@ -30,7 +30,7 @@ import {
 } from "../talk";
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
 import { ACTIVE_HOURS, type ChatOrder, isActive, isAside, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
-import { bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
+import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, runningIn, uncovered } from "../claude-view";
 import { Tabs } from "../Tabs";
 import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "./chat-parts";
@@ -302,7 +302,7 @@ function List({ id }: { id: string | null }) {
           label="Which chats"
           value={activeOnly ? "active" : "all"}
           options={[
-            ["active", <span key="a" title={`Working, waiting for you, or finished in the last ${ACTIVE_HOURS} hours`}>Active <span className="num mut">{active}</span></span>],
+            ["active", <span key="a" title={`Working, waiting for you, or with background work, or finished in the last ${ACTIVE_HOURS} hours`}>Active <span className="num mut">{active}</span></span>],
             ["all", <span key="b">All <span className="num mut">{running.length}</span></span>],
           ]}
           onChange={(v) => setLook({ chatActive: v === "active" })}
@@ -321,12 +321,12 @@ function List({ id }: { id: string | null }) {
             return (
               <div className="tlaside" key="aside">
                 <b>{phone ? "Skipped when swiping" : "Skipped by next and previous"}</b>
-                {!skipped.length && <small>Drag a chat by ≡ below this line</small>}
+                {!skipped.length && <small>{phone ? "Hold a chat, then drag it below this line" : "Drag a chat below this line"}</small>}
               </div>
             );
           const { c, n } = row;
           return (
-          <div className="tlrow" key={c.pid}>
+          <div className="tlrow" key={c.pid} {...carry.row(i, rows.length)}>
             <button
               data-key={!phone && n && n < 10 ? n : undefined}
               aria-current={!!c.id && c.id === id}
@@ -339,7 +339,7 @@ function List({ id }: { id: string | null }) {
               }}
             >
               <span className="tlnum num">{n || ""}</span>
-              <StateMark state={c.state} />
+              <StateMark state={markOf(c)} />
               <span className="two grow">
                 <span className="tlname">
                   <b className={`ell ${c.state === "waiting" ? "c-amber" : ""}`}>{chatName(c)}</b>
@@ -347,6 +347,7 @@ function List({ id }: { id: string | null }) {
                 </span>
                 <small className="ell">
                   {c.state === "waiting" && <span className="c-amber">Waiting for you · </span>}
+                  {markOf(c) === "background" && <span className="c-cyan">Background work · </span>}
                   {shortPath(c.cwd)}
                 </small>
               </span>

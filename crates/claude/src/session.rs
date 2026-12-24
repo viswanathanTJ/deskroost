@@ -46,6 +46,11 @@ impl Session {
         }
     }
 
+    /// The answer is finished, and commands it started go on in the background.
+    pub fn in_background(&self) -> bool {
+        self.status.as_deref() == Some("shell")
+    }
+
     pub fn since(&self) -> Option<Millis> {
         self.status_updated_at
     }

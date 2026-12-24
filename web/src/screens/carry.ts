@@ -1,6 +1,6 @@
 // Rows of a list that are dragged to another place by a handle.
 
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useRef } from "react";
 
 interface Drag {
   from: number;
@@ -14,10 +14,37 @@ interface Drag {
 }
 /** This near to the end of the list, it scrolls. */
 const EDGE = 48;
+/** The same for tabs, of which a phone shows only two or three. */
+const SIDE = 24;
+/** A finger that stays this long takes the row or tab along. Shorter than the browser's own long press. */
+const HOLD = 350;
+/** Further than this a finger scrolls, and a mouse drags. */
+const SLOP = 7;
+
+/** Else the list scrolls with the finger that carries. It has to listen before the touch starts. */
+function useStill(box: RefObject<HTMLElement | null>, busy: () => boolean) {
+  useEffect(() => {
+    const el = box.current;
+    const move = (e: TouchEvent) => busy() && e.cancelable && e.preventDefault();
+    el?.addEventListener("touchmove", move, { passive: false });
+    return () => el?.removeEventListener("touchmove", move);
+  }, []);
+}
+interface Stoppable {
+  stopPropagation(): void;
+  preventDefault(): void;
+}
+const stop = (e: Stoppable) => {
+  e.stopPropagation();
+  e.preventDefault();
+};
 
 export function useCarry(drop: (from: number, to: number) => void) {
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
+  const wait = useRef<{ x: number; y: number; mouse: boolean; timer: number; lift(y: number): void } | null>(null);
+  const dragged = useRef(false);
+  useStill(box, () => !!drag.current);
 
   // The rows are only shifted until the end: moving the element under a finger would end its touch.
   const place = () => {
@@ -55,23 +82,71 @@ export function useCarry(drop: (from: number, to: number) => void) {
       r.el.style.transform = "";
       r.el.classList.remove("carried");
     }
+    // The click that follows is not meant for the row.
+    dragged.current = true;
+    setTimeout(() => (dragged.current = false), 60);
     if (keep && d.to !== d.from) drop(d.from, d.to);
   };
-  useEffect(() => () => end(false), []);
+  const letGo = () => {
+    clearTimeout(wait.current?.timer);
+    wait.current = null;
+  };
+  useEffect(
+    () => () => {
+      letGo();
+      end(false);
+    },
+    [],
+  );
+  const begin = (el: HTMLElement, pointer: number, y: number, from: number, count: number) => {
+    const list = box.current;
+    if (!list || drag.current) return;
+    const rows = [...list.children].slice(0, count).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { el: el as HTMLElement, middle: r.top + r.height / 2, height: r.height };
+    });
+    drag.current = { from, to: from, y, now: y, scrolled: list.scrollTop, rows, frame: requestAnimationFrame(tick) };
+    el.setPointerCapture(pointer);
+    list.classList.add("carrying");
+    rows[from]?.el.classList.add("carried");
+    navigator.vibrate?.(10);
+  };
+  /** The whole row: a finger holds it first, a mouse drags at once. */
+  const row = (from: number, count: number) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      letGo();
+      if (e.button !== 0 || drag.current || count < 2 || (e.target as Element).closest(".btn")) return;
+      const [el, pointer, mouse] = [e.currentTarget, e.pointerId, e.pointerType !== "touch"];
+      const lift = (y: number) => {
+        letGo();
+        begin(el, pointer, y, from, count);
+      };
+      const y = e.clientY;
+      wait.current = { x: e.clientX, y, mouse, lift, timer: mouse ? 0 : window.setTimeout(() => lift(y), HOLD) };
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const w = wait.current;
+      if (w && !e.buttons) letGo();
+      else if (w && Math.hypot(e.clientX - w.x, e.clientY - w.y) > SLOP) w.mouse ? w.lift(w.y) : letGo();
+      if (!drag.current) return;
+      drag.current.now = e.clientY;
+      place();
+    },
+    onPointerUp: () => {
+      letGo();
+      end(true);
+    },
+    onPointerCancel: () => {
+      letGo();
+      end(false);
+    },
+    onContextMenuCapture: (e: Stoppable) => drag.current && stop(e),
+    onClickCapture: (e: Stoppable) => dragged.current && stop(e),
+  });
 
   const grip = (from: number, count: number) => ({
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
-      const list = box.current;
-      if (e.button !== 0 || !list || drag.current) return;
-      const rows = [...list.children].slice(0, count).map((el) => {
-        const r = el.getBoundingClientRect();
-        return { el: el as HTMLElement, middle: r.top + r.height / 2, height: r.height };
-      });
-      drag.current = { from, to: from, y: e.clientY, now: e.clientY, scrolled: list.scrollTop, rows, frame: requestAnimationFrame(tick) };
-      e.currentTarget.setPointerCapture(e.pointerId);
-      list.classList.add("carrying");
-      rows[from]?.el.classList.add("carried");
-      navigator.vibrate?.(10);
+      if (e.button === 0) begin(e.currentTarget, e.pointerId, e.clientY, from, count);
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       if (!drag.current) return;
@@ -87,7 +162,7 @@ export function useCarry(drop: (from: number, to: number) => void) {
       if (to >= 0 && to < count) drop(from, to);
     },
   });
-  return { box, grip };
+  return { box, grip, row };
 }
 
 interface TabDrag {
@@ -98,14 +173,19 @@ interface TabDrag {
   scrolled: number;
   from: number;
   to: number;
-  /** Empty until the mouse has moved far enough: before that it is a click. */
+  touch: boolean;
+  timer: number;
+  /** It was somewhere else, even if it came back. */
+  went: boolean;
+  /** Empty until the mouse has moved far enough or the finger has stayed: before that it is a click. */
   tabs: { el: HTMLElement; middle: number; width: number }[];
   frame: number;
 }
-/** Tabs that the mouse drags to another place in their `.tgroup`. A finger scrolls the strip instead. */
-export function useTabDrag(drop: (window: string, beside: string, after: boolean) => void) {
+/** Tabs that are dragged to another place in their `.tgroup`. A finger has to hold one first, else it scrolls. `held`: it was only held. */
+export function useTabDrag(box: RefObject<HTMLElement | null>, drop: (window: string, beside: string, after: boolean) => void, held: (tab: HTMLElement) => void) {
   const drag = useRef<TabDrag | null>(null);
   const dragged = useRef(false);
+  useStill(box, () => !!drag.current?.tabs.length);
   const place = (d: TabDrag) => {
     const mine = d.tabs[d.from];
     if (!mine) return;
@@ -121,14 +201,15 @@ export function useTabDrag(drop: (window: string, beside: string, after: boolean
     if (!d) return;
     const r = d.strip.getBoundingClientRect();
     const before = d.strip.scrollLeft;
-    if (d.now < r.left + EDGE) d.strip.scrollLeft -= 7;
-    else if (d.now > r.right - EDGE) d.strip.scrollLeft += 7;
+    if (d.now < r.left + SIDE) d.strip.scrollLeft -= 7;
+    else if (d.now > r.right - SIDE) d.strip.scrollLeft += 7;
     if (d.strip.scrollLeft !== before) place(d);
     d.frame = requestAnimationFrame(tick);
   };
   const end = (keep: boolean) => {
     const d = drag.current;
     drag.current = null;
+    clearTimeout(d?.timer);
     if (!d?.tabs.length) return;
     cancelAnimationFrame(d.frame);
     for (const t of d.tabs) {
@@ -138,16 +219,33 @@ export function useTabDrag(drop: (window: string, beside: string, after: boolean
     d.strip.classList.remove("carrying");
     // The click that follows is not meant for the tab.
     dragged.current = true;
-    setTimeout(() => (dragged.current = false));
+    setTimeout(() => (dragged.current = false), 60);
+    if (keep && d.touch && !d.went) return held(d.el);
     const [mine, there] = [d.el.dataset.tab, d.tabs[d.to]?.el.dataset.tab];
     if (keep && d.to !== d.from && mine && there) drop(mine, there, d.to > d.from);
   };
   useEffect(() => () => end(false), []);
+  const lift = (d: TabDrag, pointer: number) => {
+    d.tabs = [...(d.el.closest(".tgroup")?.querySelectorAll<HTMLElement>(".ptab") ?? [])].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { el, middle: r.left + r.width / 2, width: r.width + 2 };
+    });
+    d.from = d.to = d.tabs.findIndex((t) => t.el === d.el);
+    d.el.setPointerCapture(pointer);
+    d.el.classList.add("carried");
+    d.strip.classList.add("carrying");
+    d.frame = requestAnimationFrame(tick);
+    if (d.touch) navigator.vibrate?.(10);
+  };
   return {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
-      const strip = e.currentTarget.closest<HTMLElement>(".ptabs");
-      if (e.button !== 0 || e.pointerType === "touch" || !strip || (e.target as Element).closest(".tx")) return;
-      drag.current = { el: e.currentTarget, strip, x: e.clientX, now: e.clientX, scrolled: strip.scrollLeft, from: 0, to: 0, tabs: [], frame: 0 };
+      const strip = box.current;
+      end(false);
+      if (e.button !== 0 || !strip || (e.target as Element).closest(".tx")) return;
+      const d: TabDrag = { el: e.currentTarget, strip, x: e.clientX, now: e.clientX, scrolled: strip.scrollLeft, from: 0, to: 0, touch: e.pointerType === "touch", went: false, timer: 0, tabs: [], frame: 0 };
+      const pointer = e.pointerId;
+      if (d.touch) d.timer = window.setTimeout(() => lift(d, pointer), HOLD);
+      drag.current = d;
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       const d = drag.current;
@@ -156,25 +254,17 @@ export function useTabDrag(drop: (window: string, beside: string, after: boolean
       if (!e.buttons) return end(false);
       d.now = e.clientX;
       if (!d.tabs.length) {
-        if (Math.abs(d.now - d.x) < 6) return;
-        d.tabs = [...(d.el.closest(".tgroup")?.querySelectorAll<HTMLElement>(".ptab") ?? [])].map((el) => {
-          const r = el.getBoundingClientRect();
-          return { el, middle: r.left + r.width / 2, width: r.width + 2 };
-        });
-        d.from = d.to = d.tabs.findIndex((t) => t.el === d.el);
-        d.el.setPointerCapture(e.pointerId);
-        d.el.classList.add("carried");
-        d.strip.classList.add("carrying");
-        d.frame = requestAnimationFrame(tick);
+        if (Math.abs(d.now - d.x) < SLOP) return;
+        if (d.touch) return end(false);
+        lift(d, e.pointerId);
       }
+      if (Math.abs(d.now - d.x) >= SLOP) d.went = true;
       place(d);
     },
     onPointerUp: () => end(true),
     onPointerCancel: () => end(false),
-    onClickCapture: (e: { stopPropagation(): void; preventDefault(): void }) => {
-      if (!dragged.current) return;
-      e.stopPropagation();
-      e.preventDefault();
-    },
+    // Holding a tab also asks for its menu, which comes when it was not dragged.
+    onContextMenuCapture: (e: Stoppable) => drag.current?.touch && stop(e),
+    onClickCapture: (e: Stoppable) => dragged.current && stop(e),
   };
 }

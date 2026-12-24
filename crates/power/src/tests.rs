@@ -95,6 +95,7 @@ impl AgentBackend for FakePc {
                         state_since: None,
                         model: None,
                         rss_bytes: 0,
+                        background: false,
                     })
                     .collect(),
             ),

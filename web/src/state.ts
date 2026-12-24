@@ -24,8 +24,8 @@ import type {
 
 export type Screen = "terminal" | "chats" | "resources" | "disk" | "remote" | "usage" | "alerts" | "power" | "settings";
 export const SCREENS: { id: Screen; label: string; icon: string; key: string }[] = [
-  { id: "terminal", label: "Terminal", icon: "term", key: "T" },
   { id: "chats", label: "Chats", icon: "chats", key: "C" },
+  { id: "terminal", label: "Terminal", icon: "term", key: "T" },
   { id: "resources", label: "Resources", icon: "act", key: "R" },
   { id: "disk", label: "Disk", icon: "disk", key: "D" },
   { id: "remote", label: "Desktop", icon: "monitor", key: "M" },
@@ -36,7 +36,7 @@ export const SCREENS: { id: Screen; label: string; icon: string; key: string }[]
 ];
 
 /** The bottom bar of a phone has room for these; the rest is under "More". */
-export const PHONE_BAR: Screen[] = ["terminal", "chats", "resources", "disk"];
+export const PHONE_BAR: Screen[] = ["chats", "terminal", "resources", "disk"];
 
 /** What is known about one PC. `null` until the first answer. */
 export interface PcData {
@@ -168,7 +168,7 @@ function readLook(): Look {
   if (look.bar !== BAR) look.bar = readBar(look.bar);
   return look;
 }
-const screenOf = (hash: string): Screen => SCREENS.find((s) => s.id === readAddress(hash).screen)?.id ?? "terminal";
+const screenOf = (hash: string): Screen => SCREENS.find((s) => s.id === readAddress(hash).screen)?.id ?? "chats";
 /** The folder waits behind a file. */
 const folderIn = (a: Address) => (a.file ? parentOf(a.file) : a.folder);
 /** The PC named in the address, until the list of PCs is known. It wins over the last one used. */

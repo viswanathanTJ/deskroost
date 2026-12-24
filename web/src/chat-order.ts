@@ -15,7 +15,7 @@ export const ORDERS: [ChatOrder, string][] = [
 export const ACTIVE_HOURS = 3;
 
 export const isActive = (c: Chat, now: number) =>
-  c.state !== "idle" || c.state_since === null || now - c.state_since < ACTIVE_HOURS * 3_600_000;
+  c.state !== "idle" || !!c.background || c.state_since === null || now - c.state_since < ACTIVE_HOURS * 3_600_000;
 
 const RANK: Record<Chat["state"], number> = { waiting: 0, idle: 1, unknown: 2, running: 3 };
 /** `chats` come in the order of the tabs, which also decides between equals. */

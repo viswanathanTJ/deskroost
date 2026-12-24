@@ -10,7 +10,7 @@ import { isNormal, NORMAL, stepPane, useApp, useCurrentPc, usePcData, windowsOf 
 import { useTabDrag } from "./screens/carry";
 import { closeTab } from "./screens/ending";
 import { sessionLabel, tabsWithChat } from "./tab-order";
-import { chatName, Dialog, DialogHead, Icon, MARK_TEXT, StateMark } from "./ui";
+import { markOf, chatName, Dialog, DialogHead, Icon, MARK_TEXT, StateMark } from "./ui";
 
 const URGENT: ChatState[] = ["waiting", "running", "idle", "unknown"];
 /** The chat that matters most in a tab. */
@@ -34,7 +34,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
   const inChat = view === "chat";
   // Numbered as they stand here, so the first one is always 1.
   const tabs = inChat ? tabsWithChat(windowsOf(tmux), chats) : windowsOf(tmux);
-  const drag = useTabDrag(moveTab);
+  const drag = useTabDrag(strip, moveTab, (at) => at.dataset.tab && setMenu({ window: at.dataset.tab, at }));
   const groups = (tmux?.sessions ?? [])
     .map((s) => ({ ...s, windows: s.windows.filter((t) => tabs.includes(t)) }))
     .filter((s) => s.windows.length);
@@ -62,7 +62,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
                   role="tab"
                   data-key={i < 9 ? i + 1 : undefined}
                   aria-selected={t.id === w?.id}
-                  title={`${name}${chat ? ` · ${MARK_TEXT[chat.state]}` : ""}${i < 9 ? ` · Ctrl+${i + 1}` : ""}${session.id === NORMAL ? "" : ` · tmux session ${session.name}`}${session.windows.length > 1 ? " · Drag to move" : ""}`}
+                  title={`${name}${chat ? ` · ${MARK_TEXT[markOf(chat)]}` : ""}${i < 9 ? ` · Ctrl+${i + 1}` : ""}${session.id === NORMAL ? "" : ` · tmux session ${session.name}`}${session.windows.length > 1 ? " · Drag to move" : ""}`}
                   aria-keyshortcuts="Delete"
                   onClick={() => openTab(t.id)}
                   onKeyDown={(e) => e.key === "Delete" && void closeTab(t.id)}
@@ -80,7 +80,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
                   }}
                 >
                   <span className="ix">{i + 1}</span>
-                  {chat && <StateMark state={chat.state} />}
+                  {chat && <StateMark state={markOf(chat)} />}
                   <span>{name}</span>
                   <span
                     className="tx"

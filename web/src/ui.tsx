@@ -17,15 +17,18 @@ export function Icon({ name, className = "" }: { name: string; className?: strin
   );
 }
 
-export type Mark = ChatState | "ok" | "off";
+export type Mark = "background" | ChatState | "ok" | "off";
 export const MARK_TEXT: Record<Mark, string> = {
   running: "running",
   waiting: "waiting for you",
   idle: "idle",
+  background: "finished, background commands still run",
   unknown: "status unknown",
   ok: "online",
   off: "offline",
 };
+/** What is drawn for a chat. */
+export const markOf = (c: { state: ChatState; background?: boolean }): Mark => (c.state === "idle" && c.background ? "background" : c.state);
 /** State as shape and colour, with hidden text. */
 export function StateMark({ state, label = true }: { state: Mark; label?: boolean }) {
   return (
@@ -38,6 +41,12 @@ export function StateMark({ state, label = true }: { state: Mark; label?: boolea
           </>
         )}
         {state === "waiting" && <path d="M8 1l7 7-7 7-7-7z" />}
+        {state === "background" && (
+          <>
+            <circle cx="8" cy="8" r="5.5" className="trk" />
+            <circle cx="8" cy="8" r="2.5" className="dot" />
+          </>
+        )}
         {state === "idle" && <circle cx="8" cy="8" r="5" />}
         {state === "unknown" && <circle cx="8" cy="8" r="5" strokeDasharray="2.5 2.7" />}
         {state === "ok" && <circle cx="8" cy="8" r="4.5" />}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { inRound, isAside, pickChats, put, seated } from "./chat-order";
+import { inRound, isActive, isAside, pickChats, put, seated } from "./chat-order";
 import type { Chat } from "./proto";
 
 const NOW = 100 * 3_600_000;
@@ -44,4 +44,9 @@ test("a chat that is left out stays so after /clear and after a resume", () => {
   const aside = [{ id: "a", pid: 1 }];
   expect([{ id: "a", pid: 9 }, { id: "new", pid: 1 }, { id: "b", pid: 2 }].map((c) => isAside(c, aside))).toEqual([true, true, false]);
   expect(isAside({ id: null, pid: 3 }, [{ id: null, pid: 4 }])).toBe(false);
+});
+
+test("background work keeps a chat among the active ones", () => {
+  const c = { state: "idle", state_since: 0 } as Chat;
+  expect([isActive(c, 1e9), isActive({ ...c, background: true }, 1e9)]).toEqual([false, true]);
 });
