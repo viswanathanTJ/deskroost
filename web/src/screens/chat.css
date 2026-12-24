@@ -154,3 +154,9 @@ html.phone .tdoc>.tedge{display:none}
 /* Found with the prefix, then slash. */
 ::highlight(found){background:color-mix(in srgb,var(--amber) 35%,transparent)} ::highlight(found-now){background:var(--amber);color:var(--bg)}
 .tside .tfill{flex:1;overflow:auto;overscroll-behavior:contain;padding:3px 8px 8px;min-height:0}
+/* Swiping to the chat beside this one. */
+.tlsort{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 10px} .tlsort .seg button{padding:0 10px} .tlsort .inp{flex:1 1 130px;min-width:0;height:var(--hit)}
+html.phone .tconv{position:relative} html.phone .tconv,html.phone .tscroll{touch-action:pan-y pinch-zoom} html.phone .tmid{overflow-x:clip}
+.tpull{position:absolute;top:0;bottom:0;width:25vw;min-width:96px;display:grid;align-content:center;justify-items:center;gap:6px;padding:0 8px;text-align:center;color:var(--fg2);overflow-wrap:anywhere} .tpull.next{left:100%} .tpull.before{right:100%}
+.tpull b{font-weight:550;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden} .tpull small{color:var(--mut);font-size:var(--fs2)} .tpull.far,.tpull.far small{color:var(--blue)}
+html.phone .thead .tnext{padding:0 6px;gap:2px;min-width:44px}

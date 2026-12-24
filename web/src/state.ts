@@ -1,4 +1,5 @@
 import { type Address, address, chatAddress, fileAddress, folderAddress, readAddress } from "./address";
+import { type ChatOrder, inRound, pickChats } from "./chat-order";
 import { parentOf } from "./files";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
@@ -68,6 +69,9 @@ export interface Look extends TermLook {
   rail: "auto" | "labels" | "icons";
   /** Where files, changes, agents and chats stand on the chats screen. */
   side: "left" | "right";
+  chatOrder: ChatOrder;
+  /** Chats that were quiet for hours are left out. */
+  chatActive: boolean;
   /** Keys that show the labels, as [`chordOf`](./chords.ts) writes them. Never empty. */
   labels: string[];
   /** Keys that start the tmux keys in a terminal. */
@@ -91,6 +95,9 @@ const LOOK: Look = {
   prefixes: ["Ctrl+KeyA", "Home"],
   rail: "auto",
   side: "left",
+  // A phone shows one chat at a time, so there the ones that need an answer come first.
+  chatOrder: isPhone() ? "needs" : "tabs",
+  chatActive: isPhone(),
   bar: BAR,
 };
 
@@ -354,12 +361,14 @@ const lastChat = new Map<PcId, string>();
 const leaveChat = () => state.pc && state.chat && lastChat.set(state.pc, state.chat);
 export function go(screen: Screen) {
   leaveChat();
+  round = null;
   setState({ screen, chat: null });
   showAddress(true);
 }
 /** `follow`: the same chat goes on under a new id, so it takes the place of the last one. */
 export function openChat(chat: string, follow = false) {
   setState({ screen: "chats", chat });
+  holdRound();
   showAddress(!follow);
 }
 /** `step`: the back button returns to the address before. */
@@ -411,6 +420,7 @@ function followAddress() {
 export const TERM_MIN = 6;
 export const TERM_MAX = 24;
 export function setLook(change: Partial<Look>) {
+  if ("chatOrder" in change || "chatActive" in change) round = null;
   const look = { ...state.look, ...change };
   const chosen = Object.entries(look).filter(([key, v]) => v !== LOOK[key as keyof Look]);
   keep("deskroost-look", { ...Object.fromEntries(chosen), chosen: true });
@@ -513,11 +523,37 @@ export function usualChat(): string | null {
   const last = lastChat.get(state.pc ?? "");
   return last && known.includes(last) ? last : (known[0] ?? null);
 }
-export function stepChat(by: number) {
+/** The order in which someone goes through the chats. It holds until they come to its end. */
+let round: { pc: PcId; ids: string[] } | null = null;
+const roundOf = (chats: Chat[]) => (round = state.pc ? { pc: state.pc, ids: chats.flatMap((c) => c.id ?? []) } : null);
+export function holdRound() {
+  if (!state.data[state.pc ?? ""]?.chats) return;
+  if (round && round.pc === state.pc && (!state.chat || round.ids.includes(state.chat))) return;
+  round = null;
+  roundOf(chatsToStep());
+}
+/** The chats that a swipe or key goes through. */
+export function chatsToStep(): Chat[] {
+  const { chatOrder, chatActive } = state.look;
   const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id);
+  const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now());
+  // Tabs do not move by themselves.
+  return round && round.pc === state.pc && chatOrder !== "tabs" ? inRound(round.ids, all, now) : now;
+}
+/** `instead`: the back button does not go through each of them. */
+export function stepChat(by: 1 | -1, instead = false) {
+  let all = chatsToStep();
   const at = all.findIndex((c) => c.id === state.chat);
-  const next = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length];
-  if (next) showChat(next);
+  let next = at < 0 ? undefined : all[at + by];
+  if (!next) {
+    round = null;
+    all = chatsToStep();
+    const others = all.filter((c) => c.id !== state.chat);
+    next = by > 0 ? others[0] : others.at(-1);
+  }
+  if (!next?.id) return;
+  roundOf(all);
+  openChat(next.id, instead);
 }
 export function nextWaiting(): boolean {
   if (state.screen === "chats") {

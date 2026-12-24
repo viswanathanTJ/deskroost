@@ -8,7 +8,7 @@ import { hideDoc, openDoc } from "../docs";
 import { copyText } from "../files-api";
 import { inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, getState, go, hub, openChat, openFile, selectPc, setState, showChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, chatsToStep, getState, go, holdRound, hub, openChat, openFile, selectPc, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -29,12 +29,14 @@ import {
   workText,
 } from "../talk";
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
-import { bytes, chatName, duration, Icon, modelName, shortPath, StateMark, toast } from "../ui";
+import { ACTIVE_HOURS, type ChatOrder, isActive, ORDERS, pickChats } from "../chat-order";
+import { bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, runningIn, uncovered } from "../claude-view";
 import { Tabs } from "../Tabs";
 import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "./chat-parts";
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
+import { useSwipe } from "./swipe";
 import { Beside, Changes, countOf, DockBar, Files, useGit } from "./Workspace";
 import { intoSide, Part, RunningButton, Side, type SideState, useSide, sideWidth, Strip, Title } from "./Side";
 import "./chat.css";
@@ -231,7 +233,12 @@ function List({ id }: { id: string | null }) {
   const text = query.toLowerCase();
   const tabs = windowsOf(data.tmux);
   // As in the tabs above. 0: not in a tab.
-  const chats = chatsInOrder(data).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
+  const order = useApp((s) => s.look.chatOrder);
+  const activeOnly = useApp((s) => s.look.chatActive);
+  const running = chatsInOrder(data);
+  const active = running.filter((c) => isActive(c, Date.now())).length;
+  // A search looks at all of them.
+  const chats = pickChats(running, order, activeOnly && !text, id, Date.now()).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
   const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
   const newOne = (
     <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>
@@ -263,6 +270,24 @@ function List({ id }: { id: string | null }) {
         </label>
         {phone && newOne}
       </header>
+      <div className="tlsort">
+        <Segments<"active" | "all">
+          label="Which chats"
+          value={activeOnly ? "active" : "all"}
+          options={[
+            ["active", <span key="a" title={`Working, waiting for you, or finished in the last ${ACTIVE_HOURS} hours`}>Active <span className="num mut">{active}</span></span>],
+            ["all", <span key="b">All <span className="num mut">{running.length}</span></span>],
+          ]}
+          onChange={(v) => setLook({ chatActive: v === "active" })}
+        />
+        <select className="inp" aria-label="Order of the chats" value={order} onChange={(e) => setLook({ chatOrder: e.target.value as ChatOrder })}>
+          {ORDERS.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="tlrows">
         {shown.map(({ c, n }) => (
           <div className="tlrow" key={c.pid}>
@@ -297,7 +322,7 @@ function List({ id }: { id: string | null }) {
             )}
           </div>
         ))}
-        {data.chats && !shown.length && <p className="mut">{chats.length ? "No chats match." : "No chats are running."}</p>}
+        {data.chats && !shown.length && <p className="mut">{text ? "No chats match." : running.length ? `No chat was active in the last ${ACTIVE_HOURS} hours. “All” shows the others.` : "No chats are running."}</p>}
       </div>
       <footer>
         {pcs
@@ -493,6 +518,15 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
   }, []);
   const { kept, put, now, trouble, loadOlder } = useTalk(pc, talk, seat, p.mark, p.shows);
   const { rows, sent, older } = kept;
+  const whole = useRef<HTMLElement>(null);
+  const { chats } = usePcData();
+  useApp((s) => s.look);
+  useEffect(holdRound, [id, !chats]);
+  const steps = phone ? chatsToStep() : [];
+  const at = steps.findIndex((c) => c.id === id);
+  const others = steps.some((c) => c.id !== id);
+  const pull = useSwipe(whole, phone && others, (way) => stepChat(way, true));
+  const beside = pull && (steps[at + pull.way] ?? null);
   const lastWork = rows.findLastIndex((r) => r.kind === "work");
   const box = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
@@ -589,7 +623,14 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
   const name = known ? chatName(known) : "Earlier chat";
   const inAgent = talk === id ? null : below(screen?.foot ?? []).agents.find((a) => a.here);
   return (
-    <section className="tconv" aria-label={`Chat ${name}`}>
+    <section className="tconv" aria-label={`Chat ${name}`} ref={whole}>
+      {pull && (
+        <div className={`tpull ${pull.way > 0 ? "next" : "before"} ${pull.far ? "far" : ""}`} aria-hidden>
+          {beside && <StateMark state={beside.state} />}
+          <b>{beside ? chatName(beside) : pull.way > 0 ? "From the top again" : "To the last one"}</b>
+          <small>{pull.far ? "Let go to open" : pull.way > 0 ? "Next chat" : "Chat before"}</small>
+        </div>
+      )}
       <ChatFind />
       <header className="thead">
         {phone && (
@@ -615,6 +656,14 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
           </small>
         </div>
         {live && <StateMark state={live.state} />}
+        {phone && others && (
+          <button className="btn ghost tnext" aria-label={`Next chat. This is ${at + 1} of ${steps.length}`} onClick={() => stepChat(1, true)}>
+            <span className="num">
+              {at + 1}/{steps.length}
+            </span>
+            <Icon name="chevr" />
+          </button>
+        )}
         <RunningButton side={p.side} count={p.running} />
         {live?.pane && phone && (
           <button className="btn ghost" data-key="W" title="The same chat in the terminal (Ctrl+; then W, or Ctrl+Shift+E)" aria-label="Open in the terminal" onClick={() => live.pane && showPane(live.pane)}>
