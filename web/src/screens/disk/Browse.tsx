@@ -1,9 +1,9 @@
 import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
-import { crumbs, type Entry, type Folder, type Found, isHidden, isIn, items, join, nameOf, parentOf, type Places, shown, type Sort, sorted } from "../../files";
-import { ask, copyLink, download, listAll, sentence, upload } from "../../files-api";
+import { crumbs, type Entry, type Folder, type Found, isHidden, isIn, items, join, nameOf, parentOf, pathIn, type Places, shown, type Sort, sorted } from "../../files";
+import { ask, copyLink, copyText, download, listAll, sentence, upload } from "../../files-api";
 import type { DriveSample } from "../../proto";
 import { newTab } from "../../keys";
-import { openFile, go as openScreen, useApp, useCurrentPc, usePcData } from "../../state";
+import { folderIsFile, openFile, go as openScreen, useApp, useCurrentPc, usePcData } from "../../state";
 import { bytes, Dialog, DialogHead, Icon, level, toast } from "../../ui";
 import type { DiskTab } from "../Disk";
 import { type Action, DeleteDialog, Menu, NameDialog, TargetDialog } from "./browse-dialogs";
@@ -87,6 +87,17 @@ export function Browse({ place, setPlace }: DiskTab) {
   // ---------------------------------------------------------- loading
 
   const wanted = place.folder;
+  const before = useRef(wanted);
+  useEffect(() => {
+    const from = before.current ?? places?.home;
+    before.current = wanted;
+    // Also after the back button, which does not come through `go`.
+    if (!reveal.current && from && from !== wanted && parentOf(from) === (wanted ?? places?.home)) reveal.current = { name: nameOf(from), select: false };
+    setFilter("");
+    setSearch(null);
+    setAt(null);
+    setOpen(null);
+  }, [wanted]);
   useEffect(() => {
     if (!pc || !online) return;
     let here = true;
@@ -107,8 +118,11 @@ export function Browse({ place, setPlace }: DiskTab) {
         const focused = document.activeElement;
         if (!getPhone() && (!focused || focused === document.body)) document.getElementById("flist")?.focus({ preventScroll: true });
       },
-      (e: unknown) => {
+      async (e: unknown) => {
+        // A pasted path may be that of a file.
+        const beside = here && wanted && wanted !== "/" ? await listAll(pc, parentOf(wanted), () => {}, () => here).catch(() => null) : null;
         if (!here) return;
+        if (wanted && beside?.entries.some((x) => x.name === nameOf(wanted) && x.kind === "file")) return folderIsFile(wanted);
         setFolder(null);
         setProgress(null);
         setProblem(sentence(e));
@@ -154,12 +168,27 @@ export function Browse({ place, setPlace }: DiskTab) {
   };
   const up = () => path && path !== "/" && go(parentOf(path), nameOf(path));
 
+  /** The text in the field is a path, not a name. */
+  const asPath = pathIn(filter, path ?? "/", home);
+  const openTyped = (text: string): boolean => {
+    // The address of a file or folder in DeskRoost, maybe on another PC.
+    const link = /^https?:\/\/[^#\s]+(#\/.+)$/.exec(text.trim())?.[1];
+    const to = link ? null : pathIn(text, path ?? "/", home);
+    if (link) location.hash = link;
+    else if (to === null) return false;
+    else if (to === path) refresh();
+    else go(to);
+    setFilter("");
+    field.current?.blur();
+    return true;
+  };
+
   const entries = useMemo(() => {
     if (search) return sorted(search.hits, look.sort);
-    const text = filter.toLowerCase();
+    const text = asPath ? "" : filter.toLowerCase();
     const some = folder?.entries.filter((e) => (look.hidden || !isHidden(e.name)) && (!text || shown(e.name).toLowerCase().includes(text)));
     return sorted(some ?? [], look.sort);
-  }, [folder, search, filter, look]);
+  }, [folder, search, filter, asPath, look]);
   // Only what is on the screen, so nothing unseen is ever deleted.
   const chosen = useMemo(() => {
     const names = new Set(place.selected);
@@ -235,7 +264,12 @@ export function Browse({ place, setPlace }: DiskTab) {
       ...(one?.kind === "file"
         ? [
             { icon: "file", text: "Preview", run: () => preview(one) },
-            { icon: "link", text: "Copy link", run: () => copyLink(current?.name ?? "", join(path ?? "/", one.name)) },
+          ]
+        : []),
+      ...(one
+        ? [
+            { icon: "link", text: "Copy link", run: () => copyLink(current?.name ?? "", join(path ?? "/", one.name), one.kind === "folder") },
+            { icon: "clip", text: "Copy path", run: () => copyPath(join(path ?? "/", one.name)) },
           ]
         : []),
       ...(one && search ? [{ icon: "search", text: "Show in its folder", run: () => showInFolder(one) }] : []),
@@ -246,6 +280,7 @@ export function Browse({ place, setPlace }: DiskTab) {
       { icon: "trash", text: "Delete…", danger: true, run: () => setOpen({ is: "delete", chosen: list }) },
     ];
   };
+  const copyPath = (p: string) => void copyText(p).then((ok) => ok && toast("Path copied"));
   const showInFolder = (e: Entry) => {
     const full = join(path ?? "/", e.name);
     if (isHidden(e.name)) setLook({ hidden: true });
@@ -294,6 +329,12 @@ export function Browse({ place, setPlace }: DiskTab) {
         ...(folder?.writable ? [{ icon: "plus", text: "New folder", run: () => setOpen({ is: "new" }) }] : []),
         { icon: "file", text: look.hidden ? "Hide hidden files" : "Show hidden files", run: () => setLook({ hidden: !look.hidden }) },
         { icon: "check", text: "Select all", run: () => select(entries.map((x) => x.name)) },
+        ...(path
+          ? [
+              { icon: "link", text: "Copy link to this folder", run: () => copyLink(current?.name ?? "", path, true) },
+              { icon: "clip", text: "Copy path of this folder", run: () => copyPath(path) },
+            ]
+          : []),
         { icon: "term", text: "Open terminal here", run: () => void (path && newTab(path).then((made) => made && openScreen("terminal"))) },
         { icon: "refresh", text: "Read the folder again", run: refresh },
       ],
@@ -417,20 +458,25 @@ export function Browse({ place, setPlace }: DiskTab) {
           role="search"
           onSubmit={(e) => {
             e.preventDefault();
-            startSearch();
+            if (!openTyped(filter)) startSearch();
           }}
         >
           <Icon name="search" />
           <input
             ref={field}
-            aria-label="Filter this folder. Enter searches below it."
-            placeholder="Filter, Enter to search"
+            aria-label="Filter this folder. Enter searches below it, or opens a path."
+            placeholder={phone ? "Search or paste a path" : "Filter, search or paste a path"}
             value={filter}
             autoComplete="off"
             enterKeyHint="search"
             onChange={(e) => {
               setFilter(e.target.value);
               if (search) endSearch();
+            }}
+            onPaste={(e) => {
+              const text = e.clipboardData.getData("text/plain");
+              // A whole path needs no further key.
+              if (!filter && /^\s*["']?(\/|~\/|file:\/\/\/|https?:\/\/[^#\s]+#\/)/.test(text) && openTyped(text)) e.preventDefault();
             }}
             onKeyDown={(e) => {
               if (e.key === "Escape" && filter) {
@@ -489,7 +535,15 @@ export function Browse({ place, setPlace }: DiskTab) {
           onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false)}
           onDrop={drop}
         >
-          {(search || filter) && folder && (
+          {asPath && !search && (
+            <div className="brbar" role="status">
+              <span className="grow ell">{shown(asPath)}</span>
+              <button className="btn sm" onClick={() => openTyped(filter)}>
+                Open
+              </button>
+            </div>
+          )}
+          {(search || (filter && !asPath)) && folder && (
             <div className="brbar" role="status">
               {search ? (
                 <>
@@ -555,7 +609,7 @@ export function Browse({ place, setPlace }: DiskTab) {
               </span>
               <span className="grow" />
               {actionsFor(chosen)
-                .filter((a) => a.text !== "Open")
+                .filter((a) => a.text !== "Open" && a.text !== "Copy path")
                 .map((a) => (
                   <button key={a.text} className={`btn ${a.danger ? "dan" : ""}`} title={a.text} onClick={a.run}>
                     <Icon name={a.icon} />

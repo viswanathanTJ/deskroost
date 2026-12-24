@@ -1,6 +1,6 @@
 // Requests about files, downloads, and uploads that go on while another screen is open.
 
-import { fileAddress } from "./address";
+import { fileAddress, folderAddress } from "./address";
 import type { Answers, Folder, OnClash, Req } from "./files";
 import { RequestFailed } from "./hub";
 import type { ApiError, PcId } from "./proto";
@@ -81,8 +81,8 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   }
 }
-export function copyLink(pcName: string, path: string) {
-  navigator.clipboard.writeText(`${location.origin}/${fileAddress(pcName, path)}`).then(
+export function copyLink(pcName: string, path: string, folder = false) {
+  navigator.clipboard.writeText(`${location.origin}/${(folder ? folderAddress : fileAddress)(pcName, path)}`).then(
     () => toast("Link copied. It opens after login."),
     () => toast("The browser did not allow copying", "err"),
   );

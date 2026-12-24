@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { crumbs, type Entry, isIn, join, nameOf, parentOf, shown, sorted, stemLength, typedPath } from "./files";
+import { expect, it, test } from "vitest";
+import { crumbs, type Entry, isIn, join, nameOf, parentOf, shown, sorted, stemLength, typedPath, pathIn } from "./files";
 
 const entry = (name: string, kind: Entry["kind"], size = 0, modified = 0): Entry => ({ name, kind, size, modified, writable: true });
 
@@ -43,4 +43,10 @@ it("splits a typed path", () => {
   expect(at("/")).toEqual({ folder: "/", start: "" });
   expect(at("/et")).toEqual({ folder: "/", start: "et" });
   expect(at("//a//b")).toEqual({ folder: "/a", start: "b" });
+});
+
+test("a path in a typed text", () => {
+  const at = (text: string) => pathIn(text, "/home/me/code", "/home/me");
+  expect(["notes", "a.b", ""].map(at)).toEqual([null, null, null]);
+  expect([" /etc/hosts\n", "/etc//x/", "'/a b/c'", "~/x", "~", "src/a.rs", "../b/c", "file:///a%20b"].map(at)).toEqual(["/etc/hosts", "/etc/x", "/a b/c", "/home/me/x", "/home/me", "/home/me/code/src/a.rs", "/home/me/b/c", "/a b"]);
 });

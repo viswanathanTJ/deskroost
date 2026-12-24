@@ -97,6 +97,28 @@ export const shown = (path: string) =>
 export const join = (folder: string, name: string) => (folder === "/" ? `/${name}` : `${folder}/${name}`);
 export const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+/** Without `.`, `..` and slashes that say nothing. */
+export function tidy(path: string): string {
+  const parts: string[] = [];
+  for (const p of path.split("/")) {
+    if (p === "..") parts.pop();
+    else if (p && p !== ".") parts.push(p);
+  }
+  return `/${parts.join("/")}`;
+}
+/** The path in a typed or pasted text, or `null` when it is only a name. `~` is the home folder, and others start in `folder`. */
+export function pathIn(text: string, folder: string, home: string | null): string | null {
+  const t = text.trim().replace(/^(["'])(.*)\1$/, "$2");
+  if (/^file:\/\/\//i.test(t)) {
+    try {
+      return tidy(decodeURIComponent(t.slice(7)));
+    } catch {
+      return tidy(t.slice(7));
+    }
+  }
+  if (/^~(\/|$)/.test(t)) return home && tidy(home + t.slice(1));
+  return t.includes("/") ? tidy(t.startsWith("/") ? t : `${folder}/${t}`) : null;
+}
 export const isIn = (path: string, folder: string) =>
   path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`);
 export const isHidden = (name: string) => nameOf(name).startsWith(".");

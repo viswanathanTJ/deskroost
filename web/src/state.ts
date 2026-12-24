@@ -1,4 +1,5 @@
-import { address, chatAddress, fileAddress, readAddress } from "./address";
+import { type Address, address, chatAddress, fileAddress, folderAddress, readAddress } from "./address";
+import { parentOf } from "./files";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
 import { Hub, type LinkState, sessionState, type SessionState } from "./hub";
@@ -112,6 +113,8 @@ export interface State {
   /** The open file, and the ones to step to from it. */
   file: string | null;
   around: string[];
+  /** The one the disk screen shows. `null` is the home folder. */
+  folder: string | null;
   /** The chat that is open on the chats screen. */
   chat: string | null;
   /** What the side bar of a chat shows. */
@@ -155,6 +158,8 @@ function readLook(): Look {
   return look;
 }
 const screenOf = (hash: string): Screen => SCREENS.find((s) => s.id === readAddress(hash).screen)?.id ?? "terminal";
+/** The folder waits behind a file. */
+const folderIn = (a: Address) => (a.file ? parentOf(a.file) : a.folder);
 /** The PC named in the address, until the list of PCs is known. It wins over the last one used. */
 let named = readAddress(location.hash).pc;
 const place = read<{ pc: PcId | null; window: Record<PcId, WindowId> }>("deskroost-place", {
@@ -191,6 +196,7 @@ let state: State = {
   phone: isPhone(),
   narrow: innerWidth < 1180,
   file: readAddress(location.hash).file,
+  folder: folderIn(readAddress(location.hash)),
   around: [],
   chat: readAddress(location.hash).chat,
   left: read<{ left: Left }>("deskroost-left", { left: "chats" }).left,
@@ -249,7 +255,8 @@ export const hub = new Hub({
     const changed = current && current.id !== state.pc;
     setState({ pcs });
     if (pcs.length) named = null;
-    if (changed) selectPc(current.id);
+    // The address the page began with is about this PC.
+    if (changed) selectPc(current.id, !before.length);
     // The name may be new too.
     showAddress(false);
     // The hub says this once after connecting, so it is also the moment to ask for everything.
@@ -326,10 +333,10 @@ export async function checkSession() {
 
 // ------------------------------------------------------------ actions
 
-export function selectPc(pc: PcId) {
+export function selectPc(pc: PcId, linked = false) {
   if (pc !== state.pc) {
     leaveChat();
-    setState({ pc, zoomed: false, ...(state.pc && { chat: null }) });
+    setState({ pc, zoomed: false, ...(state.pc && !linked && { chat: null, folder: null }) });
     keepPlace({ pc, window: state.window });
     showAddress(false);
   }
@@ -360,7 +367,7 @@ function showAddress(step: boolean) {
   // The list is not here yet: the name in the address is still needed.
   if (named) return;
   const name = state.pcs.find((p) => p.id === state.pc)?.name;
-  const to = state.file && name ? fileAddress(name, state.file) : state.chat && name ? chatAddress(name, state.chat) : address(name, state.screen);
+  const to = state.file && name ? fileAddress(name, state.file) : state.chat && name ? chatAddress(name, state.chat) : state.screen === "disk" && state.folder && name ? folderAddress(name, state.folder) : address(name, state.screen);
   if (to === location.hash) return;
   if (step) history.pushState(null, "", to);
   else history.replaceState(null, "", to);
@@ -378,13 +385,26 @@ export function closeFile() {
   setState({ file: null });
   showAddress(true);
 }
+/** On the disk screen. `null` is the home folder. */
+export function openFolder(folder: string | null) {
+  setState({ folder });
+  showAddress(true);
+}
+/** What looked like a folder in the address is a file. */
+export function folderIsFile(file: string) {
+  fileOnTop = false;
+  setState({ folder: parentOf(file), file, around: [] });
+  showAddress(false);
+}
 function followAddress() {
-  const { file, chat, pc: name } = readAddress(location.hash);
+  const at = readAddress(location.hash);
+  const { file, chat, pc: name } = at;
   if (!file) fileOnTop = false;
   const pc = state.pcs.find((p) => p.name === name);
   setState({ screen: screenOf(location.hash), file });
   if (pc && pc.id !== state.pc) selectPc(pc.id);
-  setState({ chat });
+  // The disk screen comes back to its folder.
+  setState({ chat, ...(state.screen === "disk" && { folder: folderIn(at) }) });
   showAddress(false);
 }
 

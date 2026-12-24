@@ -10,6 +10,7 @@
 - [Shortcuts](Shortcuts.md)
 - [Claude Code chats and usage limits](Claude-Code.md)
 - [Alerts and phone notifications](Alerts.md)
+- [Files, and opening a path](Files.md)
 - [Remote desktop](Remote-desktop.md)
 - [Power and keep awake](Power.md)
 
