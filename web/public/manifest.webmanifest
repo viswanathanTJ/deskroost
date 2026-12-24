@@ -1,6 +1,7 @@
 {
   "name": "DeskRoost",
   "short_name": "DeskRoost",
+  "id": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#16161e",

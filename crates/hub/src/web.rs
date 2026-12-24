@@ -10,7 +10,7 @@ use std::{
 use axum::{
     Json, Router,
     body::Body,
-    extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Request, State},
+    extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Query, Request, State},
     http::{
         HeaderMap, HeaderName, HeaderValue, Method, StatusCode,
         header::{self, HOST, ORIGIN},
@@ -625,7 +625,15 @@ async fn fallback(State(hub): State<Hub>, req: Request) -> Response {
         return NOT_FOUND.into_response();
     };
     let file = match find_file(root, path).await {
-        Some(file) => Some(file),
+        Some(file) => {
+            if path == MANIFEST
+                && let Some(named) = named_manifest(&file, req.uri()).await
+            {
+                return ([(header::CONTENT_TYPE, "application/manifest+json")], named)
+                    .into_response();
+            }
+            Some(file)
+        }
         None => find_file(root, "/index.html").await,
     };
     let Some(file) = file else {
@@ -635,6 +643,28 @@ async fn fallback(State(hub): State<Hub>, req: Request) -> Response {
         Ok(res) => res.map(Body::new),
         Err(never) => match never {},
     }
+}
+
+const MANIFEST: &str = "/manifest.webmanifest";
+const LONGEST_NAME: usize = 30;
+
+/// Browsers install the app under the name in this file. `?name=` puts another one there.
+async fn named_manifest(file: &Path, uri: &axum::http::Uri) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Named {
+        name: String,
+    }
+    let Query(Named { name }) = Query::try_from_uri(uri).ok()?;
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    let name: String = name.trim().chars().take(LONGEST_NAME).collect();
+    if name.is_empty() {
+        return None;
+    }
+    let text = tokio::fs::read_to_string(file).await.ok()?;
+    let mut all: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text).ok()?;
+    all.insert("name".into(), name.clone().into());
+    all.insert("short_name".into(), name.into());
+    serde_json::to_string(&all).ok()
 }
 
 /// `None` unless the path names a real file inside `root` after following links.

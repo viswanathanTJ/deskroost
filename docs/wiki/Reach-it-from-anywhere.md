@@ -14,7 +14,11 @@ Add that address to `origins` and restart DeskRoost:
 origins = ["https://pc.example.ts.net", "http://127.0.0.1:7433"]
 ```
 
-On the phone, open the address in Chrome and choose **Add to Home screen**. On a PC, install it from the address bar:
-it gets its own window, and shortcuts such as `Ctrl+Shift+T` reach DeskRoost instead of the browser.
+Open the address in the browser of the phone or PC and choose **More → Install as an app**, or on a PC the same in the menu
+of the PC picture at the top right. It asks for a name, such as `Fedora`, so two addresses can be told apart. The app gets its own
+window, and shortcuts such as `Ctrl+Shift+T` reach DeskRoost instead of the browser. To change the name later, remove the
+app and install it again.
+
+The app has no reload button of the browser: use **More → Reload the page**.
 
 Do not use `tailscale funnel` or a public proxy unless you have read [Security](Security.md).

@@ -6,6 +6,7 @@ import { fontsHere } from "./fonts";
 import { HELP } from "./prefix";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { closeThisSplit, closeThisTab, newChat, newTab, openOverlay, SHORTCUTS, split, swapView, toggleRail, textBy, waitingOrSay, zoom } from "./keys";
+import { reloadPage } from "./Install";
 import { send } from "./powerParts";
 import type { Limits } from "./proto";
 import { drivePercent, fullest, limitNow, limitsInView, mainDrives, memPercent, memUsed, netSpeed, partName, swapPercent, useWarnings } from "./shell";
@@ -65,6 +66,14 @@ export function More({ onClose }: Opened) {
         <button className="li" onClick={then(() => openOverlay("cheat"))}>
           <Icon name="kbd" />
           <span className="grow">Shortcuts</span>
+        </button>
+        <button className="li" onClick={then(reloadPage)}>
+          <Icon name="refresh" />
+          <span className="grow">Reload the page</span>
+        </button>
+        <button className="li" onClick={then(() => setTimeout(() => openOverlay("install")))}>
+          <Icon name="phone" />
+          <span className="grow">Install as an app</span>
         </button>
       </div>
     </Dialog>
@@ -175,6 +184,20 @@ export function PcMenu({ at, onClose, onTheme }: Anchored & { onTheme(): void })
         <button className="li" onClick={() => openPrefs("look")}>
           <Icon name="set" />
           <span>All settings</span>
+        </button>
+        <button className="li" onClick={() => {
+            onClose();
+            reloadPage();
+          }}>
+          <Icon name="refresh" />
+          <span>Reload the page</span>
+        </button>
+        <button className="li" onClick={() => {
+            onClose();
+            setTimeout(() => openOverlay("install"));
+          }}>
+          <Icon name="phone" />
+          <span>Install as an app</span>
         </button>
       </div>
       <p className="hint mhint">
@@ -324,6 +347,8 @@ function commands(): Command[] {
   return [
     ...tabs,
     ...s.pcs.filter((p) => p.id !== s.pc).map((p) => ({ name: `Switch to ${p.name}`, note: p.online ? "" : "offline", run: () => selectPc(p.id) })),
+    { name: "Reload the page", run: reloadPage },
+    { name: "Install as an app", run: () => setTimeout(() => openOverlay("install")) },
     { name: "Search tabs", keys: "Ctrl+0", run: () => setTimeout(() => openOverlay("tabs")) },
     { name: "Next chat that waits for you", keys: "Alt+J", run: waitingOrSay },
     { name: "New chat in a folder", keys: "Alt+N", run: () => setTimeout(newChat) },

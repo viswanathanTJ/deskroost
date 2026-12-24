@@ -5,6 +5,7 @@ import { nameOf, shown } from "./files";
 import { Login } from "./Login";
 import { handleKey, onOverlay, type Overlay } from "./keys";
 import { Cheat, GoTo, Palette, More, PcMenu, ThemeMenu, Vitals } from "./menus";
+import { Install } from "./Install";
 import { KeyList } from "./KeyList";
 import { NewTerminal } from "./NewTerminal";
 import { NewChat } from "./NewChat";
@@ -96,6 +97,7 @@ function Main() {
       {overlay === "palette" && <Palette onClose={close} />}
       {overlay === "cheat" && <Cheat onClose={close} />}
       {overlay === "tabs" && <TabSearch onClose={close} />}
+      {overlay === "install" && <Install onClose={close} />}
       {overlay === "keys" && <KeyList />}
       {overlay === "goto" && <GoTo onClose={close} />}
       {overlay === "newchat" && <NewChat onClose={close} />}

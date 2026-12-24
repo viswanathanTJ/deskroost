@@ -505,3 +505,29 @@ async fn added_routes_need_a_login_and_the_right_origin() {
         .await;
     assert_eq!(hub.get("/api/extra", Some(&cookie)).await.status, 401);
 }
+
+#[tokio::test]
+async fn the_app_can_be_installed_under_another_name() {
+    let (hub, _) = TestHub::ready(Tuning::default()).await;
+    let file = hub.dir.path().join("web/manifest.webmanifest");
+    std::fs::write(file, r#"{"name":"DeskRoost","start_url":"/"}"#).unwrap();
+    let name = async |query: &str| {
+        let res = hub
+            .get(&format!("/manifest.webmanifest{query}"), None)
+            .await;
+        let all: serde_json::Value = serde_json::from_str(&res.body).unwrap();
+        assert_eq!((res.status, &all["start_url"]), (200, &json!("/")));
+        (all["name"].clone(), all["short_name"].clone())
+    };
+    assert_eq!(
+        name("?name=Fedora").await,
+        (json!("Fedora"), json!("Fedora"))
+    );
+    let odd = json!(r#"a"b<c>"#);
+    assert_eq!(name("?name=%20a%22b%0A%3Cc%3E").await, (odd.clone(), odd));
+    let long = format!("?name={}", "x".repeat(200));
+    assert_eq!(name(&long).await.0, json!("x".repeat(30)));
+    for none in ["", "?name=", "?name=%0A", "?other=1"] {
+        assert_eq!(name(none).await.0, json!("DeskRoost"), "{none}");
+    }
+}
