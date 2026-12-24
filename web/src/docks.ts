@@ -1,4 +1,5 @@
-// Terminals below a chat: the other splits of its tmux tab, Claude's own screen, and new ones opened from there.
+// Terminals below a chat: the other splits of its tmux tab, and new ones opened from there. Not the screen of Claude itself,
+// which is what the chat shows.
 
 import { getState, hub, setState, windowsOf } from "./state";
 import type { Chat, PaneId, TmuxTree } from "./proto";
@@ -27,13 +28,13 @@ export interface Made {
 export function dockedIn(tree: TmuxTree | null | undefined, chatPane: PaneId | null | undefined, made: Made[], /** Panes with a Claude. */ claudes: ReadonlySet<PaneId | null> = new Set()): Docked[] {
   const all = windowsOf(tree);
   const w = all.find((x) => x.panes.some((p) => p.id === chatPane));
-  const beside = (w?.panes ?? []).map((p): Docked => ({ pane: p.id, window: w?.id ?? "", name: p.id === chatPane ? "Claude’s screen" : p.command, own: false }));
+  const beside = (w?.panes ?? []).filter((p) => p.id !== chatPane).map((p): Docked => ({ pane: p.id, window: w?.id ?? "", name: p.command, own: false }));
   const own = made.flatMap(({ id, pid }): Docked[] => {
     const at = all.find((x) => x.panes.some((p) => p.id === id && p.pid === pid));
     // Split later on the terminal screen it is no longer only for this panel.
     return at && at.id !== w?.id ? [{ pane: id, window: at.id, name: at.panes.find((p) => p.id === id)?.command ?? "shell", own: at.panes.length === 1 && !claudes.has(id) }] : [];
   });
-  return [...beside.filter((d) => d.pane !== chatPane), ...own, ...beside.filter((d) => d.pane === chatPane)];
+  return [...beside, ...own];
 }
 
 const KEPT = "deskroost-docked";
@@ -75,15 +76,13 @@ export function followChat(pc: string, from: string, to: string) {
 }
 
 const keyNow = () => `${getState().pc} ${getState().chat}`;
-/** Something else than the screen of Claude itself. */
-export const hasShell = (all: Docked[], chat: PaneId | null | undefined) => all.some((d) => d.pane !== chat);
-/** Until someone opens or closes it: open when a terminal runs beside this Claude and there is room. */
-export const usualDock = (all: Docked[], chat: PaneId | null | undefined, room = !getState().phone && innerHeight >= 640): Dock => ({ ...SHUT, open: room && hasShell(all, chat) });
-export const dockNow = (): Dock => getState().docks[keyNow()] ?? usualDock(dockedNow(), chatPane());
+/** Until someone opens or closes it: open when a terminal runs beside this Claude and there is room. Without a terminal it is never open. */
+export const dockOf = (chosen: Dock | undefined, all: Docked[], room = !getState().phone && innerHeight >= 640): Dock => (all.length ? (chosen ?? { ...SHUT, open: room }) : { ...(chosen ?? SHUT), open: false, large: false });
+export const dockNow = (): Dock => dockOf(getState().docks[keyNow()], dockedNow());
 export function setDock(change: Partial<Dock>) {
   setState({ docks: { ...getState().docks, [keyNow()]: { ...dockNow(), ...change } } });
 }
-export const chatPane = () => {
+const chatPane = () => {
   const s = getState();
   return s.data[s.pc ?? ""]?.chats?.find((c) => c.id && c.id === s.chat)?.pane ?? null;
 };

@@ -2,7 +2,7 @@
 
 import { listAll } from "./files-api";
 import { type Does, doesOf, keysOf, type Place } from "./command-keys";
-import { addDocked, chatPane, dockedNow, hasShell, dockNow, setDock, shownIn, stepDocked } from "./docks";
+import { addDocked, dockedNow, dockNow, setDock, shownIn, stepDocked } from "./docks";
 import { later, tellClaude, toBox } from "./focus";
 import { closeDoc, docsNow, flipDoc, growDoc, stepDoc, toggleDoc } from "./docs";
 import { arrowFrom, arrowInHints } from "./nav";
@@ -506,8 +506,7 @@ function shutDock() {
 }
 function intoDock() {
   if (getState().phone) return showPart(document.querySelector(".tcover .tdock") ? "chat" : "terminal");
-  // Claude’s own screen is what the chat shows already.
-  if (!dockNow().open && !hasShell(dockedNow(), chatPane())) return void addDocked().then((made) => made && later(DOCK));
+  if (!dockedNow().length) return void addDocked().then((made) => made && later(DOCK));
   setDock({ open: true });
   later(DOCK);
 }

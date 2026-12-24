@@ -12,7 +12,7 @@ import { ask, sentence } from "../files-api";
 import { type Change, type Diff, type Line, linesOf, MARK, type State } from "../git";
 import { hub, openFile, showPane, useApp, usePcData, windowsOf } from "../state";
 import { Icon, Segments, shortPath } from "../ui";
-import { addDocked, claudesIn, dockedIn, madeFor, setDock, hasShell, shownIn, usualDock } from "../docks";
+import { addDocked, claudesIn, dockedIn, madeFor, setDock, dockOf, shownIn } from "../docks";
 import { closeTab } from "./ending";
 import { DockedPane } from "./Terminal";
 import { FileBody } from "./disk/FileView";
@@ -484,10 +484,20 @@ export function DockBar({ pc, chat, chatPane, whole = false }: { pc: string; cha
   const box = useRef<HTMLElement>(null);
   const [height, setHeight] = useState(() => Number(localStorage.getItem(HEIGHT)) || 260);
   const all = dockedIn(tmux, chatPane, madeFor(key), claudesIn(chats));
-  const dock = chosen ?? usualDock(all, chatPane);
+  const dock = dockOf(chosen, all);
   const phone = useApp((s) => s.phone);
   const open = dock.open || whole;
   const kept = useKept(open ? shownIn(all, dock)?.pane : undefined, () => (open && all.length ? later(".tdock .xterm-helper-textarea") : !phone && toBox()));
+  // After `exit` in the last one the panel closes, and does not come back by itself with the next.
+  const some = all.length > 0;
+  const had = useRef(some);
+  useEffect(() => {
+    if (had.current && !some && tmux) {
+      if (whole) dispatchEvent(new CustomEvent("deskroost-part", { detail: "chat" }));
+      setDock({ open: false, large: false, pane: null });
+    }
+    if (tmux) had.current = some;
+  }, [some, !tmux]);
   if (!chatPane && !all.length) return null;
   const now = shownIn(all, dock);
   const w = now && windowsOf(tmux).find((x) => x.id === now.window);
@@ -504,13 +514,13 @@ export function DockBar({ pc, chat, chatPane, whole = false }: { pc: string; cha
   if (!dock.open && !whole)
     return (
       <button className="tdockbar" title="Terminals below the chat (Ctrl+; then H)" onClick={() => {
-        if (!hasShell(all, chatPane)) return void addDocked().then((made) => made && later(".tdock .xterm-helper-textarea"));
+        if (!all.length) return void addDocked().then((made) => made && later(".tdock .xterm-helper-textarea"));
         setDock({ open: true });
         later(".tdock .xterm-helper-textarea");
       }}>
         <Icon name="term" />
         <b>Terminal</b>
-        <span className="mut ell">{hasShell(all, chatPane) ? all.map((d) => d.name).join(" · ") : "Open one in the folder of this chat"}</span>
+        <span className="mut ell">{all.length ? all.map((d) => d.name).join(" · ") : "Open one in the folder of this chat"}</span>
         <span className="grow" />
         <kbd>H</kbd>
       </button>

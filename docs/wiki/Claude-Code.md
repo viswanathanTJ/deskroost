@@ -7,7 +7,7 @@
 - **Files**: the folder of the chat. A file opens beside the messages.
 - **Changes**: what is different from the last commit in git, file by file. DeskRoost only looks: to commit or undo something, ask Claude or use a terminal.
 - **Running agents**, and the list of **all chats**.
-- **Terminal**, below the messages. It is open when a terminal runs beside Claude; else **Terminal** at the bottom opens one in the folder of the chat. It has: the other splits of the same tmux tab, Claude's own screen, and new terminals. A new one is a tmux tab of its own, so it is on the Terminal screen too. Splits keep their size, so that Claude's does not get smaller.
+- **Terminal**, below the messages. It is open when a terminal runs beside Claude; else **Terminal** at the bottom opens one in the folder of the chat. It has: the other splits of the same tmux tab, and new terminals. `exit` in the last one closes the panel. A new one is a tmux tab of its own, so it is on the Terminal screen too. Splits keep their size, so that Claude's does not get smaller.
 
 The icons at the edge open files, changes, agents and chats in the side bar. The icon of what is shown closes it again, and only the icons stay. The last icon moves them to the other side. The terminal goes below all of it. The three buttons at the top right show and hide the side bar, the terminal and the file.
 
