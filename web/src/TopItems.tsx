@@ -6,7 +6,7 @@ import { openOverlay } from "./keys";
 import type { Limits, Sample } from "./proto";
 import { drivePercent, fullest, limitNow, limitsInView, memPercent, memUsed, netSpeed, partName, swapPercent, useWarnings } from "./shell";
 import { useApp, usePcData } from "./state";
-import { bytes, duration, Icon, level, mbits, percent } from "./ui";
+import { bytes, Icon, level, mbits, percent } from "./ui";
 
 interface Reading {
   item: BarItem;
@@ -195,20 +195,20 @@ export function PhoneItems({ onClick, tight = false }: { onClick: React.MouseEve
 /** Under the message box of a phone, where the top bar is hidden: Claude's limits, and the small bars of the top bar. */
 export function PhoneUsage() {
   const limits = useApp(limitsInView);
-  // The time that is left counts on by itself: every new reading of the PC draws this again.
+  // A limit that starts again changes by itself: every new reading of the PC draws this again.
   usePcData();
-  const one = (short: string, long: string, w: Limits["five_hour"]) => {
+  const one = (short: string, long: string, w: Limits["five_hour"], clock = false) => {
     const used = limitNow(w);
-    const left = used == null || !w ? null : duration(w.resets_at - Date.now());
+    const ends = clock && used != null && w ? new Date(w.resets_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
     const l = level(used);
     return (
-      <span className="tuse1" aria-label={left ? `${long} ${percent(used)} used, resets in ${left}` : `${long}: no current reading`} role="text">
+      <span className="tuse1" aria-label={used == null ? `${long}: no current reading` : `${long} ${percent(used)} used${ends ? `, resets at ${ends}` : ""}`} role="text">
         <span>{short}</span>
         <b className={l === "crit" ? "c-red" : l === "warn" ? "c-amber" : ""}>
           {percent(used)}
           {l && " !"}
         </b>
-        {left && <span className="tleft">↻ {left.replace(/ (h|min|d|s)\b/g, (_, u: string) => (u === "min" ? "m" : u))}</span>}
+        {ends && <span>↻ {ends}</span>}
       </span>
     );
   };
@@ -218,7 +218,7 @@ export function PhoneUsage() {
       <button aria-haspopup="dialog" onClick={show}>
         {limits ? (
           <>
-            {one("5h", "5-hour limit", limits.five_hour)}
+            {one("5h", "5-hour limit", limits.five_hour, true)}
             {one("Week", "Weekly limit", limits.seven_day)}
           </>
         ) : (

@@ -27,8 +27,8 @@ stay in the list, still show when they wait for you, and still send alerts.
 
 An answered chat keeps its place until you have gone through all of them, so the next swipe goes on where you were.
 
-On a phone the line under the message box shows how much of the 5-hour and the weekly limit is used and when each starts again
-(`↻ 2h 20m`), and the small bars of the top bar. Tap it for details.
+On a phone the line under the message box shows how much of the 5-hour and the weekly limit is used, the time at which the
+5-hour one starts again (`↻ 23:10`), and the small bars of the top bar. Tap it for details.
 
 What is open around a chat stays with it, also after the page was closed. On a phone, choose one part at a time in the row at the top.
 
