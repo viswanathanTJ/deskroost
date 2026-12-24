@@ -97,6 +97,7 @@ function Main() {
       {overlay === "palette" && <Palette onClose={close} />}
       {overlay === "cheat" && <Cheat onClose={close} />}
       {overlay === "tabs" && <TabSearch onClose={close} />}
+      {overlay === "vitals" && <Vitals onClose={close} />}
       {overlay === "install" && <Install onClose={close} />}
       {overlay === "keys" && <KeyList />}
       {overlay === "goto" && <GoTo onClose={close} />}

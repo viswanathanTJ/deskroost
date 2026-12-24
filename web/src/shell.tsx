@@ -39,7 +39,8 @@ export const fullest = (s: Sample | null) =>
 export function limitsInView(s: State): Limits | null {
   const data = s.pc ? s.data[s.pc] : undefined;
   const pane = currentPane(s);
-  const profile = data?.chats?.find((c) => c.pane === pane)?.profile;
+  const open = s.screen === "chats" && s.chat ? data?.chats?.find((c) => c.id === s.chat) : undefined;
+  const profile = (open ?? data?.chats?.find((c) => c.pane === pane))?.profile;
   const all = data?.limits ?? [];
   return (
     all.find((l) => l.profile === profile) ??

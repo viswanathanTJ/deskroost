@@ -43,7 +43,7 @@ import { chordName, chordOf, isModifier, unfit } from "./chords";
 import { type Act, actOf, beside, type Way } from "./prefix";
 import { chatName, toast } from "./ui";
 
-export type Overlay = "palette" | "goto" | "cheat" | "newchat" | "newterm" | "tabs" | "keys" | "install" | null;
+export type Overlay = "palette" | "goto" | "cheat" | "newchat" | "newterm" | "tabs" | "keys" | "install" | "vitals" | null;
 let show: (o: Overlay | ((now: Overlay) => Overlay)) => void = () => {};
 export const onOverlay = (f: typeof show) => {
   show = f;

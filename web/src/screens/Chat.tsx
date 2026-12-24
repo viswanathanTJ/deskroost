@@ -33,6 +33,7 @@ import { ACTIVE_HOURS, type ChatOrder, isActive, isAside, ORDERS, pickChats, put
 import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, runningIn, uncovered } from "../claude-view";
 import { Tabs } from "../Tabs";
+import { PhoneUsage } from "../TopItems";
 import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "./chat-parts";
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
@@ -784,6 +785,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
             )}
           </div>
         )}
+        {phone && <PhoneUsage />}
       </div>
     </section>
   );

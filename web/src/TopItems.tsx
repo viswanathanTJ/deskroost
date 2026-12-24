@@ -2,10 +2,11 @@
 
 import { useEffect, useRef } from "react";
 import { BAR_ITEMS, type Bar, type BarId, type BarItem, type BarSide, isProblem, levelOf } from "./bar";
-import type { Sample } from "./proto";
+import { openOverlay } from "./keys";
+import type { Limits, Sample } from "./proto";
 import { drivePercent, fullest, limitNow, limitsInView, memPercent, memUsed, netSpeed, partName, swapPercent, useWarnings } from "./shell";
 import { useApp, usePcData } from "./state";
-import { bytes, Icon, mbits, percent } from "./ui";
+import { bytes, duration, Icon, level, mbits, percent } from "./ui";
 
 interface Reading {
   item: BarItem;
@@ -153,8 +154,8 @@ export function TopItems({ onClick }: { onClick: React.MouseEventHandler<HTMLEle
 }
 
 const COLOUR = { "": "var(--cyan)", warn: "var(--amber)", crit: "var(--red)" };
-/** One small bar per reading. A temperature and what is in the alert zone are written out. */
-export function PhoneItems({ onClick }: { onClick: React.MouseEventHandler<HTMLElement> }) {
+/** One small bar per reading. A temperature and what is in the alert zone are written out, or with `tight` only a sign. */
+export function PhoneItems({ onClick, tight = false }: { onClick: React.MouseEventHandler<HTMLElement>; tight?: boolean }) {
   const { sample } = usePcData();
   const { shown, zone } = useReadings();
   const speed = (way: "rx_bps" | "tx_bps") => ({ v: Math.min(100, Math.log10(1 + ((netSpeed(sample, way) ?? 0) * 8) / 1e6) * 45), l: "" as const });
@@ -165,12 +166,13 @@ export function PhoneItems({ onClick }: { onClick: React.MouseEventHandler<HTMLE
   const says = [...small, ...zone].map((r) => (r.speeds ? r.title : `${BAR_ITEMS[r.item.id].label} ${r.text}`)).join(", ");
   return (
     <button className="pmet" aria-haspopup="dialog" aria-label={`${says || "This PC right now"}. Show detail`} onClick={onClick}>
-      {words.slice(0, 2).map((r) => (
+      {tight && zone.length > 0 && <Icon name="warn" className={zone.some((r) => r.level === "crit") ? "c-red" : "c-amber"} />}
+      {!tight && words.slice(0, 2).map((r) => (
         <b key={r.item.id} className={r.level === "crit" ? "c-red" : r.level ? "c-amber" : "fg2"}>
           {r.item.id === "temp" ? r.text.replace(" ", "") : `${r.name} ${r.text}`}
         </b>
       ))}
-      {words.length > 2 && <b className="c-red">+{words.length - 2}</b>}
+      {!tight && words.length > 2 && <b className="c-red">+{words.length - 2}</b>}
       {bars.length > 0 ? (
         <svg viewBox={`0 0 ${wide} 24`} style={{ width: wide }} aria-hidden="true">
           {bars.map(({ v, l }, i) => {
@@ -184,8 +186,46 @@ export function PhoneItems({ onClick }: { onClick: React.MouseEventHandler<HTMLE
           })}
         </svg>
       ) : (
-        words.length === 0 && <Icon name="gauge" />
+        (tight ? zone : words).length === 0 && <Icon name="gauge" />
       )}
     </button>
+  );
+}
+
+/** Under the message box of a phone, where the top bar is hidden: Claude's limits, and the small bars of the top bar. */
+export function PhoneUsage() {
+  const limits = useApp(limitsInView);
+  // The time that is left counts on by itself: every new reading of the PC draws this again.
+  usePcData();
+  const one = (short: string, long: string, w: Limits["five_hour"]) => {
+    const used = limitNow(w);
+    const left = used == null || !w ? null : duration(w.resets_at - Date.now());
+    const l = level(used);
+    return (
+      <span className="tuse1" aria-label={left ? `${long} ${percent(used)} used, resets in ${left}` : `${long}: no current reading`} role="text">
+        <span>{short}</span>
+        <b className={l === "crit" ? "c-red" : l === "warn" ? "c-amber" : ""}>
+          {percent(used)}
+          {l && " !"}
+        </b>
+        {left && <span className="tleft">↻ {left.replace(/ (h|min|d|s)\b/g, (_, u: string) => (u === "min" ? "m" : u))}</span>}
+      </span>
+    );
+  };
+  const show = () => openOverlay("vitals");
+  return (
+    <div className="tuse">
+      <button aria-haspopup="dialog" onClick={show}>
+        {limits ? (
+          <>
+            {one("5h", "5-hour limit", limits.five_hour)}
+            {one("Week", "Weekly limit", limits.seven_day)}
+          </>
+        ) : (
+          "Claude limits not known yet"
+        )}
+      </button>
+      <PhoneItems onClick={show} tight />
+    </div>
   );
 }

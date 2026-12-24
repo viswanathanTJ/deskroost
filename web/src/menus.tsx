@@ -234,7 +234,7 @@ export function ThemeMenu({ at, onClose }: Anchored) {
 const resets = (name: string, w: Limits["five_hour"]) =>
   limitNow(w) == null ? `${name}: no current reading` : `${name} resets in ${duration((w?.resets_at ?? 0) - Date.now())}`;
 
-export function Vitals({ at, onClose }: Anchored) {
+export function Vitals({ at, onClose }: Opened & { at?: HTMLElement }) {
   const { sample: s } = usePcData();
   const pc = useCurrentPc();
   const limits = useApp(limitsInView);
