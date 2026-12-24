@@ -2,11 +2,14 @@
 
 import type { Chat } from "./proto";
 
-export type ChatOrder = "needs" | "latest" | "tabs";
+export type ChatOrder = "needs" | "latest" | "tabs" | "mine";
+/** A chat in someone's own order. After /clear only the program is the same, after a resume only the id. */
+export type Seat = Pick<Chat, "id" | "pid">;
 export const ORDERS: [ChatOrder, string][] = [
   ["needs", "Needs you first"],
   ["latest", "Latest first"],
   ["tabs", "As the tabs"],
+  ["mine", "My own order"],
 ];
 /** A finished chat stays among the active ones this long. */
 export const ACTIVE_HOURS = 3;
@@ -16,9 +19,18 @@ export const isActive = (c: Chat, now: number) =>
 
 const RANK: Record<Chat["state"], number> = { waiting: 0, idle: 1, unknown: 2, running: 3 };
 /** `chats` come in the order of the tabs, which also decides between equals. */
-export function pickChats(chats: Chat[], order: ChatOrder, activeOnly: boolean, here: string | null, now: number): Chat[] {
+export function pickChats(chats: Chat[], order: ChatOrder, activeOnly: boolean, here: string | null, now: number, mine: Seat[] = []): Chat[] {
   const some = activeOnly ? chats.filter((c) => isActive(c, now) || (c.id !== null && c.id === here)) : chats;
   if (order === "tabs") return some;
+  if (order === "mine") {
+    const at = (c: Chat) => {
+      const byId = c.id === null ? -1 : mine.findIndex((m) => m.id === c.id);
+      const n = byId < 0 ? mine.findIndex((m) => m.pid === c.pid) : byId;
+      // New ones come last.
+      return n < 0 ? mine.length : n;
+    };
+    return [...some].sort((a, b) => at(a) - at(b));
+  }
   const latest = (a: Chat, b: Chat) => (b.state_since ?? 0) - (a.state_since ?? 0);
   return [...some].sort((a, b) => {
     if (order === "latest") return latest(a, b);
@@ -31,4 +43,11 @@ export function pickChats(chats: Chat[], order: ChatOrder, activeOnly: boolean, 
 export function inRound(round: string[], chats: Chat[], now: Chat[]): Chat[] {
   const kept = round.flatMap((id) => chats.find((c) => c.id === id) ?? []);
   return [...kept, ...now.filter((c) => c.id !== null && !round.includes(c.id))];
+}
+
+/** `all` after the row `from` of `shown` was put at `to`. The ones that are not shown stay where they are. */
+export function moved<T>(all: T[], shown: T[], from: number, to: number): T[] {
+  const next = [...shown];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return all.map((c) => (shown.includes(c) ? (next.shift() ?? c) : c));
 }

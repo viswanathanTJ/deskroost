@@ -12,11 +12,13 @@
 The icons at the edge open files, changes, agents and chats in the side bar. The icon of what is shown closes it again, and only the icons stay. The last icon moves them to the other side. The terminal goes below all of it. The three buttons at the top right show and hide the side bar, the terminal and the file.
 
 **Going through chats on a phone.** Swipe left over a chat for the next one, right for the one before, or tap `2/5 ›` at the
-top. The list of chats has two choices, and swiping follows both:
+top. The list of chats has these choices, and swiping follows them:
 
 - **Active** shows chats that work, wait for you or finished in the last 3 hours. **All** shows every one.
 - **Needs you first** begins with chats that wait, then those that finished, then those that work. **Latest first** and
   **As the tabs** are the other orders.
+- **My own order** is yours: drag a chat by the handle at its right end. With a keyboard, the arrow keys on the handle move
+  it. Each browser keeps its own order, and new chats come last.
 
 An answered chat keeps its place until you have gone through all of them, so the next swipe goes on where you were.
 

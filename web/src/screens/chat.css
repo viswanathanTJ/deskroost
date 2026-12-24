@@ -160,3 +160,5 @@ html.phone .tconv{position:relative} html.phone .tconv,html.phone .tscroll{touch
 .tpull{position:absolute;top:0;bottom:0;width:25vw;min-width:96px;display:grid;align-content:center;justify-items:center;gap:6px;padding:0 8px;text-align:center;color:var(--fg2);overflow-wrap:anywhere} .tpull.next{left:100%} .tpull.before{right:100%}
 .tpull b{font-weight:550;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden} .tpull small{color:var(--mut);font-size:var(--fs2)} .tpull.far,.tpull.far small{color:var(--blue)}
 html.phone .thead .tnext{padding:0 6px;gap:2px;min-width:44px}
+.tlgrip{touch-action:none;cursor:grab;color:var(--mut);-webkit-touch-callout:none;user-select:none} html:not(.phone) .tlgrip{opacity:0;width:28px;min-width:28px} html:not(.phone) .tlrow:hover .tlgrip,.tlgrip:focus-visible,.tlrow.carried .tlgrip{opacity:1!important}
+.tlrow.carried{position:relative;z-index:2;background:var(--s3);border-radius:var(--r);box-shadow:var(--shadow)} .tlrow.carried .tlgrip{cursor:grabbing;color:var(--blue)} .carrying .tlrow:not(.carried){transition:transform var(--t1,120ms)}

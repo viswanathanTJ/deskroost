@@ -8,7 +8,7 @@ import { hideDoc, openDoc } from "../docs";
 import { copyText } from "../files-api";
 import { inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, chatsToStep, getState, go, holdRound, hub, openChat, openFile, selectPc, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, chatsToStep, getState, go, holdRound, hub, openChat, openFile, seatChats, selectPc, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -29,7 +29,7 @@ import {
   workText,
 } from "../talk";
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
-import { ACTIVE_HOURS, type ChatOrder, isActive, ORDERS, pickChats } from "../chat-order";
+import { ACTIVE_HOURS, type ChatOrder, isActive, moved, ORDERS, pickChats } from "../chat-order";
 import { bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, runningIn, uncovered } from "../claude-view";
 import { Tabs } from "../Tabs";
@@ -37,6 +37,7 @@ import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
 import { useSwipe } from "./swipe";
+import { useCarry } from "./carry";
 import { Beside, Changes, countOf, DockBar, Files, useGit } from "./Workspace";
 import { intoSide, Part, RunningButton, Side, type SideState, useSide, sideWidth, Strip, Title } from "./Side";
 import "./chat.css";
@@ -238,8 +239,14 @@ function List({ id }: { id: string | null }) {
   const running = chatsInOrder(data);
   const active = running.filter((c) => isActive(c, Date.now())).length;
   // A search looks at all of them.
-  const chats = pickChats(running, order, activeOnly && !text, id, Date.now()).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
+  const seats = useApp((s) => s.seats[s.pc ?? ""]);
+  const chats = pickChats(running, order, activeOnly && !text, id, Date.now(), seats).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
   const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
+  const carry = useCarry((from, to) => {
+    const all = pickChats(running, order, false, id, Date.now(), seats);
+    if (order !== "mine") toast("The chats are in your own order now", "ok");
+    seatChats(moved(all, shown.map((x) => x.c), from, to));
+  });
   const newOne = (
     <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>
       <Icon name="plus" />
@@ -288,8 +295,8 @@ function List({ id }: { id: string | null }) {
           ))}
         </select>
       </div>
-      <div className="tlrows">
-        {shown.map(({ c, n }) => (
+      <div className="tlrows" ref={carry.box}>
+        {shown.map(({ c, n }, i) => (
           <div className="tlrow" key={c.pid}>
             <button
               data-key={!phone && n && n < 10 ? n : undefined}
@@ -318,6 +325,11 @@ function List({ id }: { id: string | null }) {
             {phone && (
               <button className="btn ghost icon" aria-label={`End the chat ${chatName(c)}`} disabled={!pc?.online} onClick={() => endChat(c)}>
                 <Icon name="stop" />
+              </button>
+            )}
+            {shown.length > 1 && (
+              <button className="btn ghost icon tlgrip" aria-label={`Move ${chatName(c)}, now ${i + 1} of ${shown.length}. The arrow keys move it too.`} title="Drag to move" {...carry.grip(i, shown.length)}>
+                <Icon name="grip" />
               </button>
             )}
           </div>

@@ -40,6 +40,8 @@ export const ICONS: Record<string, string> = {
     '<path d="M9 6l6 6-6 6"/>',
   chevd:
     '<path d="M6 9l6 6 6-6"/>',
+  grip:
+    '<path d="M5 8h14M5 12h14M5 16h14"/>',
   more:
     '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   kbd:

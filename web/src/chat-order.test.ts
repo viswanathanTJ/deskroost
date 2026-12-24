@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { inRound, pickChats } from "./chat-order";
+import { inRound, moved, pickChats } from "./chat-order";
 import type { Chat } from "./proto";
 
 const NOW = 100 * 3_600_000;
@@ -25,4 +25,18 @@ test("an answer does not change the round", () => {
   const answered = all.map((c) => (c.id === "asks" ? chat("asks", "running", 0) : c)).filter((c) => c.id !== "done");
   const now = pickChats([...answered, chat("new", "waiting", 0)], "needs", true, null, NOW);
   expect(ids(inRound(["asks-long", "asks", "done", "done-before"], answered, now))).toBe("asks-long asks done-before new works");
+});
+
+test("an own order", () => {
+  const some = [chat("a", "idle", 1), chat("b", "running", 1), chat("c", "waiting", 1), chat("new", "idle", 1)].map((c, pid) => ({ ...c, pid }));
+  // "b" got a new id through /clear, and "a" another program through a resume.
+  const mine = [{ id: "c", pid: 2 }, { id: "before", pid: 1 }, { id: "a", pid: 77 }];
+  expect(ids(pickChats(some, "mine", false, null, NOW, mine))).toBe("c b a new");
+});
+
+test("a row put elsewhere", () => {
+  expect(moved(["a", "b", "c"], ["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"]);
+  expect(moved(["a", "b", "c"], ["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
+  // "x" is hidden and stays second.
+  expect(moved(["a", "x", "b", "c"], ["a", "b", "c"], 2, 0)).toEqual(["c", "x", "a", "b"]);
 });

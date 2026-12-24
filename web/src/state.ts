@@ -1,5 +1,5 @@
 import { type Address, address, chatAddress, fileAddress, folderAddress, readAddress } from "./address";
-import { type ChatOrder, inRound, pickChats } from "./chat-order";
+import { type ChatOrder, inRound, pickChats, type Seat } from "./chat-order";
 import { parentOf } from "./files";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
@@ -122,6 +122,8 @@ export interface State {
   around: string[];
   /** The one the disk screen shows. `null` is the home folder. */
   folder: string | null;
+  /** The own order of the chats of each PC. */
+  seats: Record<PcId, Seat[]>;
   /** The chat that is open on the chats screen. */
   chat: string | null;
   /** What the side bar of a chat shows. */
@@ -212,6 +214,7 @@ let state: State = {
   docs: {},
   docks: {},
   lefts: {},
+  seats: read<Record<PcId, Seat[]>>("deskroost-chat-order", {}),
   prefs: "look",
 };
 const listeners = new Set<() => void>();
@@ -536,9 +539,16 @@ export function holdRound() {
 export function chatsToStep(): Chat[] {
   const { chatOrder, chatActive } = state.look;
   const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id);
-  const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now());
-  // Tabs do not move by themselves.
-  return round && round.pc === state.pc && chatOrder !== "tabs" ? inRound(round.ids, all, now) : now;
+  const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now(), state.seats[state.pc ?? ""]);
+  // Tabs and an own order do not move by themselves.
+  return round && round.pc === state.pc && chatOrder !== "tabs" && chatOrder !== "mine" ? inRound(round.ids, all, now) : now;
+}
+export function seatChats(chats: Chat[]) {
+  if (!state.pc) return;
+  const seats = { ...state.seats, [state.pc]: chats.map(({ id, pid }) => ({ id, pid })) };
+  keep("deskroost-chat-order", seats);
+  setState({ seats });
+  if (state.look.chatOrder !== "mine") setLook({ chatOrder: "mine" });
 }
 /** `instead`: the back button does not go through each of them. */
 export function stepChat(by: 1 | -1, instead = false) {
