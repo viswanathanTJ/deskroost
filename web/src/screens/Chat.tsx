@@ -44,6 +44,7 @@ import { PhoneUsage } from "../TopItems";
 import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "./chat-parts";
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
+import { sticks } from "./stick";
 import { useSwipe } from "./swipe";
 import { tabsWithChat } from "../tab-order";
 import { useCarry } from "./carry";
@@ -71,9 +72,13 @@ const EMPTY: Kept = { items: [], rows: [], older: null, next: null, sent: [], dr
 /** What the terminal of a chat showed last. It is one for the chat and all of its agents. */
 const SCREENS = new Map<string, Screen>();
 let numbers = 0;
+/** What is read stays in place when something above it grows. */
+const KEEPS_PLACE = CSS.supports("overflow-anchor", "auto");
+/** Older messages are asked for this many screens before the top, so a quick swipe does not run into it. */
+const AHEAD = 5;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: number | null }, shows: (s: Screen) => void) {
+function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: number | null }, shows: (s: Screen) => void, stuck: { current: boolean }) {
   const key = `${pc} ${id}`;
   const [kept, setKept] = useState<Kept>(() => KEPT.get(key) ?? EMPTY);
   const now = useRef(kept);
@@ -123,8 +128,8 @@ function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: num
           if (screen) shows(screen);
           if (items.length) {
             change.items = [...now.current.items, ...items];
-            if (change.items.length > MOST_ITEMS) {
-              // The start can be loaded again only from a known place, so everything is.
+            if (change.items.length > MOST_ITEMS && stuck.current) {
+              // The start can be loaded again only from a known place, so everything is. Not while somebody reads further up.
               again = true;
             }
             change.rows = rowsOf(change.items, now.current.rows);
@@ -143,7 +148,7 @@ function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: num
     return () => {
       on = false;
     };
-  }, [pc, id, pane, pid, put, mark, shows]);
+  }, [pc, id, pane, pid, put, mark, shows, stuck]);
 
   const loading = useRef(false);
   const loadOlder = useCallback(async () => {
@@ -567,7 +572,8 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     root.classList.add("inchat");
     return () => root.classList.remove("inchat");
   }, []);
-  const { kept, put, now, trouble, loadOlder } = useTalk(pc, talk, seat, p.mark, p.shows);
+  const stuck = useRef(true);
+  const { kept, put, now, trouble, loadOlder } = useTalk(pc, talk, seat, p.mark, p.shows, stuck);
   const { rows, sent, older } = kept;
   const whole = useRef<HTMLElement>(null);
   const { chats } = usePcData();
@@ -580,7 +586,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
   const beside = pull && (steps[at + pull.way] ?? null);
   const lastWork = rows.findLastIndex((r) => r.kind === "work");
   const box = useRef<HTMLDivElement>(null);
-  const stuck = useRef(true);
+  const top = useRef(0);
   const [away, setAway] = useState(false);
 
   // Stays at the newest line, or at what is read when older messages come in above.
@@ -590,7 +596,9 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     if (!el) return;
     const first = rows[0]?.id ?? "";
     if (stuck.current) el.scrollTop = el.scrollHeight;
-    else if (seen.current.first && first !== seen.current.first) el.scrollTop += el.scrollHeight - seen.current.height;
+    // Browsers keep the place themselves, without stopping the finger, but not at the very top.
+    else if (seen.current.first && first !== seen.current.first && (!KEEPS_PLACE || el.scrollTop < 1)) el.scrollTop += el.scrollHeight - seen.current.height;
+    top.current = el.scrollTop;
     seen.current = { height: el.scrollHeight, first };
   }, [rows, sent, screen]);
   useEffect(() => {
@@ -601,6 +609,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     const size = new ResizeObserver(() => {
       if (stuck.current) el.scrollTop = el.scrollHeight;
       seen.current.height = el.scrollHeight;
+      top.current = el.scrollTop;
     });
     size.observe(inner);
     size.observe(el);
@@ -609,9 +618,10 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
   const scrolled = () => {
     const el = box.current;
     if (!el) return;
-    stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    stuck.current = sticks({ stuck: stuck.current, top: top.current }, { top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight });
+    top.current = el.scrollTop;
     setAway(!stuck.current);
-    if (el.scrollTop < 1200) void loadOlder();
+    if (el.scrollTop < AHEAD * el.clientHeight) void loadOlder();
   };
   /** While reading, whatever is typed goes to the message box. */
   const reading = (e: React.KeyboardEvent) => {
@@ -623,10 +633,10 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     area.focus();
     if (back) e.preventDefault();
   };
-  // A short page may not fill the screen, and then nothing can be scrolled.
+  // A short page may not fill the screen, and then nothing can be scrolled. One that came may already be read through.
   useEffect(() => {
     const el = box.current;
-    if (el && older !== null && el.scrollHeight < el.clientHeight * 2) void loadOlder();
+    if (el && older !== null && (el.scrollHeight < el.clientHeight * 2 || (!stuck.current && el.scrollTop < AHEAD * el.clientHeight))) void loadOlder();
   }, [older, rows, loadOlder]);
 
   const say = useCallback(

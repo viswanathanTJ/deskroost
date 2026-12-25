@@ -25,7 +25,7 @@ html.phone .tlist{border:0} html.phone .tlrow>button:first-child,html.phone .tlp
 .thead{display:flex;align-items:center;gap:4px;padding:6px 12px 6px 18px;border-bottom:1px solid var(--bd);min-width:0}
 .thead h1{font-size:calc(var(--fs) + 2px)} .thead .two{display:grid;min-width:0} .thead .btn{gap:6px}
 html.phone .thead{padding:2px 4px}
-.tscroll{overflow:auto;overscroll-behavior:contain;overflow-anchor:none;outline:none}
+.tscroll{overflow:auto;overscroll-behavior:contain;outline:none}
 .tmsgs{max-width:1200px;margin:0 auto;padding:20px 12px;display:flex;flex-direction:column;gap:14px;font-size:calc(var(--fs) + 1px);line-height:1.6}
 html.phone .tmsgs{padding:14px 6px}
 /* What is out of sight is not laid out, so long chats scroll as short ones do. */
