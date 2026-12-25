@@ -100,6 +100,7 @@ fn chat(state: ChatState, since: Option<Millis>) -> Chat {
         background: false,
         running: 0,
         state_since: since,
+        prompted_at: None,
         model: None,
         rss_bytes: 0,
     }

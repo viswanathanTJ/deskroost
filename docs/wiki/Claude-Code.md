@@ -22,9 +22,8 @@ follows them:
 - **Active** shows chats that work, wait for you or finished in the last 3 hours. **All** shows every one.
 - **Needs you first** begins with chats that wait, then those that finished, then those that work. **Latest first** and
   **As the tabs** are the other orders.
-- **Last used first** arranges itself: chats that you opened for more than 3 seconds, wrote to or just started, and those that
-  finished, come first by time. One that works or waits stays among them however long it takes. Chats that nobody used for 3 hours
-  come last.
+- **Last prompt first**: the chat you wrote to last, on any device, is the first one. A chat that just started counts from its start.
+  Nothing else moves a chat: not opening it, and not that it works, asks or finishes.
 - **My own order** is yours: drag a chat by the handle at its right end. With a keyboard, the arrow keys on the handle move
   it. Each browser keeps its own order, and new chats come last.
 
@@ -59,8 +58,8 @@ chat that runs in tmux, so the terminal always shows the same one.
 `Ctrl+1` … `Ctrl+9` open the chats by their number in the tabs above, which counts only tabs with a chat. Drag a tab (with a finger, hold it first), or a
 chat in the list while the order is **As the tabs**, to put it elsewhere: the window moves in tmux too.
 
-The button with the arrow beside **+** arranges the tabs above a chat by use. It is the same choice as **Last used first** in the list of
-chats. The numbers follow, also for `Ctrl+1` … `Ctrl+9`. In tmux and on the Terminal screen every tab keeps its place. Click it
+The button with the arrow beside **+** arranges the tabs above a chat. It is the same choice as **Last prompt first** in the list of
+chats. The numbers follow, also for `Ctrl+1` … `Ctrl+9`, and `Ctrl+[` and `Ctrl+]` go to the tab at the left and right. In tmux and on the Terminal screen every tab keeps its place. Click it
 again to have the tabs as in tmux. Each browser has its own choice.
 
 The list of chats is in the side bar: the lowest of the four icons at the edge, or `Ctrl+;`, then `L`.

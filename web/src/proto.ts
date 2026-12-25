@@ -57,6 +57,8 @@ export interface Chat {
   /** Agents and background commands at work. Older PCs do not tell. */
   running?: number;
   state_since: Millis | null;
+  /** The last prompt of the user, or the start of the chat. Older PCs do not tell. */
+  prompted_at?: Millis | null;
   model: string | null;
   rss_bytes: number;
 }

@@ -231,11 +231,11 @@ export function moveTab(window: string, beside: string, after: boolean): boolean
   });
   return true;
 }
-const ARRANGED = "The tabs arrange themselves. Turn that off beside + to move them";
+const ARRANGED = "The tabs stand by your last prompt. Turn that off beside + to move them";
 export function arrangeTabs() {
   const on = !tabsArranged();
   setLook({ chatOrder: on ? "used" : "tabs" });
-  toast(on ? "Chats you use, and those at work, come first now" : "The tabs stand as in tmux again", "ok");
+  toast(on ? "The chat you wrote to last comes first now" : "The tabs stand as in tmux again", "ok");
 }
 /** For a tab that was dragged. */
 export function dropTab(window: string, beside: string, after: boolean) {

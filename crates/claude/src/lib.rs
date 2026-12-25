@@ -310,6 +310,7 @@ impl Inner {
                 };
                 let background = state == ChatState::Idle
                     && session.as_ref().is_some_and(Session::in_background);
+                let prompted_at = session.as_ref().and_then(Session::prompted);
                 let hook_model = hook.as_ref().map_or(0, |h| h.model_at);
                 let pane = pane_of(c, scan, tree, hook.as_ref().and_then(|h| h.pane.as_deref()));
                 let (id, cwd, model) = match hook {
@@ -343,6 +344,7 @@ impl Inner {
                     // On its screen, which only the terminal side sees.
                     running: 0,
                     state_since: since.filter(|_| state != ChatState::Unknown),
+                    prompted_at,
                     model: if status.model_at >= hook_model {
                         status.model.or(model)
                     } else {

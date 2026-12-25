@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { inRound, isActive, isAside, nextAtWork, pickChats, put, seated } from "./chat-order";
+import { beside, inRound, isActive, isAside, nextAtWork, pickChats, put, seated } from "./chat-order";
 import type { Chat } from "./proto";
 
 const NOW = 100 * 3_600_000;
@@ -14,13 +14,23 @@ test("the order of chats", () => {
   expect(pickChats(all, "tabs", false, null, NOW)).toEqual(all);
 });
 
-test("last used first", () => {
-  const some = [chat("quiet", "idle", 9), chat("works-long", "running", 8), chat("done", "idle", 1), chat("read", "idle", 20), chat("new", "idle", 0)].map((c, pid) => ({ ...c, pid }));
-  const used = (opened: { id: string | null; pid: number; at: number }[]) => ids(pickChats(some, "used", false, null, NOW, [], opened));
-  expect(used([])).toBe("new done works-long quiet read");
-  // Opened a moment ago. After /clear only the program is the same.
-  expect(used([{ id: "read", pid: 77, at: NOW - 60_000 }])).toBe("new read done works-long quiet");
-  expect(used([{ id: "before", pid: 0, at: NOW + 1 }])).toBe("quiet new done works-long read");
+test("the last prompt first, whatever the chats do", () => {
+  const some = [chat("a", "idle", 9), chat("b", "running", 0), chat("c", "waiting", 1), chat("new", "idle", 0)].map((c, i) => ({ ...c, prompted_at: NOW - [2, 5, 1, 0][i]! * 60_000 }));
+  expect(ids(pickChats(some, "used", false, null, NOW))).toBe("new c a b");
+  const later = some.map((c) => ({ ...c, state: "idle" as const, state_since: NOW }));
+  expect(ids(pickChats(later, "used", false, null, NOW))).toBe("new c a b");
+  // A PC with an older DeskRoost.
+  expect(ids(pickChats([chat("x", "idle", 2), chat("y", "idle", 1)], "used", false, null, NOW))).toBe("y x");
+});
+
+test("the keys go through the row as it stands", () => {
+  const row = ["a", "b", "c", "d"].map((id, pid) => ({ ...chat(id, "idle", 1), pid }));
+  const aside = [{ id: "c", pid: 2 }];
+  const go = (id: string | null, by: 1 | -1) => beside(row, id, by, aside)?.id;
+  expect([go("a", 1), go("b", 1), go("d", 1), go("a", -1), go("d", -1)]).toEqual(["b", "d", "a", "d", "b"]);
+  // From one that is left out, and from nowhere.
+  expect([go("c", 1), go("c", -1), go(null, 1), go(null, -1)]).toEqual(["d", "b", "a", "d"]);
+  expect(beside(row.slice(0, 1), "a", 1, [])).toBeNull();
 });
 
 test("only active chats, and the open one", () => {

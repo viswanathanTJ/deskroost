@@ -1,5 +1,5 @@
 import { type Address, address, chatAddress, fileAddress, folderAddress, readAddress } from "./address";
-import { type ChatOrder, inRound, isAside, nextAtWork, type Opened, pickChats, type Seat } from "./chat-order";
+import { beside, type ChatOrder, inRound, isAside, nextAtWork, pickChats, type Seat } from "./chat-order";
 import { parentOf } from "./files";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
@@ -125,8 +125,6 @@ export interface State {
   folder: string | null;
   /** The own order of the chats of each PC. */
   seats: Record<PcId, Seat[]>;
-  /** When the chats of each PC were last opened here. */
-  opened: Record<PcId, Opened[]>;
   /** The chats that swiping leaves out. */
   aside: Record<PcId, Seat[]>;
   /** The chat that is open on the chats screen. */
@@ -223,7 +221,6 @@ let state: State = {
   docks: {},
   lefts: {},
   seats: read<Record<PcId, Seat[]>>("deskroost-chat-order", {}),
-  opened: read<Record<PcId, Opened[]>>("deskroost-chat-opened", {}),
   aside: read<Record<PcId, Seat[]>>("deskroost-chat-aside", {}),
   prefs: "look",
 };
@@ -537,34 +534,10 @@ export function chatHere(s: State = state): Chat | null {
 export function chatTabs(s: State = state): TmuxWindow[] {
   const data = s.data[s.pc ?? ""];
   const tabs = tabsWithChat(windowsOf(data?.tmux), data?.chats);
-  return tabsArranged(s) ? tabsAsChats(tabs, pickChats(chatsInOrder(data), "used", false, null, Date.now(), [], s.opened[s.pc ?? ""])) : tabs;
+  return tabsArranged(s) ? tabsAsChats(tabs, pickChats(chatsInOrder(data), "used", false, null, Date.now())) : tabs;
 }
 /** They arrange themselves, here only: in tmux and on the terminal screen every tab keeps its place. */
 export const tabsArranged = (s: State = state) => s.look.chatOrder === "used";
-
-/** Shorter is only passing by, as when swiping. */
-const STAY = 3_000;
-const MOST_OPENED = 100;
-let looksAt = "";
-let stays = 0;
-onChange(() => {
-  const { pc, screen, chat, data } = state;
-  const c = screen === "terminal" ? chatHere() : screen === "chats" && chat ? data[pc ?? ""]?.chats?.find((x) => x.id === chat) : null;
-  const at = c ? `${pc} ${c.pid}` : "";
-  if (at === looksAt) return;
-  looksAt = at;
-  clearTimeout(stays);
-  if (pc && c) stays = window.setTimeout(() => noteOpened(pc, c.pid), STAY);
-});
-function noteOpened(pc: PcId, pid: number) {
-  // Its id may be new by now.
-  const c = state.data[pc]?.chats?.find((x) => x.pid === pid);
-  if (!c) return;
-  const others = (state.opened[pc] ?? []).filter((o) => !isAside(c, [o]));
-  const opened = { ...state.opened, [pc]: [{ id: c.id, pid, at: Date.now() }, ...others].slice(0, MOST_OPENED) };
-  keep("deskroost-chat-opened", opened);
-  setState({ opened });
-}
 
 /** The chat to start with on a PC: the last one, or the first in the list. */
 export function usualChat(): string | null {
@@ -585,7 +558,7 @@ export function holdRound() {
 export function chatsToStep(): Chat[] {
   const { chatOrder, chatActive } = state.look;
   const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && !isAside(c, state.aside[state.pc ?? ""] ?? []));
-  const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now(), state.seats[state.pc ?? ""], state.opened[state.pc ?? ""]);
+  const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now(), state.seats[state.pc ?? ""]);
   // Tabs and an own order do not move by themselves.
   return round && round.pc === state.pc && chatOrder !== "tabs" && chatOrder !== "mine" ? inRound(round.ids, all, now) : now;
 }
@@ -608,6 +581,14 @@ export function seatChats(chats: Chat[]) {
 }
 /** `instead`: the back button does not go through each of them. */
 export function stepChat(by: 1 | -1, instead = false) {
+  if (!state.phone) {
+    // As the tabs above stand right now. A tab with two chats has both.
+    const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id);
+    const row = chatTabs().flatMap((w) => all.filter((c) => w.panes.some((p) => p.id === c.pane)));
+    const next = beside(row, state.chat, by, state.aside[state.pc ?? ""] ?? []);
+    if (next?.id) openChat(next.id, instead);
+    return;
+  }
   let all = chatsToStep();
   const at = all.findIndex((c) => c.id === state.chat);
   let next = at < 0 ? undefined : all[at + by];

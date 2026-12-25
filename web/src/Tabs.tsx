@@ -30,7 +30,6 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
   const strip = useRef<HTMLDivElement>(null);
   const inChat = view === "chat";
   const arranged = useApp(tabsArranged) && inChat;
-  useApp((s) => s.opened);
   // Numbered as they stand here, so the first one is always 1.
   const tabs = inChat ? chatTabs() : windowsOf(tmux);
   const place = tabs.findIndex((t) => t.id === w?.id);
@@ -118,7 +117,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
         </button>
       </div>
       {inChat && (
-        <button className="btn tarr" aria-label="Arrange the tabs by use" aria-pressed={arranged} title={arranged ? "Chats you use, and those at work, come first. Click to have the tabs as in tmux" : "Arrange the tabs by themselves: chats you use, and those at work, come first"} onClick={arrangeTabs}>
+        <button className="btn tarr" aria-label="Last prompt first" aria-pressed={arranged} title={arranged ? "The chat you wrote to last comes first. Click to have the tabs as in tmux" : "Arrange the tabs: the chat you wrote to last comes first"} onClick={arrangeTabs}>
           <Icon name="byuse" />
         </button>
       )}

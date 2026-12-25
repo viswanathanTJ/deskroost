@@ -254,8 +254,7 @@ function List({ id }: { id: string | null }) {
   const active = running.filter((c) => isActive(c, Date.now())).length;
   // A search looks at all of them.
   const seats = useApp((s) => s.seats[s.pc ?? ""]);
-  const opened = useApp((s) => s.opened[s.pc ?? ""]);
-  const chats = pickChats(running, order, activeOnly && !text, id, Date.now(), seats, opened).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
+  const chats = pickChats(running, order, activeOnly && !text, id, Date.now(), seats).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
   const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
   const aside = useApp((s) => s.aside[s.pc ?? ""]) ?? NOBODY;
   const skipped = shown.filter(({ c }) => isAside(c, aside));
@@ -278,7 +277,7 @@ function List({ id }: { id: string | null }) {
       if (mine && beside && moveTab(mine, beside, from < to)) return;
       toast("Only tabs of one session change places. The chats are in your own order now");
     } else if (order !== "mine") toast("The chats are in your own order now", "ok");
-    seatChats(seated(pickChats(running, order, false, id, Date.now(), seats, opened), next.flatMap((x) => x?.c ?? [])));
+    seatChats(seated(pickChats(running, order, false, id, Date.now(), seats), next.flatMap((x) => x?.c ?? [])));
   });
   const newOne = (
     <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>

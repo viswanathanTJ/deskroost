@@ -167,6 +167,9 @@ pub struct Chat {
     #[serde(default)]
     pub running: usize,
     pub state_since: Option<Millis>,
+    /// The last prompt of the user, or the start of the chat before the first one. Older PCs do not tell.
+    #[serde(default)]
+    pub prompted_at: Option<Millis>,
     pub model: Option<String>,
     /// Memory of the chat and its child processes. An estimate: shared pages count once per process
     /// unless PSS is readable.
@@ -808,6 +811,7 @@ mod tests {
             background: false,
             running: 2,
             state_since: None,
+            prompted_at: None,
             model: Some("claude-opus-5-6".into()),
             rss_bytes: 1 << 29,
         }];

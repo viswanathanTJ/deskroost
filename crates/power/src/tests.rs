@@ -93,6 +93,7 @@ impl AgentBackend for FakePc {
                         cwd: format!("/home/someone/{name}"),
                         state: *state,
                         state_since: None,
+                        prompted_at: None,
                         model: None,
                         rss_bytes: 0,
                         background: false,
