@@ -376,7 +376,8 @@ export function go(screen: Screen) {
 }
 /** `follow`: the same chat goes on under a new id, so it takes the place of the last one. */
 export function openChat(chat: string, follow = false) {
-  setState({ screen: "chats", chat });
+  // A file on top would hide it.
+  setState({ screen: "chats", chat, ...(!follow && state.file !== null && { file: null, around: [] }) });
   holdRound();
   showAddress(!follow);
 }
@@ -590,18 +591,13 @@ export function stepAtWork(): boolean {
   openChat(next.id, true);
   return true;
 }
+/** From every screen to the chat, not to its terminal. */
 export function nextWaiting(): boolean {
-  if (state.screen === "chats") {
-    const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.state === "waiting" && (c.id || c.pane));
-    const next = all[(all.findIndex((c) => c.id === state.chat) + 1) % all.length];
-    if (next) showChat(next);
-    return !!next;
-  }
-  const panes = waitingIn(state.data[state.pc ?? ""]?.chats).flatMap((c) => c.pane ?? []);
-  if (!panes.length) return false;
-  const next = panes[(panes.indexOf(currentPane() ?? "") + 1) % panes.length];
-  if (next) showPane(next);
-  return true;
+  const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.state === "waiting" && (c.id || c.pane));
+  const at = state.screen === "chats" ? all.findIndex((c) => c.id === state.chat) : -1;
+  const next = all[(at + 1) % all.length];
+  if (next) showChat(next);
+  return !!next;
 }
 
 addEventListener("hashchange", followAddress);

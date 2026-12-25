@@ -99,8 +99,12 @@ function follow() {
   const { tmux: tree, chats } = s.data[pc.id] ?? {};
   if (!tree || (screen === "chats" && !chats)) return;
   target = null;
-  const chat = screen === "chats" && chats?.find((c) => c.pane === pane)?.id;
-  if (chat) return openChat(chat);
+  if (screen === "chats") {
+    const chat = chats?.find((c) => c.pane === pane)?.id;
+    if (chat) openChat(chat);
+    else go(screen);
+    return;
+  }
   if (windowsOf(tree).some((w) => w.panes.some((p) => p.id === pane))) showPane(pane);
   else go(screen);
 }

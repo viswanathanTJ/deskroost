@@ -2,7 +2,7 @@
 
 import { type News, newsOf } from "./news";
 import type { Chat, PcId } from "./proto";
-import { currentPane, getState, go, onChange, openChat, selectPc, setState, type State } from "./state";
+import { currentPane, getState, go, onChange, openChat, selectPc, type State } from "./state";
 
 /** The user has it in front of them. */
 const inView = (n: News, s: State) =>
@@ -38,7 +38,6 @@ onChange(() => {
 
 /** To its text, not to its terminal. */
 export function openNews({ pc, chat }: News) {
-  if (getState().file !== null) setState({ file: null, around: [] });
   selectPc(pc);
   if (chat.id) openChat(chat.id);
   else go("chats");
