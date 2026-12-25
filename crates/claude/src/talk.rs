@@ -9,10 +9,10 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use deskroost_proto::ChatId;
 use deskroost_proto::talk::{
     Command, Earlier, From, Item, More, Page, Place, Recent, Screen, Status, What,
 };
+use deskroost_proto::{ChatId, Millis};
 use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -306,6 +306,40 @@ fn end_of(path: &Path, from: u64, uuid: &str) -> io::Result<Option<u64>> {
         }
     }
     Ok(None)
+}
+
+/// How far back the last prompt is looked for. One that worked alone for hours wrote much since.
+const PROMPT_BACK: u64 = 256 << 20;
+
+/// When the user last wrote in a chat, looking from its end back to `from`, and how far it was read.
+pub fn last_prompt(path: &Path, from: u64) -> io::Result<(Option<Millis>, u64)> {
+    let mut file = File::open(path)?;
+    let end = whole(&mut file)?;
+    let from = from.max(end.saturating_sub(PROMPT_BACK));
+    let mut lines = Backwards::new(file, end);
+    while let Some((at, raw)) = lines.next()?.filter(|(at, _)| *at >= from) {
+        let has = |part: &str| raw.windows(part.len()).any(|w| w == part.as_bytes());
+        // Reading every line as JSON would take much longer. Quotes inside a text are escaped.
+        let maybe = if has(r#""type":"user""#) {
+            !has(r#""type":"tool_result""#)
+        } else {
+            has(r#""type":"queued_command""#)
+        };
+        if let Some(when) = maybe.then(|| prompted(&raw)).flatten() {
+            return Ok((Some(when), end));
+        }
+        if at == from {
+            break;
+        }
+    }
+    Ok((None, end))
+}
+
+/// `None` for all that only looks like a message of the user, such as news of a background task.
+fn prompted(raw: &[u8]) -> Option<Millis> {
+    let line = line(raw).filter(|l| !l.agent)?;
+    let item = line.items.first()?;
+    matches!(item.what, What::User { .. }).then_some(item.at)
 }
 
 /// The chat that a command line such as `claude --resume ID --fork-session` copies.
@@ -1288,6 +1322,71 @@ mod tests {
         };
         assert!(input["command"].as_str().unwrap().len() < 6100);
         assert_eq!(words(&items[1..]), ["= done", "> also this"]);
+    }
+
+    #[test]
+    fn when_the_user_last_wrote() {
+        let mut c = Chat::new();
+        let put = |c: &mut Chat, minute: u32, mut v: Value| {
+            v["timestamp"] = json!(format!("2026-12-23T10:{minute:02}:00Z"));
+            writeln!(c.0, "{v}").unwrap();
+        };
+        let user = |text: &str, origin: &str| json!({"type": "user", "origin": {"kind": origin}, "message": {"content": text}});
+        let queued = |origin: &str| json!({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "and this", "origin": {"kind": origin}}});
+        let of = |c: &Chat, from: u64| last_prompt(c.0.path(), from).unwrap();
+        let minute = |n: i64| millis("2026-12-23T10:00:00Z").map(|t| t + n * 60_000);
+        assert_eq!(of(&c, 0), (None, 0));
+
+        put(&mut c, 1, user(r#"what is "type":"tool_result"?"#, "human"));
+        assert_eq!(of(&c, 0).0, minute(1));
+        // None of these was written by the user.
+        put(
+            &mut c,
+            2,
+            user(
+                "<task-notification><summary>Tests ended</summary></task-notification>",
+                "task-notification",
+            ),
+        );
+        put(&mut c, 3, queued("task-notification"));
+        put(
+            &mut c,
+            4,
+            json!({"type": "user", "isMeta": true, "message": {"content": "hidden"}}),
+        );
+        put(
+            &mut c,
+            5,
+            json!({"type": "user", "isCompactSummary": true, "message": {"content": "so far"}}),
+        );
+        put(
+            &mut c,
+            6,
+            json!({"type": "user", "isSidechain": true, "message": {"content": "to an agent"}}),
+        );
+        put(
+            &mut c,
+            7,
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "x"}]}}),
+        );
+        put(&mut c, 8, user("[Request interrupted by user]", "human"));
+        put(
+            &mut c,
+            9,
+            json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "x".repeat(600_000)}]}}),
+        );
+        let (at, read) = of(&c, 0);
+        assert_eq!(at, minute(1));
+        // Only what came since is read again.
+        assert_eq!(of(&c, read), (None, read));
+        put(&mut c, 10, queued("human"));
+        put(
+            &mut c,
+            11,
+            json!({"type": "last-prompt", "lastPrompt": "and this"}),
+        );
+        assert_eq!(of(&c, read).0, minute(10));
+        assert_eq!(of(&c, 0).0, minute(10));
     }
 
     #[test]

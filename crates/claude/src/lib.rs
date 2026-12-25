@@ -71,6 +71,8 @@ struct Inner {
     /// When each `.claude.json` that was read had changed. It is large and changes often.
     settings_seen: Mutex<HashMap<PathBuf, SystemTime>>,
     tasks_seen: Mutex<tasks::Seen>,
+    /// The last prompt of chats that Claude Code itself does not tell it of, and how far each was read.
+    prompts_seen: Mutex<HashMap<ChatId, (Option<Millis>, u64)>>,
 }
 
 impl ClaudeMonitor {
@@ -93,6 +95,7 @@ impl ClaudeMonitor {
             last_pass: Mutex::new(None),
             settings_seen: Mutex::default(),
             tasks_seen: Mutex::default(),
+            prompts_seen: Mutex::default(),
         });
         // Profiles of running chats must be known before the first usage pass.
         inner.live()?;
@@ -290,6 +293,23 @@ impl Inner {
         Ok(scan)
     }
 
+    /// Claude Code forgets when a chat was written to as soon as it closes. Its file still tells.
+    fn prompt_in_file(&self, profile: &Path, chat: &str) -> Option<Millis> {
+        let chat = ChatId(chat.to_owned());
+        let file = talk::file(std::iter::once(profile), &chat)?;
+        let mut seen = lock(&self.prompts_seen);
+        let (before, read) = seen.get(&chat).copied().unwrap_or_default();
+        if fs::metadata(&file).ok()?.len() == read {
+            return before;
+        }
+        let (now, read) = talk::last_prompt(&file, read)
+            .inspect_err(|e| tracing::debug!("a chat file cannot be read: {e}"))
+            .ok()?;
+        let last = now.or(before);
+        seen.insert(chat, (last, read));
+        last
+    }
+
     /// Everything but memory, which costs more to read.
     fn describe(&self, scan: &Scan, tree: &TmuxTree) -> Result<Vec<Chat>> {
         let mut db = self.db();
@@ -310,7 +330,10 @@ impl Inner {
                 };
                 let background = state == ChatState::Idle
                     && session.as_ref().is_some_and(Session::in_background);
-                let prompted_at = session.as_ref().and_then(Session::prompted);
+                let prompted_at = session.as_ref().and_then(|s| {
+                    let before = || self.prompt_in_file(&dir, &s.session_id);
+                    s.prompted_at.or_else(before).or(s.started_at)
+                });
                 let hook_model = hook.as_ref().map_or(0, |h| h.model_at);
                 let pane = pane_of(c, scan, tree, hook.as_ref().and_then(|h| h.pane.as_deref()));
                 let (id, cwd, model) = match hook {

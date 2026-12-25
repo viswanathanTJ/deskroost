@@ -22,7 +22,8 @@ follows them:
 - **Active** shows chats that work, wait for you or finished in the last 3 hours. **All** shows every one.
 - **Needs you first** begins with chats that wait, then those that finished, then those that work. **Latest first** and
   **As the tabs** are the other orders.
-- **Last prompt first**: the chat you wrote to last, on any device, is the first one. A chat that just started counts from its start.
+- **Last prompt first**: the chat you wrote to last, on any device, is the first one. A new chat counts from its start, and one that is
+  opened again, also after a restart of the PC, from the last prompt it had.
   Nothing else moves a chat: not opening it, and not that it works, asks or finishes.
 - **My own order** is yours: drag a chat by the handle at its right end. With a keyboard, the arrow keys on the handle move
   it. Each browser keeps its own order, and new chats come last.

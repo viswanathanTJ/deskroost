@@ -167,7 +167,7 @@ pub struct Chat {
     #[serde(default)]
     pub running: usize,
     pub state_since: Option<Millis>,
-    /// The last prompt of the user, or the start of the chat before the first one. Older PCs do not tell.
+    /// The last prompt of the user, also from before the chat was opened again, or the start of a new one. Older PCs do not tell.
     #[serde(default)]
     pub prompted_at: Option<Millis>,
     pub model: Option<String>,

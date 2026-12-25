@@ -27,8 +27,9 @@ pub struct Session {
     name_source: Option<String>,
     status: Option<String>,
     status_updated_at: Option<Millis>,
-    started_at: Option<Millis>,
-    prompted_at: Option<Millis>,
+    pub started_at: Option<Millis>,
+    /// Only since this program began. What the user wrote, not a background command that reports back.
+    pub prompted_at: Option<Millis>,
 }
 
 impl Session {
@@ -55,11 +56,6 @@ impl Session {
 
     pub fn since(&self) -> Option<Millis> {
         self.status_updated_at
-    }
-
-    /// Only what the user wrote counts, not a background command that reports back.
-    pub fn prompted(&self) -> Option<Millis> {
-        self.prompted_at.or(self.started_at)
     }
 
     /// A made-up name is only the folder with a number, which says less than the folder.
@@ -163,17 +159,6 @@ pub fn name_in_title(title: &str) -> Option<String> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
-
-    #[test]
-    fn the_last_prompt_or_the_start() {
-        let of = |more: &str| {
-            let text = format!(r#"{{"sessionId":"a","cwd":"/","procStart":"1"{more}}}"#);
-            serde_json::from_str::<Session>(&text).unwrap().prompted()
-        };
-        assert_eq!(of(r#","startedAt":3,"promptedAt":5"#), Some(5));
-        assert_eq!(of(r#","startedAt":3"#), Some(3));
-        assert_eq!(of(""), None);
-    }
 
     #[test]
     fn limits_kept_by_claude_code() {
