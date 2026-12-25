@@ -1,6 +1,23 @@
 # Install
 
-You need Linux, tmux 3.4 or later and curl. To build: a current stable Rust and Node.js 22 or later.
+You need Linux, tmux 3.4 or later and curl.
+
+## Ready-made program
+
+For 64-bit Intel and AMD PCs. Other PCs build it, see below.
+
+```sh
+curl -LO https://github.com/viswanathanTJ/deskroost/releases/download/v0.2.0/deskroost-0.2.0-linux-x86_64.tar.gz
+tar xzf deskroost-0.2.0-linux-x86_64.tar.gz && cd deskroost-0.2.0
+install -Dm755 deskroost ~/.local/bin/deskroost
+mkdir -p ~/.local/share/deskroost-web && cp -r web/. ~/.local/share/deskroost-web/
+```
+
+`web_dir` in the config is then `/home/you/.local/share/deskroost-web`. A PC that is only an agent needs only the program.
+
+## Build it
+
+With a current stable Rust and Node.js 22 or later:
 
 ```sh
 (cd web && npm ci && npm run build)
@@ -43,5 +60,5 @@ Run `deskroost serve`, then `deskroost setup-code` in another terminal. Open the
 
 ## Update
 
-Build again, install the program again and restart it. tmux and the chats keep running.
+Download or build again, install the program and the page again and restart it. tmux and the chats keep running.
 DeskRoost keeps its data in `~/.local/share/deskroost`.
