@@ -11,7 +11,7 @@ import { openPath } from "../open-path";
 import { pathOf } from "../paths";
 import { moveTab, inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, chatsToStep, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepAtWork, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, chatsToStep, chatTabs, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepAtWork, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -46,7 +46,6 @@ import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
 import { sticks } from "./stick";
 import { useSwipe } from "./swipe";
-import { tabsWithChat } from "../tab-order";
 import { useCarry } from "./carry";
 import { Beside, Changes, countOf, DockBar, Files, useGit } from "./Workspace";
 import { intoSide, Part, RunningButton, Side, type SideState, useSide, sideWidth, Strip, Title } from "./Side";
@@ -248,14 +247,15 @@ function List({ id }: { id: string | null }) {
   const data = usePcData();
   const text = query.toLowerCase();
   // As in the tabs above. 0: not in a tab.
-  const tabs = tabsWithChat(windowsOf(data.tmux), data.chats);
+  const tabs = chatTabs();
   const order = useApp((s) => s.look.chatOrder);
   const activeOnly = useApp((s) => s.look.chatActive);
   const running = chatsInOrder(data);
   const active = running.filter((c) => isActive(c, Date.now())).length;
   // A search looks at all of them.
   const seats = useApp((s) => s.seats[s.pc ?? ""]);
-  const chats = pickChats(running, order, activeOnly && !text, id, Date.now(), seats).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
+  const opened = useApp((s) => s.opened[s.pc ?? ""]);
+  const chats = pickChats(running, order, activeOnly && !text, id, Date.now(), seats, opened).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
   const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
   const aside = useApp((s) => s.aside[s.pc ?? ""]) ?? NOBODY;
   const skipped = shown.filter(({ c }) => isAside(c, aside));
@@ -278,7 +278,7 @@ function List({ id }: { id: string | null }) {
       if (mine && beside && moveTab(mine, beside, from < to)) return;
       toast("Only tabs of one session change places. The chats are in your own order now");
     } else if (order !== "mine") toast("The chats are in your own order now", "ok");
-    seatChats(seated(pickChats(running, order, false, id, Date.now(), seats), next.flatMap((x) => x?.c ?? [])));
+    seatChats(seated(pickChats(running, order, false, id, Date.now(), seats, opened), next.flatMap((x) => x?.c ?? [])));
   });
   const newOne = (
     <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>

@@ -5,6 +5,15 @@ import type { Chat, TmuxTree, TmuxWindow, WindowId } from "./proto";
 export const tabsWithChat = (all: TmuxWindow[], chats: Chat[] | null | undefined) =>
   all.filter((w) => chats?.some((c) => w.panes.some((p) => p.id === c.pane)));
 
+/** In the order of `chats`. A tab with several stands where its first one does. */
+export function tabsAsChats(tabs: TmuxWindow[], chats: Chat[]): TmuxWindow[] {
+  const at = (w: TmuxWindow) => {
+    const n = chats.findIndex((c) => w.panes.some((p) => p.id === c.pane));
+    return n < 0 ? chats.length : n;
+  };
+  return [...tabs].sort((a, b) => at(a) - at(b));
+}
+
 /** `null` when the two are not in one session: a tab stays in its own. */
 export function withMoved(tree: TmuxTree, window: WindowId, beside: WindowId, after: boolean): TmuxTree | null {
   const home = tree.sessions.find((s) => s.windows.some((w) => w.id === window));

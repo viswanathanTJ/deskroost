@@ -4,12 +4,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { docsNow } from "./docs";
 import { dockNow } from "./docks";
-import { closeThisSplit, closeThisTab, moveTab, newChat, newTab, openOverlay, openTab, showDoc, split, swapView, tabsBeside, toggleDock, toggleLeft, zoom } from "./keys";
+import { arrangeTabs, closeThisSplit, closeThisTab, dropTab, moveTab, newChat, newTab, openOverlay, openTab, showDoc, split, swapView, tabsBeside, toggleDock, toggleLeft, zoom } from "./keys";
 import type { Chat, ChatState, TmuxWindow } from "./proto";
-import { isNormal, NORMAL, stepPane, useApp, useCurrentPc, usePcData, windowsOf } from "./state";
+import { chatTabs, isNormal, NORMAL, stepPane, tabsArranged, useApp, useCurrentPc, usePcData, windowsOf } from "./state";
 import { useTabDrag } from "./screens/carry";
 import { closeTab } from "./screens/ending";
-import { sessionLabel, tabsWithChat } from "./tab-order";
+import { sessionLabel } from "./tab-order";
 import { markOf, chatName, Dialog, DialogHead, Icon, MARK_TEXT, StateMark } from "./ui";
 
 const URGENT: ChatState[] = ["waiting", "running", "idle", "unknown"];
@@ -28,28 +28,32 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
   const { tmux, chats } = usePcData();
   const [menu, setMenu] = useState<{ window: string; at: HTMLElement } | null>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const inChat = view === "chat";
+  const arranged = useApp(tabsArranged) && inChat;
+  useApp((s) => s.opened);
+  // Numbered as they stand here, so the first one is always 1.
+  const tabs = inChat ? chatTabs() : windowsOf(tmux);
+  const place = tabs.findIndex((t) => t.id === w?.id);
   useEffect(() => {
     strip.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [w?.id]);
-  const inChat = view === "chat";
-  // Numbered as they stand here, so the first one is always 1.
-  const tabs = inChat ? tabsWithChat(windowsOf(tmux), chats) : windowsOf(tmux);
-  const drag = useTabDrag(strip, moveTab, (at) => at.dataset.tab && setMenu({ window: at.dataset.tab, at }));
-  const groups = (tmux?.sessions ?? [])
-    .map((s) => ({ ...s, windows: s.windows.filter((t) => tabs.includes(t)) }))
-    .filter((s) => s.windows.length);
+  }, [w?.id, place]);
+  const drag = useTabDrag(strip, dropTab, (at) => at.dataset.tab && setMenu({ window: at.dataset.tab, at }));
+  const sessions = tmux?.sessions ?? [];
+  // Arranged by use, the sessions are mixed.
+  const groups = arranged ? [{ id: "", name: "", windows: tabs }] : sessions.map((s) => ({ ...s, windows: s.windows.filter((t) => tabs.includes(t)) })).filter((s) => s.windows.length);
   const ready = !!pc?.online && !!tmux;
   return (
     <div className="tabrow">
       <div className="ptabs" role="tablist" aria-label="Tabs" ref={strip}>
-        {groups.map((session) => (
-          <div className={`tgroup ${session.id === NORMAL ? "normal" : ""}`} role="presentation" key={session.id}>
+        {groups.map((group) => (
+          <div className={`tgroup ${group.id === NORMAL ? "normal" : ""}`} role="presentation" key={group.id}>
             {groups.length > 1 && (
-              <small className="tglabel" title={session.id === NORMAL ? "Normal terminals, without tmux" : `tmux session ${session.name}`}>
-                {session.id === NORMAL ? "Without tmux" : sessionLabel(session.name)}
+              <small className="tglabel" title={group.id === NORMAL ? "Normal terminals, without tmux" : `tmux session ${group.name}`}>
+                {group.id === NORMAL ? "Without tmux" : sessionLabel(group.name)}
               </small>
             )}
-            {session.windows.map((t) => {
+            {group.windows.map((t) => {
+              const session = sessions.find((s) => s.windows.includes(t));
               const i = tabs.indexOf(t);
               const chat = chatOf(t, chats);
               const name = tabName(t, chat);
@@ -62,7 +66,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
                   role="tab"
                   data-key={i < 9 ? i + 1 : undefined}
                   aria-selected={t.id === w?.id}
-                  title={`${name}${chat ? ` · ${MARK_TEXT[markOf(chat)]}` : ""}${i < 9 ? ` · Ctrl+${i + 1}` : ""}${session.id === NORMAL ? "" : ` · tmux session ${session.name}`}${session.windows.length > 1 ? " · Drag to move" : ""}`}
+                  title={`${name}${chat ? ` · ${MARK_TEXT[markOf(chat)]}` : ""}${i < 9 ? ` · Ctrl+${i + 1}` : ""}${!session || session.id === NORMAL ? "" : ` · tmux session ${session.name}`}${!arranged && group.windows.length > 1 ? " · Drag to move" : ""}`}
                   aria-keyshortcuts="Delete"
                   onClick={() => openTab(t.id)}
                   onKeyDown={(e) => e.key === "Delete" && void closeTab(t.id)}
@@ -113,6 +117,11 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
           <Icon name="chevd" />
         </button>
       </div>
+      {inChat && (
+        <button className="btn tarr" aria-label="Arrange the tabs by use" aria-pressed={arranged} title={arranged ? "Chats you use, and those at work, come first. Click to have the tabs as in tmux" : "Arrange the tabs by themselves: chats you use, and those at work, come first"} onClick={arrangeTabs}>
+          <Icon name="byuse" />
+        </button>
+      )}
       <div className="tools">
         {hasChat && phone && (
           <button className="btn swap" onClick={swapView}>

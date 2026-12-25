@@ -80,6 +80,8 @@ export const ICONS: Record<string, string> = {
     '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/>',
   full:
     '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  byuse:
+    '<path d="M7 20V5M3 9l4-4 4 4M14 6h7M14 12h5M14 18h3"/>',
   clock:
     '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   image:

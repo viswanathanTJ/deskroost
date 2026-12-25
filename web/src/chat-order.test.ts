@@ -14,6 +14,15 @@ test("the order of chats", () => {
   expect(pickChats(all, "tabs", false, null, NOW)).toEqual(all);
 });
 
+test("last used first", () => {
+  const some = [chat("quiet", "idle", 9), chat("works-long", "running", 8), chat("done", "idle", 1), chat("read", "idle", 20), chat("new", "idle", 0)].map((c, pid) => ({ ...c, pid }));
+  const used = (opened: { id: string | null; pid: number; at: number }[]) => ids(pickChats(some, "used", false, null, NOW, [], opened));
+  expect(used([])).toBe("new done works-long quiet read");
+  // Opened a moment ago. After /clear only the program is the same.
+  expect(used([{ id: "read", pid: 77, at: NOW - 60_000 }])).toBe("new read done works-long quiet");
+  expect(used([{ id: "before", pid: 0, at: NOW + 1 }])).toBe("quiet new done works-long read");
+});
+
 test("only active chats, and the open one", () => {
   expect(ids(pickChats(all, "tabs", true, null, NOW))).toBe("works asks done asks-long done-before");
   expect(ids(pickChats(all, "tabs", true, "old", NOW))).toBe(ids(all));

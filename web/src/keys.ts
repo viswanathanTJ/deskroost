@@ -27,7 +27,9 @@ import {
   setState,
   showChat,
   type Left,
+  chatTabs,
   setLeft,
+  tabsArranged,
   showPane,
   stepChat,
   stepPane,
@@ -208,7 +210,7 @@ export function goTab(n: number) {
 
 const onChats = () => getState().screen === "chats";
 export function goChat(n: number) {
-  const w = tabsWithChat(tabsNow(), getState().data[getState().pc ?? ""]?.chats)[n - 1];
+  const w = chatTabs()[n - 1];
   if (w) openTab(w.id);
   else toast(`There is no chat ${n}`);
 }
@@ -229,9 +231,21 @@ export function moveTab(window: string, beside: string, after: boolean): boolean
   });
   return true;
 }
+const ARRANGED = "The tabs arrange themselves. Turn that off beside + to move them";
+export function arrangeTabs() {
+  const on = !tabsArranged();
+  setLook({ chatOrder: on ? "used" : "tabs" });
+  toast(on ? "Chats you use, and those at work, come first now" : "The tabs stand as in tmux again", "ok");
+}
+/** For a tab that was dragged. */
+export function dropTab(window: string, beside: string, after: boolean) {
+  if (onChats() && tabsArranged()) toast(ARRANGED);
+  else moveTab(window, beside, after);
+}
 /** The tabs beside `window` that this view shows. */
 export function tabsBeside(window: string): [string | undefined, string | undefined] {
   const s = getState();
+  if (onChats() && tabsArranged()) return [undefined, undefined];
   const { tmux, chats } = s.data[s.pc ?? ""] ?? {};
   const home = tmux?.sessions.find((x) => x.windows.some((w) => w.id === window))?.windows ?? [];
   const all = onChats() ? tabsWithChat(home, chats) : home;
@@ -243,6 +257,7 @@ function moveThisTab(by: 1 | -1) {
   const pane = onChats() ? s.data[s.pc ?? ""]?.chats?.find((c) => c.id && c.id === s.chat)?.pane : currentPane();
   const w = tabsNow().find((x) => x.panes.some((p) => p.id === pane));
   if (!w) return toast("No tab is open here");
+  if (onChats() && tabsArranged()) return toast(ARRANGED);
   const to = tabsBeside(w.id)[by > 0 ? 1 : 0];
   if (to) moveTab(w.id, to, by > 0);
   else toast(`This is the ${by > 0 ? "last" : "first"} tab here`);

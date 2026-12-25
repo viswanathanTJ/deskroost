@@ -110,7 +110,7 @@ export function Strip() {
       {part("files", "files", "files", "Files", "F")}
       {part("changes", "changes", "branch", "Changes", "G", changed)}
       {part("agents", "running", "agents", "Running agents", "E", running)}
-      {part("chats", "chats", "talk", "Chats", "L")}
+      {part("chats", "chats", "chats", "List of chats", "L")}
       <span className="grow" />
       <button data-does="other_side" aria-label={`Side bar to the ${other}`} title={`Side bar to the ${other} (Ctrl+; then ⇧B)`} onClick={otherSide}>
         <Icon name={`at${other}`} />

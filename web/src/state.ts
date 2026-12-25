@@ -1,5 +1,5 @@
 import { type Address, address, chatAddress, fileAddress, folderAddress, readAddress } from "./address";
-import { type ChatOrder, inRound, isAside, nextAtWork, pickChats, type Seat } from "./chat-order";
+import { type ChatOrder, inRound, isAside, nextAtWork, type Opened, pickChats, type Seat } from "./chat-order";
 import { parentOf } from "./files";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
@@ -10,6 +10,7 @@ import type * as files from "./files";
 import { BAR, type Bar, readBar } from "./bar";
 import type * as power from "./power";
 import type * as space from "./space";
+import { tabsAsChats, tabsWithChat } from "./tab-order";
 import type {
   Chat,
   Limits,
@@ -124,6 +125,8 @@ export interface State {
   folder: string | null;
   /** The own order of the chats of each PC. */
   seats: Record<PcId, Seat[]>;
+  /** When the chats of each PC were last opened here. */
+  opened: Record<PcId, Opened[]>;
   /** The chats that swiping leaves out. */
   aside: Record<PcId, Seat[]>;
   /** The chat that is open on the chats screen. */
@@ -220,6 +223,7 @@ let state: State = {
   docks: {},
   lefts: {},
   seats: read<Record<PcId, Seat[]>>("deskroost-chat-order", {}),
+  opened: read<Record<PcId, Opened[]>>("deskroost-chat-opened", {}),
   aside: read<Record<PcId, Seat[]>>("deskroost-chat-aside", {}),
   prefs: "look",
 };
@@ -518,6 +522,8 @@ export function chatsInOrder(data: Pick<PcData, "chats" | "tmux"> | undefined): 
 }
 /** Its text, or the terminal while its id is not known. */
 export function showChat(c: Chat) {
+  // Chosen from the list or the tabs, so swiping goes on from there in the order that they show.
+  if (state.look.chatOrder === "used") round = null;
   if (c.id) openChat(c.id);
   else if (c.pane) showPane(c.pane);
 }
@@ -527,6 +533,39 @@ export function chatHere(s: State = state): Chat | null {
   const pane = currentPane(s);
   return chats.find((c) => c.pane === pane) ?? chats.find((c) => currentWindow(s)?.panes.some((p) => p.id === c.pane)) ?? null;
 }
+/** The tabs above a chat. */
+export function chatTabs(s: State = state): TmuxWindow[] {
+  const data = s.data[s.pc ?? ""];
+  const tabs = tabsWithChat(windowsOf(data?.tmux), data?.chats);
+  return tabsArranged(s) ? tabsAsChats(tabs, pickChats(chatsInOrder(data), "used", false, null, Date.now(), [], s.opened[s.pc ?? ""])) : tabs;
+}
+/** They arrange themselves, here only: in tmux and on the terminal screen every tab keeps its place. */
+export const tabsArranged = (s: State = state) => s.look.chatOrder === "used";
+
+/** Shorter is only passing by, as when swiping. */
+const STAY = 3_000;
+const MOST_OPENED = 100;
+let looksAt = "";
+let stays = 0;
+onChange(() => {
+  const { pc, screen, chat, data } = state;
+  const c = screen === "terminal" ? chatHere() : screen === "chats" && chat ? data[pc ?? ""]?.chats?.find((x) => x.id === chat) : null;
+  const at = c ? `${pc} ${c.pid}` : "";
+  if (at === looksAt) return;
+  looksAt = at;
+  clearTimeout(stays);
+  if (pc && c) stays = window.setTimeout(() => noteOpened(pc, c.pid), STAY);
+});
+function noteOpened(pc: PcId, pid: number) {
+  // Its id may be new by now.
+  const c = state.data[pc]?.chats?.find((x) => x.pid === pid);
+  if (!c) return;
+  const others = (state.opened[pc] ?? []).filter((o) => !isAside(c, [o]));
+  const opened = { ...state.opened, [pc]: [{ id: c.id, pid, at: Date.now() }, ...others].slice(0, MOST_OPENED) };
+  keep("deskroost-chat-opened", opened);
+  setState({ opened });
+}
+
 /** The chat to start with on a PC: the last one, or the first in the list. */
 export function usualChat(): string | null {
   const known = chatsInOrder(state.data[state.pc ?? ""]).flatMap((c) => c.id ?? []);
@@ -546,7 +585,7 @@ export function holdRound() {
 export function chatsToStep(): Chat[] {
   const { chatOrder, chatActive } = state.look;
   const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && !isAside(c, state.aside[state.pc ?? ""] ?? []));
-  const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now(), state.seats[state.pc ?? ""]);
+  const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now(), state.seats[state.pc ?? ""], state.opened[state.pc ?? ""]);
   // Tabs and an own order do not move by themselves.
   return round && round.pc === state.pc && chatOrder !== "tabs" && chatOrder !== "mine" ? inRound(round.ids, all, now) : now;
 }
