@@ -23,3 +23,10 @@ sent, and the back button returns to the folder before.
 So `https://pc.example.ts.net/#/fedora/disk/home/you/notes.md` opens that file. Whoever opens a link must log in first.
 
 **Copy link** and **Copy path** are in the menu of each file and folder, and under **More folder actions** for the open one.
+
+## Find what fills a drive
+
+**Disk → Analyze** shows a folder as boxes and as a list, largest first. Choose a file or folder and press **Delete…** (or
+`Del`) to remove it there. As in Browse it goes to the trash, which frees no space until the trash is emptied; tick **Delete
+permanently** to free it at once. What was deleted since the last scan is left out of the folder and of the one above it. Folders
+further up are right again after **Rescan**.

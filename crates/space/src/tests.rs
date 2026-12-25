@@ -254,6 +254,40 @@ async fn a_scan_is_there_after_a_restart_and_a_rescan_replaces_it() {
 }
 
 #[tokio::test]
+async fn what_was_deleted_since_the_scan_is_left_out() {
+    let lab = lab(|home| {
+        put(home.join("a/big"), 900_000);
+        put(home.join("a/small"), 100_000);
+        put(home.join("b/sub/file"), 300_000);
+        put(home.join("b/kept"), 200_000);
+    })
+    .await;
+    lab.scan(None).await;
+    let names = |f: &Folder| -> Vec<String> { f.entries.iter().map(|e| e.name.clone()).collect() };
+    fs::remove_file(lab.home.join("a/big")).unwrap();
+    fs::remove_dir_all(lab.home.join("b/sub")).unwrap();
+    let a = lab.folder(Some(&lab.home.join("a"))).await.unwrap();
+    assert_eq!((names(&a), a.files), (vec!["small".to_owned()], 1));
+    assert_eq!(a.bytes, du(&lab.home.join("a")));
+    let b = lab.folder(Some(&lab.home.join("b"))).await.unwrap();
+    assert_eq!(
+        (names(&b), b.files, b.folders),
+        (vec!["kept".to_owned()], 1, 0)
+    );
+    // The folder above knows too, and shows the larger one first.
+    let home = lab.folder(None).await.unwrap();
+    assert_eq!(
+        (names(&home), home.files),
+        (vec!["b".to_owned(), "a".to_owned()], 2)
+    );
+    assert_eq!(home.bytes, du(&lab.home));
+    // A drive that is not connected keeps its sizes.
+    fs::rename(lab.home.join("b"), lab.base.join("away")).unwrap();
+    let b = lab.folder(Some(&lab.home.join("b"))).await.unwrap();
+    assert_eq!(names(&b).len(), 2);
+}
+
+#[tokio::test]
 async fn a_cancelled_scan_keeps_the_last_one() {
     let lab = lab(|home| {
         for d in 0..200 {

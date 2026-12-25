@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ask as askFiles, sentence } from "../../files-api";
 import type { Entry, Folder, Scan, State } from "../../space";
-import { useApp, usePcData } from "../../state";
-import { bytes, Dialog, DialogHead, duration, Icon, level, StateMark } from "../../ui";
+import { useApp, useCurrentPc, usePcData } from "../../state";
+import { bytes, Dialog, DialogHead, duration, Icon, level, StateMark, toast } from "../../ui";
 import type { DiskTab } from "../Disk";
+import { DeleteDialog } from "./browse-dialogs";
+import { Work } from "./browse-jobs";
 import { useAsk } from "./spaceAsk";
 import { type Box, inside, join, squarify, type Tile, tiles, trail } from "./spaceMap";
 import "./space.css";
@@ -31,13 +34,23 @@ function Sizes({ place, setPlace, show, space, drives }: Tab & { space: State; d
   const path = place.folder ?? space.home;
   const [known, setKnown] = useState<{ path: string; folder: Folder | null } | null>(null);
   const newest = space.scans.map((s) => `${s.root} ${s.at}`).join("\n");
+  const pc = useCurrentPc();
+  const jobs = usePcData().files?.jobs ?? NO_JOBS;
+  // Whatever they deleted or moved is no longer part of the answer.
+  const ended = jobs.filter((j) => j.status.is === "done" || j.status.is === "cancelled").map((j) => j.id).join();
+  const [trash, setTrash] = useState<string[]>([]);
+  useEffect(() => {
+    if (!pc?.online) return;
+    askFiles(pc.id, { do: "places" }, "places").then((p) => setTrash(p?.trash ?? []), () => {});
+  }, [pc?.id, pc?.online, ended]);
+  const [removing, setRemoving] = useState<Entry | null>(null);
   useEffect(() => {
     let on = true;
     void ask({ do: "folder", path }).then((r) => on && r?.is === "folder" && setKnown({ path, folder: r.data }));
     return () => {
       on = false;
     };
-  }, [ask, path, newest]);
+  }, [ask, path, newest, ended]);
 
   // The last folder stays on the screen until the next one is there.
   const folder = known?.folder ?? null;
@@ -115,6 +128,7 @@ function Sizes({ place, setPlace, show, space, drives }: Tab & { space: State; d
               open={(name) => open(join(folder.path, name))}
               up={() => folder.path !== root && open(trail(root, folder.path).at(-2)?.path ?? root)}
               browse={show && (() => show("browse"))}
+              remove={setRemoving}
             />
           ) : (
             <Skeleton />
@@ -133,7 +147,22 @@ function Sizes({ place, setPlace, show, space, drives }: Tab & { space: State; d
             <p className="hint">Only reads names and sizes. Runs in the background and gives way to other programs.</p>
           </div>
         )}
+        {pc && <Work pc={pc.id} jobs={jobs} />}
       </div>
+      {removing && pc && folder && (
+        <DeleteDialog
+          pc={pc.id}
+          pcName={pc.name}
+          folder={folder.path}
+          chosen={[{ name: removing.name, kind: removing.kind === "file" ? "file" : "folder", size: removing.bytes, modified: 0, writable: true }]}
+          trash={trash.some((t) => inside(t, folder.path))}
+          start={(permanent) => {
+            setPlace({ folder: place.folder, selected: [] });
+            askFiles(pc.id, { do: "delete", paths: [join(folder.path, removing.name)], permanent }, "id").catch((e: unknown) => toast(sentence(e), "err"));
+          }}
+          onClose={() => setRemoving(null)}
+        />
+      )}
       {picking && (
         <Dialog label="Drives and places" onClose={() => setPicking(false)}>
           <DialogHead title="Drives and places" onClose={() => setPicking(false)} />
@@ -143,6 +172,8 @@ function Sizes({ place, setPlace, show, space, drives }: Tab & { space: State; d
     </div>
   );
 }
+
+const NO_JOBS: never[] = [];
 
 const Skeleton = () => (
   <div aria-hidden="true">
@@ -254,6 +285,8 @@ function Denied({ folder }: { folder: Folder }) {
 // ------------------------------------------------------------ one folder
 
 const share = (part: number, folder: Folder) => `${((part / (folder.bytes || 1)) * 100).toFixed(1)}%`;
+/** Another drive is not deleted from here, and a name that is not text only Browse knows exactly. */
+const canGo = (e: Entry) => e.kind !== "drive" && !e.name.includes("\ufffd");
 const isOpen = (e: Entry) => e.kind === "folder";
 const KINDS = { folder: "folder", file: "file", drive: "another drive", denied: "folder without permission" };
 
@@ -265,6 +298,7 @@ function Contents(p: {
   open(name: string): void;
   up(): void;
   browse?: () => void;
+  remove(e: Entry): void;
 }) {
   const { folder } = p;
   // Browse may hold several; this screen shows one at a time.
@@ -275,6 +309,7 @@ function Contents(p: {
     const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (e.key === "Backspace") p.up();
     else if (e.key === "Escape" && chosen) p.select(null);
+    else if (e.key === "Delete" && chosen && canGo(chosen)) p.remove(chosen);
     else if (by || e.key === "Home" || e.key === "End") {
       const all = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-entry]")];
       const at = all.indexOf(document.activeElement as HTMLElement);
@@ -296,7 +331,7 @@ function Contents(p: {
           <Treemap folder={folder} chosen={chosen} stop={stop} dim={p.dim} press={press} keys={keys} />
           <span className="hint only-d">
             Box area is size on the drive. Tinted: folder. Plain: file. Hatched: small items together. Click selects, a second click goes deeper,
-            Backspace goes back.
+            Backspace goes back, Del deletes.
           </span>
         </div>
         <div className="tml">
@@ -325,6 +360,12 @@ function Contents(p: {
             <button className="btn" aria-label="Show in Browse" onClick={p.browse}>
               <Icon name="file" />
               <span className="lb">Show in Browse</span>
+            </button>
+          )}
+          {canGo(chosen) && (
+            <button className="btn dan" aria-label="Delete…" title="Delete… (Del)" onClick={() => p.remove(chosen)}>
+              <Icon name="trash" />
+              <span className="lb">Delete…</span>
             </button>
           )}
           <button className="btn ghost icon" aria-label="Clear the selection" onClick={() => p.select(null)}>

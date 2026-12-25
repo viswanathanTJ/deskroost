@@ -16,7 +16,7 @@ details.spnote{color:var(--fg2);font-size:var(--fs2)} details.spnote>summary{col
 html.phone .spcrumbs{padding:0 8px} html.phone .spstatus{padding:4px var(--pad) 10px}
 html.phone .dkmain{flex:1;overflow:auto}
 html.phone .dkmain .fbody{flex:none} html.phone .dkmain .tml{overflow:visible}
-html.phone .dkmain .selbar{position:sticky;bottom:8px;z-index:4} html.phone .dkmain .selbar{flex-wrap:nowrap} html.phone .dkmain .selbar b{flex:1 1 0} html.phone .dkmain .selbar .grow{display:none}
+html.phone .dkmain .selbar{position:sticky;bottom:8px;z-index:4} html.phone .dkmain .selbar{flex-wrap:nowrap} html.phone .dkmain .selbar b{flex:1 1 0} html.phone .dkmain .selbar :is(.grow,.num){display:none}
 
 .spclean .sec{display:grid;gap:12px} .spclean .sec.row{display:flex}
 .spclean .sec>h2,.spclean .sec>h3{margin:0}

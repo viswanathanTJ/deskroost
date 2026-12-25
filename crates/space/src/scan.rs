@@ -405,11 +405,56 @@ impl<F: Read + Seek> Saved<F> {
         }))
     }
 
-    fn answer(mut self, path: &Path, stored: Stored) -> io::Result<Folder> {
+    /// Leaves out what was deleted since the scan, so that nobody deletes it twice.
+    fn prune(&mut self, path: &Path, stored: &mut Stored) {
+        // Without the folder itself nothing can be said about what was in it.
+        if !path.is_dir() {
+            return;
+        }
+        let gone = |name: &str| {
+            // A name that is not text was changed when it was saved.
+            let known = !name.contains(char::REPLACEMENT_CHARACTER);
+            let now = known.then(|| path.join(name).symlink_metadata());
+            matches!(now, Some(Err(e)) if e.kind() == io::ErrorKind::NotFound)
+        };
+        let (mut bytes, mut files, mut folders) = (0, 0, 0);
+        let mut n = 0;
+        stored.sub.retain(|s| {
+            n += 1;
+            if n > ENTRIES || !gone(&s.0) {
+                return true;
+            }
+            let below = (s.3 > AT_SMALL).then(|| get::<Stored>(&mut self.file, s.3));
+            folders += 1 + below.and_then(Result::ok).map_or(0, |b| b.folders);
+            files += s.2;
+            bytes += s.1;
+            false
+        });
+        stored.top.retain(|t| {
+            let there = !gone(&t.0);
+            if !there {
+                files += 1;
+                bytes += t.1;
+            }
+            there
+        });
+        stored.bytes = stored.bytes.saturating_sub(bytes);
+        stored.files = stored.files.saturating_sub(files);
+        stored.folders = stored.folders.saturating_sub(folders);
+    }
+
+    fn answer(mut self, path: &Path, mut stored: Stored) -> io::Result<Folder> {
+        self.prune(path, &mut stored);
+        let (mut less, mut fewer) = (0, 0);
         let mut entries = Vec::new();
-        for (i, (name, bytes, files, at)) in stored.sub.into_iter().enumerate() {
+        for (i, (name, mut bytes, mut files, at)) in stored.sub.into_iter().enumerate() {
             let inside = if i < DRAWN && at > AT_SMALL {
-                parts(&get(&mut self.file, at)?)
+                let mut below: Stored = get(&mut self.file, at)?;
+                self.prune(&path.join(&name), &mut below);
+                less += bytes.saturating_sub(below.bytes);
+                fewer += files.saturating_sub(below.files);
+                (bytes, files) = (below.bytes, below.files);
+                parts(&below)
             } else {
                 Vec::new()
             };
@@ -453,8 +498,8 @@ impl<F: Read + Seek> Saved<F> {
         Ok(Folder {
             path: path.to_string_lossy().into_owned(),
             scan: self.summary.scanned,
-            bytes: stored.bytes,
-            files: stored.files,
+            bytes: stored.bytes.saturating_sub(less),
+            files: stored.files.saturating_sub(fewer),
             folders: stored.folders,
             entries,
             other_folders,
