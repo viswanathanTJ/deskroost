@@ -26,3 +26,11 @@ Remote desktop still needs someone logged in to the desktop.
 | Only the hub, or only the agent | Remove `[agent]` or `[hub]` from the config, then restart |
 
 Stopping DeskRoost never stops tmux or the programs in it.
+
+## Tabs after a restart of the PC
+
+tmux forgets its tabs when the PC turns off. The tmux plugins
+[tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) and
+[tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) save and restore them. By itself tmux-continuum saves only while
+an ordinary terminal shows tmux. DeskRoost runs its save command when none does, so the tabs are also saved when you use only
+the browser. How often is still up to `@continuum-save-interval`.

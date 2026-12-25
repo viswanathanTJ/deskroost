@@ -191,3 +191,47 @@ async fn a_moved_window_changes_the_order_and_nothing_in_view() {
         assert!(matches!(r, Err(ApiError::BadRequest(_))), "{bad:?}: {r:?}");
     }
 }
+
+/// tmux itself does it as long as an ordinary terminal shows the status line.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_layout_is_saved_while_no_terminal_is_attached() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = Tmux::with_session(120, 40, "exec cat");
+    let (script, saved) = (t.path("continuum_save.sh"), t.path("saved"));
+    let text = format!(
+        "#!/bin/sh\necho \"$TMUX\" >> {}\necho noise\nexit 1\n",
+        saved.display()
+    );
+    std::fs::write(&script, text).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let server = t.connect().await;
+    server.save_layout().await.unwrap();
+    // No status line is drawn before the second minute, so only this program can run it.
+    t.run(&["set", "-g", "status-interval", "0"]);
+    let status = format!("#({}) %H:%M", script.display());
+    t.run(&["set", "-g", "status-right", &status]);
+    server.save_layout().await.unwrap();
+    let text = wait_async("the script", || {
+        std::fs::read_to_string(&saved)
+            .ok()
+            .filter(|s| s.ends_with('\n'))
+    })
+    .await;
+    // The plugin finds its server by this.
+    assert!(text.contains(&t.name), "{text}");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(
+        t.format("%0", "#{pane_in_mode}"),
+        "0",
+        "a message covers the pane"
+    );
+
+    t.run(&["set", "-g", "status-right", ""]);
+    let _terminal = Terminal::attach(&t, "main", 120, 40);
+    t.run(&["set", "-g", "status", "off"]);
+    t.run(&["set", "-g", "status-right", &status]);
+    std::fs::remove_file(&saved).unwrap();
+    server.save_layout().await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!saved.exists(), "a terminal is attached");
+}

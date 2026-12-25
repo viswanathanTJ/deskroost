@@ -261,6 +261,24 @@ impl TmuxServer {
         }
     }
 
+    /// tmux-continuum saves the tabs from the status line, which tmux draws only for ordinary
+    /// terminals. Without one this runs its command, which looks itself whether it is time to save.
+    pub async fn save_layout(&self) -> Result<(), ApiError> {
+        let clients = self
+            .once(&["list-clients", "-F", "#{client_control_mode}"])
+            .await?;
+        if clients.lines().any(|control| control == "0") {
+            return Ok(());
+        }
+        let status = self.once(&["show-options", "-gqv", "status-right"]).await?;
+        let Some(command) = continuum(&status) else {
+            return Ok(());
+        };
+        // Whatever it says or returns, tmux would show over a pane.
+        let quiet = format!("{{ {command}; }} >/dev/null 2>&1; exit 0");
+        self.once(&["run-shell", "-b", &quiet]).await.map(drop)
+    }
+
     /// These are rare, so a `tmux` of their own is fine, and no command line has to be quoted.
     async fn create(
         &self,
@@ -322,6 +340,15 @@ fn literal(folder: &str) -> String {
     s
 }
 
+/// What tmux-continuum put in the status line. It does so only when it wants to save.
+fn continuum(status: &str) -> Option<&str> {
+    status
+        .split("#(")
+        .skip(1)
+        .filter_map(|s| Some(s.split_once(')')?.0))
+        .find(|c| c.ends_with("/continuum_save.sh"))
+}
+
 /// `tmux 3.6a`, `tmux next-3.8`. `None` for anything else, such as OpenBSD's own numbering.
 fn parse_version(text: &str) -> Option<(u32, u32)> {
     let v = text.strip_prefix("tmux ")?;
@@ -333,7 +360,16 @@ fn parse_version(text: &str) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_version;
+    use super::{continuum, parse_version};
+
+    #[test]
+    fn the_command_that_saves() {
+        let save = "/home/a/.tmux/plugins/tmux-continuum/scripts/continuum_save.sh";
+        let status = format!("#(date) #({save})#[fg=red] %H:%M #(uptime)");
+        assert_eq!(continuum(&status), Some(save));
+        assert_eq!(continuum("#(date) /continuum_save.sh %H:%M"), None);
+        assert_eq!(continuum(""), None);
+    }
 
     #[test]
     fn versions() {

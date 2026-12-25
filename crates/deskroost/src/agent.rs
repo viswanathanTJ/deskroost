@@ -25,6 +25,8 @@ use crate::{git, talk};
 
 /// Memory per chat changes without any announcement.
 const CHATS_EVERY: Duration = Duration::from_secs(5);
+/// How often tmux-continuum may look whether its time to save has come.
+const SAVE_EVERY: Duration = Duration::from_secs(60);
 
 pub struct AgentConfig {
     pub tmux: TmuxTarget,
@@ -94,6 +96,7 @@ impl LocalPc {
         .await?;
         let _ = pc.power.set(power);
         tokio::spawn(push_events(Arc::downgrade(&pc)));
+        tokio::spawn(save_layout(Arc::downgrade(&pc)));
         Ok(pc)
     }
 
@@ -140,6 +143,20 @@ impl LocalPc {
             Ok(AgentReply::Limits(limits)) => self.send(AgentEvent::Limits(limits)),
             Ok(_) => {}
             Err(e) => tracing::warn!("cannot read limits: {e}"),
+        }
+    }
+}
+
+/// Else the tabs of someone who uses only DeskRoost are not there after a restart of the PC.
+async fn save_layout(pc: Weak<LocalPc>) {
+    loop {
+        tokio::time::sleep(SAVE_EVERY).await;
+        let Some(tmux) = pc.upgrade().map(|pc| pc.tmux.clone()) else {
+            return;
+        };
+        // Without a server there is nothing to save.
+        if let Err(e) = tmux.save_layout().await {
+            tracing::debug!("tmux-continuum was not run: {e}");
         }
     }
 }
