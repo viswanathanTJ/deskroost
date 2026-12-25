@@ -133,19 +133,21 @@ pub fn earlier(profile: &Path, folder: &str) -> Vec<Earlier> {
                 return None;
             }
             let since = at.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+            let (title, unnamed) = title(&chat)?;
             Some(Earlier {
                 id: ChatId(chat.file_stem()?.to_str()?.to_owned()),
-                title: title(&chat)?,
+                title,
                 at: since.as_millis() as i64,
                 folder: from,
+                unnamed,
             })
         })
         .take(if all { EVERYWHERE } else { EARLIER })
         .collect()
 }
 
-/// The name the user gave it, else Claude's, else the last message.
-fn title(chat: &Path) -> Option<String> {
+/// The name the user gave it, else Claude's, else the last message, and whether it is that.
+fn title(chat: &Path) -> Option<(String, bool)> {
     let kinds = ["customTitle", "aiTitle", "lastPrompt"];
     let mut found = [None, None, None];
     for line in tail(chat, END).ok()?.split(|b| *b == b'\n') {
@@ -158,7 +160,9 @@ fn title(chat: &Path) -> Option<String> {
             }
         }
     }
-    found.into_iter().flatten().next()
+    let [own, claude, last] = found;
+    let name = own.or(claude).map(|t| (t, false));
+    name.or(last.map(|t| (t, true)))
 }
 
 fn tail(path: &Path, most: u64) -> io::Result<Vec<u8>> {
@@ -1452,8 +1456,14 @@ mod tests {
         chat("c", "/w/my/shop", named, 1);
         chat("d", "/w/my-shop", r#"{"type":"mode"}"#, 1);
         let found = earlier(dir.path(), "/w/my-shop");
-        let found: Vec<_> = found.iter().map(|e| (&*e.id.0, &*e.title)).collect();
-        assert_eq!(found, [("b", "hello"), ("a", "work")]);
+        let of = |e: &Earlier| (e.id.0.clone(), e.title.clone(), e.unnamed);
+        assert_eq!(
+            found.iter().map(of).collect::<Vec<_>>(),
+            [
+                ("b".into(), "hello".into(), true),
+                ("a".into(), "work".into(), false)
+            ]
+        );
         assert!(earlier(dir.path(), "/nowhere").is_empty());
     }
 

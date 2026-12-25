@@ -49,9 +49,10 @@ chat in the list while the order is **As the tabs**, to put it elsewhere: the wi
 
 **+** starts a chat in a folder you used before, or in any other: type a path such as `~/code/`. It gets its own tmux tab. After the folder, choose **New chat** or one of its earlier chats to go on with it. **Options** are added to the `claude` command, such as `--model opus`.
 
-To go on with a chat from any folder, type part of its name in the same field: `desk` finds `desk-voice` and `desk-brag`. The name is the
-one from `/rename`, else the title Claude gave it, else your last message. `Enter` opens it when it still runs, or resumes it in its own
-folder. Chats come before folders, so press `↓` for a folder of the same name. A PC with an older DeskRoost finds only chats that run.
+To go on with a chat from any folder, type part of its name in the same field: `desk` finds `desk-voice` and `desk-brag`. Folders come
+first, then at most three chats. `c:` in front finds only chats, and all of them: `c:desk`, or `c:` alone for the latest. The name is the one
+from `/rename`, else the title Claude gave it. Chats without either go by your last message and are only listed after `c:`. `Enter` opens a
+chat when it still runs, or resumes it in its own folder. A PC with an older DeskRoost finds only chats that run.
 
 `/` lists commands and skills, also in the middle of a message: there it lists skills, as Claude's own commands only work at the start. The one
 you choose is put at the cursor, and the rest of the message stays. The **/** button does the same.

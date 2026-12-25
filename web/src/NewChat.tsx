@@ -4,14 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type Entry, isHidden, join, nameOf, parentOf, shown, sorted, typedPath } from "./files";
 import { listAll, sentence } from "./files-api";
 import { inShell, startChat } from "./keys";
-import { named } from "./recent";
+import { chatsFor, foldersFor } from "./recent";
 import { chatsInOrder, getState, go, hub, openChat, useApp, useCurrentPc } from "./state";
 import type { Earlier, Recent } from "./talk";
 import { chatName, Dialog, duration, Icon, focusFirst } from "./ui";
 
 const MOST = 200;
-/** More would push the folders out of sight. */
-const MOST_CHATS = 8;
 
 /** A new chat, or an earlier one to go on with. */
 function start(folder: string, id: string | null, options = "") {
@@ -133,6 +131,7 @@ function WhichChat({ folder, onClose, back }: { folder: string; onClose(): void;
   );
 }
 
+type Chat = Earlier & { live: boolean };
 /** Chats of all folders. Those that run come first, by the name they have now. */
 function useChats(pc: string, wanted: boolean) {
   const running = useApp((s) => s.data[pc]?.chats);
@@ -146,7 +145,7 @@ function useChats(pc: string, wanted: boolean) {
       here = false;
     };
   }, [pc, wanted]);
-  const all = useMemo(() => {
+  const all = useMemo((): Chat[] => {
     const live = wanted ? (running ?? []).flatMap((c) => (c.id ? [{ id: c.id, title: chatName(c), folder: c.cwd, at: 0, live: true }] : [])) : [];
     const ids = new Set(live.map((c) => c.id));
     return [...live, ...(earlier ?? []).filter((e) => !ids.has(e.id)).map((e) => ({ ...e, live: false }))];
@@ -209,20 +208,20 @@ export function WhichFolder({ onClose, choose, goOn, title = "New chat" }: { onC
   const below = entries
     .filter((e) => (start ? e.name.toLowerCase().startsWith(start.toLowerCase()) : true) && (start.startsWith(".") || !isHidden(e.name)))
     .slice(0, MOST);
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const before = (recent ?? []).filter((r) => words.every((w) => r.path.toLowerCase().includes(w)));
   const { all: chats, loading } = useChats(id, !!goOn);
-  const fits = useMemo(() => (typed ? [] : named(chats, text)), [typed, chats, text]);
-  const found = fits.slice(0, MOST_CHATS);
-  const count = typed ? below.length : found.length + before.length;
+  const { only, found, more } = useMemo(() => chatsFor(typed || !goOn ? [] : chats, goOn ? text : ""), [typed, chats, text, goOn]);
+  const { near, far } = useMemo(() => (only ? { near: [], far: [] } : foldersFor(recent ?? [], text)), [only, recent, text]);
+  /** Folders first, then a few chats, then folders that only lie in one of this name. */
+  const rows: (Recent | Chat)[] = [...near, ...found, ...far];
+  const count = typed ? below.length : rows.length;
   const row = at === null ? null : Math.min(at, count - 1);
-  const chat = found[row ?? 0];
-  /** The row among the folders, which come after the chats. */
-  const folderRow = (row ?? 0) - found.length;
+  const now = typed ? undefined : rows[row ?? 0];
+  const chat = now && "id" in now ? now : undefined;
+  const recentNow = now && "path" in now ? now.path : null;
 
   /** What Enter without a row, or the button, starts in. */
   const exact = typed && (start === "" ? folder : (entries.find((e) => e.name === start) && folder !== null ? join(folder, start) : null));
-  const target = typed ? (ready && !(inside && "problem" in inside) ? exact : null) : (before[folderRow]?.path ?? null);
+  const target = typed ? (ready && !(inside && "problem" in inside) ? exact : null) : recentNow;
 
   const write = (next: string) => {
     setText(next);
@@ -240,7 +239,22 @@ export function WhichFolder({ onClose, choose, goOn, title = "New chat" }: { onC
     list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
   }, [row, text]);
 
-  const chosen = row === null || row < 0 ? null : typed ? (below[row] && folder !== null ? join(folder, below[row].name) : null) : (before[folderRow]?.path ?? null);
+  const chosen = row === null || row < 0 ? null : typed ? (below[row] && folder !== null ? join(folder, below[row].name) : null) : recentNow;
+  const folderRow = (r: Recent, i: number) => (
+    <div className="ncrow" key={r.path}>
+      <button id={`nc-${i}`} className="pali" role="option" aria-selected={i === row} tabIndex={-1} onClick={() => run(r.path)}>
+        <Icon name="folder" className="c-blue" />
+        <span className="two grow">
+          <bdi className="ell">{shown(nameOf(r.path) || "/")}</bdi>
+          <small className="ell">{shown(tilde(r.path))}</small>
+        </span>
+        {r.at > 0 && <small>{duration(Date.now() - r.at)} ago</small>}
+      </button>
+      <button className="btn ghost icon" tabIndex={-1} aria-label={`Folders in ${shown(nameOf(r.path))}`} title="Look inside (→ or Tab)" onClick={() => enter(r.path)}>
+        <Icon name="chevr" />
+      </button>
+    </div>
+  );
   return (
     <Dialog kind="pal" label={`${title} on ${pc?.name}`} onClose={onClose}>
       <div className="palin">
@@ -253,7 +267,7 @@ export function WhichFolder({ onClose, choose, goOn, title = "New chat" }: { onC
           aria-controls="ncl"
           aria-activedescendant={row !== null && row >= 0 ? `nc-${row}` : undefined}
           aria-label={goOn ? `${title}: the folder, or the name of a chat` : `${title}: the folder`}
-          placeholder={phone ? "Search, or type a path" : `Search ${goOn ? "chats and " : ""}recent folders, or type a path such as ~/`}
+          placeholder={goOn ? (phone ? "Folder or chat, c: only chats" : "Search folders and chats, c: for chats only, ~/ for a path") : phone ? "Search, or type a path" : "Search recent folders, or type a path such as ~/"}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -275,7 +289,7 @@ export function WhichFolder({ onClose, choose, goOn, title = "New chat" }: { onC
           <Icon name="x" />
         </button>
       </div>
-      <div className="pall ncl" id="ncl" role="listbox" aria-label={typed ? "Folders inside" : found.length ? "Chats and recent folders" : "Recent folders"} ref={list}>
+      <div className="pall ncl" id="ncl" role="listbox" aria-label={typed ? "Folders inside" : only ? "Chats" : found.length ? "Recent folders and chats" : "Recent folders"} ref={list}>
         {typed ? (
           <>
             {folder !== "/" && folder !== null && (
@@ -295,8 +309,9 @@ export function WhichFolder({ onClose, choose, goOn, title = "New chat" }: { onC
           </>
         ) : (
           <>
-            {found.length > 0 && <div className="nchead">Chats</div>}
-            {found.map((c, i) => (
+            {near.map(folderRow)}
+            {found.length > 0 && !only && <div className="nchead">Chats</div>}
+            {found.map((c, n) => ({ c, i: n + near.length })).map(({ c, i }) => (
               <div className="ncrow" key={c.id}>
                 <button id={`nc-${i}`} className="pali" role="option" aria-selected={i === row} tabIndex={-1} onClick={() => goOn?.(c)}>
                   <Icon name={c.live ? "talk" : "clock"} className={c.live ? "c-green" : "mut"} />
@@ -308,24 +323,20 @@ export function WhichFolder({ onClose, choose, goOn, title = "New chat" }: { onC
                 </button>
               </div>
             ))}
-            {fits.length > found.length && <div className="nchead">{fits.length - found.length} more chats. Type more of the name</div>}
-            {found.length > 0 && before.length > 0 && <div className="nchead">Folders</div>}
-            {before.map((r, n) => ({ r, i: n + found.length })).map(({ r, i }) => (
-              <div className="ncrow" key={r.path}>
-                <button id={`nc-${i}`} className="pali" role="option" aria-selected={i === row} tabIndex={-1} onClick={() => run(r.path)}>
-                  <Icon name="folder" className="c-blue" />
-                  <span className="two grow">
-                    <bdi className="ell">{shown(nameOf(r.path) || "/")}</bdi>
-                    <small className="ell">{shown(tilde(r.path))}</small>
+            {more > 0 &&
+              (only ? (
+                <div className="nchead">{more} more chats. Type more of the name</div>
+              ) : (
+                <button className="pali ncmore" tabIndex={-1} onClick={() => (write(`c:${text.trim()}`), input.current?.focus())}>
+                  <Icon name="search" className="mut" />
+                  <span className="grow mut ell">
+                    {more} more {more === 1 ? "chat" : "chats"}: <span className="mono">c:{text.trim()}</span>
                   </span>
-                  {r.at > 0 && <small>{duration(Date.now() - r.at)} ago</small>}
                 </button>
-                <button className="btn ghost icon" tabIndex={-1} aria-label={`Folders in ${shown(nameOf(r.path))}`} title="Look inside (→ or Tab)" onClick={() => enter(r.path)}>
-                  <Icon name="chevr" />
-                </button>
-              </div>
-            ))}
-            {!recent || (loading && text && !count) ? <div className="empty">Loading…</div> : !count && <div className="empty">{!recent.length ? "No recent folders." : goOn ? "No chat or recent folder matches." : "No recent folder matches."} Type a path such as ~/ to look for one.</div>}
+              ))}
+            {far.length > 0 && <div className="nchead">Folders inside</div>}
+            {far.map((r, n) => folderRow(r, n + near.length + found.length))}
+            {!recent || (loading && text && !count) ? <div className="empty">Loading…</div> : !count && <div className="empty">{only ? "No chat has this name." : !recent.length ? "No recent folders." : goOn ? "No chat or recent folder matches." : "No recent folder matches."}{!only && " Type a path such as ~/ to look for one."}</div>}
           </>
         )}
       </div>

@@ -30,6 +30,8 @@ export interface Earlier {
   at: Millis;
   /** Where it was started. */
   folder: string;
+  /** Nobody named it: the title is only the last message. An older PC does not say so. */
+  unnamed?: boolean;
 }
 export interface Recent {
   path: string;

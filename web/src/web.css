@@ -137,7 +137,7 @@ html.phone .fvhead{flex-wrap:wrap;gap:4px 2px;padding-left:6px;padding-right:6px
 html.phone .fvhead .seg{order:1;flex:1 0 100%}
 /* new chat */
 .ncl{min-height:min(300px,40vh);flex:1} .ncrow{display:flex;align-items:center;gap:2px} .ncrow .pali{flex:1;min-width:0;padding-block:6px} .ncrow .two{display:grid;min-width:0}
-.nchead{padding:8px 12px 2px;color:var(--mut);font-size:var(--fs2)}
+.ncmore{min-height:36px;font-size:var(--fs2)} .nchead{padding:8px 12px 2px;color:var(--mut);font-size:var(--fs2)}
 .ncf{flex-wrap:nowrap!important;align-items:center} .ncf .btn{flex-shrink:0} .ncf .btn.pri{flex-shrink:1;min-width:0;max-width:75%}
 .chords{display:flex;flex-wrap:wrap;align-items:center;gap:8px} .chord{display:inline-flex;align-items:center;gap:2px} .chord .btn{width:30px;height:30px;min-height:0}
 /* What the prefix waits for, and the tab search */

@@ -89,6 +89,9 @@ pub struct Earlier {
     /// Where it was started. Agents before this was added leave it out.
     #[serde(default)]
     pub folder: String,
+    /// Nobody named it: the title is only the last message.
+    #[serde(default)]
+    pub unnamed: bool,
 }
 
 /// A folder that Claude Code was started in and that still exists.

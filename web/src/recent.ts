@@ -23,3 +23,22 @@ export function named<T extends { title: string }>(chats: T[], query: string): T
   const first = (c: T) => c.title.toLowerCase().startsWith(start);
   return [...found.filter(first), ...found.filter((c) => !first(c))];
 }
+
+/** What to show for a text. `c:` in front asks for chats alone, and then those without a name come too, last. */
+export function chatsFor<T extends { title: string; unnamed?: boolean }>(chats: T[], text: string): { only: boolean; found: T[]; more: number } {
+  const only = /^\s*c:/i.test(text);
+  const query = only ? text.replace(/^\s*c:/i, "").trim() : text;
+  const all = only && !query ? chats : named(chats, query);
+  const own = all.filter((c) => !c.unnamed);
+  const found = only ? [...own, ...all.filter((c) => c.unnamed)].slice(0, 100) : own.slice(0, 3);
+  return { only, found, more: all.length - found.length };
+}
+
+/** Recent folders with every word in their path. `near`: a word is in the name of the folder itself, and not only of one above it. */
+export function foldersFor<T extends { path: string }>(folders: T[], text: string): { near: T[]; far: T[] } {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = folders.filter((f) => words.every((w) => f.path.toLowerCase().includes(w)));
+  const isNear = (f: T) => words.some((w) => f.path.toLowerCase().slice(f.path.lastIndexOf("/") + 1).includes(w));
+  const near = words.length ? all.filter(isNear) : all;
+  return near.length ? { near, far: all.filter((f) => !near.includes(f)) } : { near: all, far: [] };
+}
