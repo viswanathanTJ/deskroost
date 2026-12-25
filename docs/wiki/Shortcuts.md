@@ -26,7 +26,8 @@
 | `←` `→` on the edge of that bar | Makes it wider or narrower. A mouse can drag it, and a double click brings back the usual width |
 | `Esc` in the message box | To the messages: arrows, `PageUp`, `PageDown`, `Home` and `End` scroll. Typing goes back to the box |
 | `PageUp`, `PageDown`, `Shift+↑`, `Shift+↓` in the message box | Scroll the messages while writing |
-| `Alt+N` | On the Chats screen: new chat: choose a recent folder, or type a path |
+| `Alt+N` | On the Chats screen: new chat: choose a recent folder, type a path, or find an earlier chat by its name |
+| `Alt+V` | On the Chats screen: speak into the message box, and stop listening. `Esc` takes the words back |
 | `Ctrl+[`, `Ctrl+]` or `Shift+←`, `Shift+→` | Previous, next tab |
 | `Ctrl+Shift+T`, `Ctrl+Shift+Q` | New tab of the same kind in the same folder, close tab |
 | `Ctrl+;` then `N` | Choose what to open and in which folder: normal terminal, tmux window, new tmux session or Claude chat |
@@ -69,7 +70,7 @@ These need no button on the screen. `⇧` is `Shift`:
 | Arrows | To the nearest button on that side. In a terminal the split, in a chat the part on that side |
 | `/` | Find in the terminal or in the messages |
 | In a terminal | `⇧S` splits side by side, `⇧V` below, `⇧O` next split, `⇧Z` zooms, `⇧X` closes the split, `⇧D` leaves the terminal |
-| In a chat | `⇧O` next terminal below, `⇧B` side bar to the other side, `,` `.` previous and next file, `⇧V` changes or the whole file, `⇧A` what Claude may do by itself, `⇧M` model and effort |
+| In a chat | `⇧O` next terminal below, `⇧B` side bar to the other side, `,` `.` previous and next file, `⇧V` changes or the whole file, `⇧A` what Claude may do by itself, `⇧M` model and effort, `⇧T` speak |
 
 In an open dialog `Ctrl+;` puts the labels on it at once.
 

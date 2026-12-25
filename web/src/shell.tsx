@@ -50,6 +50,9 @@ export function limitsInView(s: State): Limits | null {
 /** A window that was reset since the report says nothing about now. */
 export const limitNow = (w: Limits["five_hour"] | undefined) =>
   w && w.resets_at > Date.now() ? w.used_percent : null;
+/** When that is, as a clock shows it. */
+export const resetTime = (w: Limits["five_hour"] | undefined) =>
+  w && limitNow(w) != null ? new Date(w.resets_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
 
 export function TopBar({ open }: { open(m: Menu): void }) {
   const phone = useApp((s) => s.phone);

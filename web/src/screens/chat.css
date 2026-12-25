@@ -47,6 +47,7 @@ html.phone .tfoot{padding:0 8px 8px}
 .tbox{position:relative;border:1px solid var(--ctl);border-radius:14px;background:var(--s1)} .tbox:focus-within{border-color:var(--blue)}
 .tbox textarea{display:block;width:100%;resize:none;border:0;background:none;outline:none;padding:12px 15px 4px;max-height:36vh;font-size:calc(var(--fs) + 1px);line-height:1.5} html.phone .tbox textarea{font-size:16px}
 .ttools{display:flex;align-items:center;gap:2px;padding:2px 6px 6px} .ttools .btn{font-size:var(--fs2)}
+.tmic{gap:7px} .tmic[aria-pressed=true]{color:var(--fg);background:var(--s2)} .tmic[data-voice=on] svg.ic{color:var(--red);animation:tmic 1.4s ease-in-out infinite} @keyframes tmic{50%{opacity:.35}}
 .tstop{background:var(--red);color:var(--on);border-color:var(--red)}
 .tmenu{position:absolute;left:0;right:0;bottom:calc(100% + 8px);max-height:min(360px,46vh);overflow:auto;background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r2);box-shadow:var(--shadow);padding:6px;z-index:5}
 .tmenu button{display:grid;grid-template-columns:minmax(130px,auto) minmax(0,1fr);gap:14px;width:100%;text-align:left;padding:6px 10px;border-radius:var(--r);align-items:center} .tmenu button:hover{background:var(--s2)} .tmenu button[aria-selected=true]{background:var(--s3)}

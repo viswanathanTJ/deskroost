@@ -132,6 +132,7 @@ html.phone .fvhead{flex-wrap:wrap;gap:4px 2px;padding-left:6px;padding-right:6px
 html.phone .fvhead .seg{order:1;flex:1 0 100%}
 /* new chat */
 .ncl{min-height:min(300px,40vh);flex:1} .ncrow{display:flex;align-items:center;gap:2px} .ncrow .pali{flex:1;min-width:0;padding-block:6px} .ncrow .two{display:grid;min-width:0}
+.nchead{padding:8px 12px 2px;color:var(--mut);font-size:var(--fs2)}
 .ncf{flex-wrap:nowrap!important;align-items:center} .ncf .btn{flex-shrink:0} .ncf .btn.pri{flex-shrink:1;min-width:0;max-width:75%}
 .chords{display:flex;flex-wrap:wrap;align-items:center;gap:8px} .chord{display:inline-flex;align-items:center;gap:2px} .chord .btn{width:30px;height:30px;min-height:0}
 /* What the prefix waits for, and the tab search */
@@ -152,7 +153,7 @@ html.phone .fvhead .seg{order:1;flex:1 0 100%}
 .mets{flex:1 1 auto} .mets.left{justify-content:flex-start} .mets.centre{justify-content:center} .mets.right{justify-content:flex-end} .mets.right:has(.zone){flex-shrink:0;flex-wrap:nowrap}
 .met{gap:8px} .met svg.ic{width:16px;height:16px;flex:none}
 .met .mv.pc{min-width:5ch}
-.umet{margin-left:0} .umet svg{color:var(--purple)}
+.umet{margin-left:0} .umet svg{color:var(--purple)} .umet .mre{color:var(--mut)}
 .zone{display:inline-flex;align-items:center;height:var(--hit);margin-right:6px;padding-left:10px;border-radius:var(--r);background:color-mix(in srgb,var(--red) 13%,transparent);color:var(--red)}
 .zone>svg{width:16px;height:16px;flex:none}
 .mbar{align-self:center;width:44px;height:6px;border-radius:3px;background:var(--s3);overflow:hidden} .mbar i{display:block;height:100%;border-radius:3px;background:var(--cyan);transition:width var(--t2)}

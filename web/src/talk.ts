@@ -16,6 +16,7 @@ export type Req =
   | { do: "more"; chat: string; after: Place; at: Seat | null; seen: number | null }
   | { do: "commands"; chat: string; cwd: string }
   | { do: "folders" }
+  /** An empty folder stands for all of them. */
   | { do: "earlier"; folder: string }
   | { do: "typed"; chat: string; cwd: string }
   | { do: "pictures" }
@@ -27,6 +28,8 @@ export interface Earlier {
   id: string;
   title: string;
   at: Millis;
+  /** Where it was started. */
+  folder: string;
 }
 export interface Recent {
   path: string;

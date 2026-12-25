@@ -92,34 +92,55 @@ pub fn folders<'a>(profiles: impl Iterator<Item = &'a Path>) -> Vec<Recent> {
 }
 
 const EARLIER: usize = 100;
+const EVERYWHERE: usize = 1000;
 /// The names of a chat are written again and again, so the last ones are near its end.
 const END: u64 = 256 << 10;
 
-/// Chats of one profile that were started in `folder`, the last used first.
+/// Chats of one profile that were started in `folder`, the last used first. With an empty one those
+/// of every folder, without the folders that are gone or temporary.
 pub fn earlier(profile: &Path, folder: &str) -> Vec<Earlier> {
+    let projects = profile.join("projects");
+    let all = folder.is_empty();
     // As Claude Code names the folder of a project. Others can have the same name.
     let plain = |c: char| if c.is_ascii_alphanumeric() { c } else { '-' };
-    let project: String = folder.chars().map(plain).collect();
-    let mut chats: Vec<_> = fs::read_dir(profile.join("projects").join(project))
-        .into_iter()
+    let dirs: Vec<PathBuf> = if all {
+        let found = fs::read_dir(projects).into_iter().flatten().flatten();
+        found.map(|e| e.path()).collect()
+    } else {
+        vec![projects.join(folder.chars().map(plain).collect::<String>())]
+    };
+    let mut chats: Vec<_> = dirs
+        .iter()
+        .filter_map(|dir| fs::read_dir(dir).ok())
         .flatten()
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     chats.sort_by(|a, b| b.cmp(a));
+    let mut there = std::collections::HashMap::new();
+    let mut usable = |path: &str| {
+        *there.entry(path.to_owned()).or_insert_with(|| {
+            let path = Path::new(path);
+            !path.starts_with(std::env::temp_dir()) && path.is_dir()
+        })
+    };
     chats
         .into_iter()
-        .filter(|(_, chat)| started_in(chat).is_some_and(|c| c == folder))
         .filter_map(|(at, chat)| {
+            let from = started_in(&chat)?;
+            if !(if all { usable(&from) } else { from == folder }) {
+                return None;
+            }
             let since = at.duration_since(SystemTime::UNIX_EPOCH).ok()?;
             Some(Earlier {
                 id: ChatId(chat.file_stem()?.to_str()?.to_owned()),
                 title: title(&chat)?,
                 at: since.as_millis() as i64,
+                folder: from,
             })
         })
-        .take(EARLIER)
+        .take(if all { EVERYWHERE } else { EARLIER })
         .collect()
 }
 
@@ -1434,6 +1455,46 @@ mod tests {
         let found: Vec<_> = found.iter().map(|e| (&*e.id.0, &*e.title)).collect();
         assert_eq!(found, [("b", "hello"), ("a", "work")]);
         assert!(earlier(dir.path(), "/nowhere").is_empty());
+    }
+
+    #[test]
+    fn earlier_chats_of_every_folder() {
+        // Not below the temporary folder: those are left out.
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let chat = |id: &str, cwd: &Path, name: &str, age: u64| {
+            let project = dir.path().join("projects").join(format!("of-{id}"));
+            fs::create_dir_all(&project).unwrap();
+            let path = project.join(format!("{id}.jsonl"));
+            let text = format!("{{\"cwd\":{cwd:?}}}\n{{\"customTitle\":\"{name}\"}}\n");
+            fs::write(&path, text).unwrap();
+            let at = SystemTime::now() - std::time::Duration::from_secs(age);
+            let file = File::options().append(true).open(path).unwrap();
+            file.set_modified(at).unwrap();
+        };
+        let (shop, docs) = (dir.path().join("shop"), dir.path().join("docs"));
+        fs::create_dir_all(&shop).unwrap();
+        fs::create_dir_all(&docs).unwrap();
+        chat("a", &shop, "desk-voice", 50);
+        chat("b", &docs, "desk-brag", 5);
+        chat("c", &dir.path().join("gone"), "desk-old", 1);
+        chat("d", &std::env::temp_dir(), "desk-try", 1);
+        let found = earlier(dir.path(), "");
+        let of = |e: &Earlier| (e.title.clone(), PathBuf::from(&e.folder));
+        assert_eq!(
+            found.iter().map(of).collect::<Vec<_>>(),
+            [("desk-brag".into(), docs), ("desk-voice".into(), shop)]
+        );
+    }
+
+    /// Times finding the names of all real chats. Prints counts only.
+    #[test]
+    #[ignore]
+    fn speed_of_names() {
+        let profile = PathBuf::from(std::env::var("PROFILE").unwrap());
+        for _ in 0..2 {
+            let t = std::time::Instant::now();
+            println!("{} chats, {:?}", earlier(&profile, "").len(), t.elapsed());
+        }
     }
 
     #[test]

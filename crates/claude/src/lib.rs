@@ -219,7 +219,7 @@ impl ClaudeMonitor {
         talk::folders(dirs.iter().map(|(_, dir)| dir.as_path()))
     }
 
-    /// Only of the usual profile: `claude` finds no others.
+    /// Only of the usual profile: `claude` finds no others. An empty folder stands for all.
     pub fn earlier_chats(&self, folder: &str) -> Vec<deskroost_proto::talk::Earlier> {
         let dirs = store::profiles(&self.inner.db()).unwrap_or_default();
         let usual = dirs.iter().find(|(_, dir)| dir.ends_with(".claude"));

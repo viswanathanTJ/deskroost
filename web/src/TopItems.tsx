@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { BAR_ITEMS, type Bar, type BarId, type BarItem, type BarSide, isProblem, levelOf } from "./bar";
 import { openOverlay } from "./keys";
 import type { Limits, Sample } from "./proto";
-import { drivePercent, fullest, limitNow, limitsInView, memPercent, memUsed, netSpeed, partName, swapPercent, useWarnings } from "./shell";
+import { drivePercent, fullest, limitNow, limitsInView, memPercent, memUsed, netSpeed, partName, resetTime, swapPercent, useWarnings } from "./shell";
 import { useApp, usePcData } from "./state";
 import { bytes, Icon, level, mbits, percent } from "./ui";
 
@@ -15,6 +15,8 @@ interface Reading {
   text: string;
   title: string;
   level: "" | "warn" | "crit";
+  /** When a limit starts again. */
+  ends?: string | null;
   /** Down and up, for the network. */
   speeds?: [string, string, string];
 }
@@ -67,8 +69,10 @@ function useReadings() {
       }
       case "battery":
         return battery && as(battery.percent, battery.in_use ? "Battery, in use" : "Battery, plugged in");
-      case "five":
-        return limits && as(limitNow(limits.five_hour), "Claude: used of the 5-hour limit");
+      case "five": {
+        const ends = resetTime(limits?.five_hour);
+        return limits && as(limitNow(limits.five_hour), `Claude: used of the 5-hour limit${ends ? `. It starts again at ${ends}` : ""}`, { ends });
+      }
       case "week":
         return limits && as(limitNow(limits.seven_day), "Claude: used of the weekly limit");
     }
@@ -89,7 +93,7 @@ function Item({ r, lines, onClick }: { r: Reading; lines: Bar["lines"]; onClick:
   const { item, speeds } = r;
   const claude = item.id === "five" || item.id === "week";
   return (
-    <button className={`met ${r.level} ${claude ? "umet" : ""}`} data-bar={item.id} title={r.title} aria-label={speeds ? r.title : `${BAR_ITEMS[item.id].label} ${r.text}`} aria-haspopup="dialog" onClick={onClick}>
+    <button className={`met ${r.level} ${claude ? "umet" : ""}`} data-bar={item.id} title={r.title} aria-label={speeds ? r.title : `${BAR_ITEMS[item.id].label} ${r.text}${r.ends ? `, resets at ${r.ends}` : ""}`} aria-haspopup="dialog" onClick={onClick}>
       {item.icon && <Icon name={BAR_ITEMS[item.id].icon} />}
       <span className="mp">
         {item.name && <span className="ml">{r.name}</span>}
@@ -112,6 +116,7 @@ function Item({ r, lines, onClick }: { r: Reading; lines: Bar["lines"]; onClick:
                 {r.level ? " !" : ""}
               </b>
             )}
+            {r.ends && <span className="mre">↻ {r.ends}</span>}
           </>
         )}
       </span>
@@ -199,7 +204,7 @@ export function PhoneUsage() {
   usePcData();
   const one = (short: string, long: string, w: Limits["five_hour"], clock = false) => {
     const used = limitNow(w);
-    const ends = clock && used != null && w ? new Date(w.resets_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+    const ends = clock ? resetTime(w) : null;
     const l = level(used);
     return (
       <span className="tuse1" aria-label={used == null ? `${long}: no current reading` : `${long} ${percent(used)} used${ends ? `, resets at ${ends}` : ""}`} role="text">

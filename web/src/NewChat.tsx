@@ -1,19 +1,35 @@
-// Where a new chat starts: a folder used before, or any other by its path.
+// Where a new chat starts: a folder used before, or any other by its path. Or an earlier chat, by its name.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Entry, isHidden, join, nameOf, parentOf, shown, sorted, typedPath } from "./files";
 import { listAll, sentence } from "./files-api";
 import { inShell, startChat } from "./keys";
+import { named } from "./recent";
 import { chatsInOrder, getState, go, hub, openChat, useApp, useCurrentPc } from "./state";
 import type { Earlier, Recent } from "./talk";
-import { Dialog, duration, Icon, focusFirst } from "./ui";
+import { chatName, Dialog, duration, Icon, focusFirst } from "./ui";
 
 const MOST = 200;
+/** More would push the folders out of sight. */
+const MOST_CHATS = 8;
+
+/** A new chat, or an earlier one to go on with. */
+function start(folder: string, id: string | null, options = "") {
+  const s = getState();
+  if (s.screen !== "chats") go("chats");
+  // Two programs must not write to one chat.
+  if (id && s.data[s.pc ?? ""]?.chats?.some((c) => c.id === id)) return void openChat(id);
+  void startChat(folder, ["claude", ...(id ? ["--resume", inShell(id)] : []), options.trim()].filter(Boolean).join(" "));
+}
 
 /** First the folder, then a new chat there or one of its earlier ones. */
 export function NewChat({ onClose }: { onClose(): void }) {
   const [folder, setFolder] = useState<string | null>(null);
-  return folder === null ? <WhichFolder onClose={onClose} choose={setFolder} /> : <WhichChat folder={folder} onClose={onClose} back={() => setFolder(null)} />;
+  const goOn = (e: Earlier) => {
+    onClose();
+    start(e.folder, e.id);
+  };
+  return folder === null ? <WhichFolder onClose={onClose} choose={setFolder} goOn={goOn} /> : <WhichChat folder={folder} onClose={onClose} back={() => setFolder(null)} />;
 }
 
 function WhichChat({ folder, onClose, back }: { folder: string; onClose(): void; back(): void }) {
@@ -48,10 +64,7 @@ function WhichChat({ folder, onClose, back }: { folder: string; onClose(): void;
   const live = (e: Earlier) => running?.some((c) => c.id === e.id);
   const run = (e: Earlier | null) => {
     onClose();
-    if (getState().screen !== "chats") go("chats");
-    // Two programs must not write to one chat.
-    if (e && live(e)) return void openChat(e.id);
-    void startChat(folder, ["claude", ...(e ? ["--resume", inShell(e.id)] : []), options.trim()].filter(Boolean).join(" "));
+    start(folder, e?.id ?? null, options);
   };
   const keys = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
@@ -120,7 +133,29 @@ function WhichChat({ folder, onClose, back }: { folder: string; onClose(): void;
   );
 }
 
-export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose(): void; choose(folder: string): void; title?: string }) {
+/** Chats of all folders. Those that run come first, by the name they have now. */
+function useChats(pc: string, wanted: boolean) {
+  const running = useApp((s) => s.data[pc]?.chats);
+  const [earlier, setEarlier] = useState<Earlier[] | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let here = true;
+    const put = (all: Earlier[]) => here && setEarlier(all);
+    hub.request(pc, { op: "talk", do: "earlier", folder: "" }).then((r) => put(r.is === "earlier" ? r.data : []), () => put([]));
+    return () => {
+      here = false;
+    };
+  }, [pc, wanted]);
+  const all = useMemo(() => {
+    const live = wanted ? (running ?? []).flatMap((c) => (c.id ? [{ id: c.id, title: chatName(c), folder: c.cwd, at: 0, live: true }] : [])) : [];
+    const ids = new Set(live.map((c) => c.id));
+    return [...live, ...(earlier ?? []).filter((e) => !ids.has(e.id)).map((e) => ({ ...e, live: false }))];
+  }, [running, earlier, wanted]);
+  return { all, loading: wanted && !earlier };
+}
+
+/** With `goOn` it finds chats by name as well. */
+export function WhichFolder({ onClose, choose, goOn, title = "New chat" }: { onClose(): void; choose(folder: string): void; goOn?(e: Earlier): void; title?: string }) {
   const pc = useCurrentPc();
   const phone = useApp((s) => s.phone);
   const id = pc?.id ?? "";
@@ -176,12 +211,18 @@ export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose()
     .slice(0, MOST);
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const before = (recent ?? []).filter((r) => words.every((w) => r.path.toLowerCase().includes(w)));
-  const count = typed ? below.length : before.length;
+  const { all: chats, loading } = useChats(id, !!goOn);
+  const fits = useMemo(() => (typed ? [] : named(chats, text)), [typed, chats, text]);
+  const found = fits.slice(0, MOST_CHATS);
+  const count = typed ? below.length : found.length + before.length;
   const row = at === null ? null : Math.min(at, count - 1);
+  const chat = found[row ?? 0];
+  /** The row among the folders, which come after the chats. */
+  const folderRow = (row ?? 0) - found.length;
 
   /** What Enter without a row, or the button, starts in. */
   const exact = typed && (start === "" ? folder : (entries.find((e) => e.name === start) && folder !== null ? join(folder, start) : null));
-  const target = typed ? (ready && !(inside && "problem" in inside) ? exact : null) : (before[row ?? 0]?.path ?? null);
+  const target = typed ? (ready && !(inside && "problem" in inside) ? exact : null) : (before[folderRow]?.path ?? null);
 
   const write = (next: string) => {
     setText(next);
@@ -199,11 +240,11 @@ export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose()
     list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
   }, [row, text]);
 
-  const chosen = row === null || row < 0 ? null : typed ? (below[row] && folder !== null ? join(folder, below[row].name) : null) : (before[row]?.path ?? null);
+  const chosen = row === null || row < 0 ? null : typed ? (below[row] && folder !== null ? join(folder, below[row].name) : null) : (before[folderRow]?.path ?? null);
   return (
     <Dialog kind="pal" label={`${title} on ${pc?.name}`} onClose={onClose}>
       <div className="palin">
-        <Icon name="folder" />
+        <Icon name={goOn ? "search" : "folder"} />
         <input
           ref={input}
           autoFocus
@@ -211,8 +252,8 @@ export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose()
           aria-expanded
           aria-controls="ncl"
           aria-activedescendant={row !== null && row >= 0 ? `nc-${row}` : undefined}
-          aria-label={`${title}: the folder`}
-          placeholder={phone ? "Search, or type a path" : "Search recent folders, or type a path such as ~/"}
+          aria-label={goOn ? `${title}: the folder, or the name of a chat` : `${title}: the folder`}
+          placeholder={phone ? "Search, or type a path" : `Search ${goOn ? "chats and " : ""}recent folders, or type a path such as ~/`}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
@@ -224,6 +265,7 @@ export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose()
             else if (((e.key === "Tab" && !e.shiftKey) || (e.key === "ArrowRight" && e.currentTarget.selectionStart === text.length)) && (chosen || below[0])) enter(chosen ?? join(folder ?? "/", below[0]?.name ?? ""));
             else if (e.key === "Enter") {
               if (typed && chosen && chosen !== exact) enter(chosen);
+              else if (chat) goOn?.(chat);
               else run(target);
             } else return;
             e.preventDefault();
@@ -233,7 +275,7 @@ export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose()
           <Icon name="x" />
         </button>
       </div>
-      <div className="pall ncl" id="ncl" role="listbox" aria-label={typed ? "Folders inside" : "Recent folders"} ref={list}>
+      <div className="pall ncl" id="ncl" role="listbox" aria-label={typed ? "Folders inside" : found.length ? "Chats and recent folders" : "Recent folders"} ref={list}>
         {typed ? (
           <>
             {folder !== "/" && folder !== null && (
@@ -253,7 +295,22 @@ export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose()
           </>
         ) : (
           <>
-            {before.map((r, i) => (
+            {found.length > 0 && <div className="nchead">Chats</div>}
+            {found.map((c, i) => (
+              <div className="ncrow" key={c.id}>
+                <button id={`nc-${i}`} className="pali" role="option" aria-selected={i === row} tabIndex={-1} onClick={() => goOn?.(c)}>
+                  <Icon name={c.live ? "talk" : "clock"} className={c.live ? "c-green" : "mut"} />
+                  <span className="two grow">
+                    <bdi className="ell">{c.title}</bdi>
+                    <small className="ell">{shown(tilde(c.folder))}</small>
+                  </span>
+                  <small>{c.live ? "running" : `${duration(Date.now() - c.at)} ago`}</small>
+                </button>
+              </div>
+            ))}
+            {fits.length > found.length && <div className="nchead">{fits.length - found.length} more chats. Type more of the name</div>}
+            {found.length > 0 && before.length > 0 && <div className="nchead">Folders</div>}
+            {before.map((r, n) => ({ r, i: n + found.length })).map(({ r, i }) => (
               <div className="ncrow" key={r.path}>
                 <button id={`nc-${i}`} className="pali" role="option" aria-selected={i === row} tabIndex={-1} onClick={() => run(r.path)}>
                   <Icon name="folder" className="c-blue" />
@@ -268,7 +325,7 @@ export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose()
                 </button>
               </div>
             ))}
-            {!recent ? <div className="empty">Loading…</div> : !before.length && <div className="empty">{recent.length ? "No recent folder matches." : "No recent folders."} Type a path such as ~/ to look for one.</div>}
+            {!recent || (loading && text && !count) ? <div className="empty">Loading…</div> : !count && <div className="empty">{!recent.length ? "No recent folders." : goOn ? "No chat or recent folder matches." : "No recent folder matches."} Type a path such as ~/ to look for one.</div>}
           </>
         )}
       </div>
@@ -280,8 +337,8 @@ export function WhichFolder({ onClose, choose, title = "New chat" }: { onClose()
           </button>
         )}
         <span className="grow" />
-        <button className="btn pri" disabled={!target || !pc?.online} onClick={() => run(target)}>
-          <span className="ell">{target ? `Open ${shown(phone ? nameOf(target) || "/" : tilde(target))}` : "Open"}</span>
+        <button className="btn pri" disabled={!(chat || target) || !pc?.online} onClick={() => (chat ? goOn?.(chat) : run(target))}>
+          <span className="ell">{chat ? `${chat.live ? "Open" : "Go on with"} ${chat.title}` : target ? `Open ${shown(phone ? nameOf(target) || "/" : tilde(target))}` : "Open"}</span>
         </button>
       </div>
     </Dialog>

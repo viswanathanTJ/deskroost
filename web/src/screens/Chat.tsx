@@ -1,6 +1,7 @@
 // One Claude chat as text. It is the chat that runs in tmux: the terminal shows the same one.
 
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { followChat } from "../docks";
 import { ChatFind } from "./ChatFind";
 import { later, NARROW } from "../focus";
@@ -32,6 +33,7 @@ import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, t
 import { ACTIVE_HOURS, type ChatOrder, isActive, isAside, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
 import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, runningIn, uncovered } from "../claude-view";
+import { between, canSpeak, hintsFor, listen, type Listening, type Voice } from "../voice";
 import { Tabs } from "../Tabs";
 import { PhoneUsage } from "../TopItems";
 import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "./chat-parts";
@@ -1008,6 +1010,7 @@ function StepBody({ step }: { step: Step }) {
 
 // ------------------------------------------------------------ writing
 
+const SAYS = { download: "Downloading speech, only once…", start: "Starting…", on: "Listening" };
 const COMMANDS = new Map<string, Command[]>();
 function Composer(p: { pc: string; id: string; agent: { name: string; what: string } | null; cwd: string; live: Live | null; screen: Screen | null; asks: boolean; side: SideState; draft: string; keep(draft: string): void; say(text: string, pictures?: Picture[]): void; press(key: Key): void }) {
   const { pc, id, cwd, live, asks, press } = p;
@@ -1060,16 +1063,58 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
   }, []);
   // A message that could not be sent comes back.
   useEffect(() => {
-    if (p.draft !== given.current) setText(p.draft);
+    if (p.draft !== given.current) {
+      mic.current?.drop();
+      setText(p.draft);
+    }
     given.current = p.draft;
   }, [p.draft]);
+  const [voice, setVoice] = useState<Voice>("off");
+  const mic = useRef<Listening | null>(null);
+  /** What was written before the first word and where the cursor was, for Esc. */
+  const unspoken = useRef({ text: "", from: 0, to: 0 });
+  const unspeak = () => {
+    const { text, from, to } = unspoken.current;
+    change(text);
+    requestAnimationFrame(() => area.current?.setSelectionRange(from, to));
+  };
+  useEffect(() => () => mic.current?.drop(), []);
   const change = (next: string) => {
+    // Else the next word would bring the old text back.
+    mic.current?.drop();
+    write.current(next);
+  };
+  const write = useRef((_: string) => {});
+  write.current = (next: string) => {
     given.current = next;
     past.current = null;
     setText(next);
     setShut(false);
     setAt(0);
     p.keep(next);
+  };
+  const speak = () => {
+    const el = area.current;
+    el?.focus();
+    if (mic.current) return mic.current.stop();
+    const from = el?.selectionStart ?? text.length;
+    const to = el?.selectionEnd ?? from;
+    const [before, after] = [text.slice(0, from), text.slice(to)];
+    unspoken.current = { text, from, to };
+    mic.current = listen(hintsFor([cwd.split("/").at(-1), live && chatName(live), p.screen?.status?.branch]), {
+      state: setVoice,
+      words: (all) => {
+        const next = between(before, all, after);
+        // At once: words come faster than the draft is kept, and an older draft looks like a message that came back.
+        flushSync(() => write.current(next.text));
+        requestAnimationFrame(() => area.current?.setSelectionRange(next.at, next.at));
+      },
+      end: (why) => {
+        mic.current = null;
+        setVoice("off");
+        if (why) toast(why);
+      },
+    });
   };
   const [wide, setWide] = useState(0);
   useEffect(() => {
@@ -1141,6 +1186,8 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
       e.preventDefault();
       f();
     };
+    // Takes back what was said, and does not stop Claude.
+    if (e.key === "Escape" && mic.current) return does(unspeak);
     if (menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) return does(() => setAt((at + (e.key === "ArrowDown" ? 1 : -1) + found.length) % found.length));
     if (menu && e.key === "Tab" && !e.shiftKey) return does(() => take(found[at], false));
     // What only resembles the name is taken when it was chosen, or another command would run.
@@ -1238,6 +1285,12 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
         <ModelButton name={modelName(live?.model ?? null)} effort={p.screen?.status?.effort ?? null} say={p.say} disabled={asks} />
         <span className="grow" />
         <Context status={p.screen?.status} />
+        {!phone && canSpeak() && (
+          <button data-does="speak" className="btn ghost tmic" data-voice={voice} aria-pressed={voice !== "off"} aria-label={voice === "off" ? "Speak" : "Stop listening"} title={voice === "off" ? "Speak (Alt+V). The sound stays on this computer" : "Stop listening (Alt+V). Esc takes the words back"} onClick={speak}>
+            <Icon name="mic" />
+            {voice !== "off" && <span role="status">{SAYS[voice]}</span>}
+          </button>
+        )}
         <button data-does={stops ? "stop" : undefined} className={`btn icon ${stops ? "tstop" : "pri"}`} aria-label={stops ? (p.agent ? "Stop this agent" : "Stop Claude") : "Send"} title={stops ? (p.agent ? "Stop this agent (Esc)" : "Stop (Esc)") : "Send (Enter)"} disabled={!stops && ((!text.trim() && !pictures.length) || asks)} onClick={() => (stops ? press("escape") : send())}>
           <Icon name={stops ? "stop" : "send"} />
         </button>

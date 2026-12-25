@@ -31,7 +31,8 @@ pub enum Req {
     },
     /// Where chats were, the newest first.
     Folders,
-    /// Chats that were started in this folder, the newest first.
+    /// Chats that were started in this folder, the newest first. Empty: in any folder that still
+    /// exists. Not a request of its own, because an older agent leaves the hub on one it does not know.
     Earlier {
         folder: String,
     },
@@ -85,6 +86,9 @@ pub struct Earlier {
     pub id: ChatId,
     pub title: String,
     pub at: Millis,
+    /// Where it was started. Agents before this was added leave it out.
+    #[serde(default)]
+    pub folder: String,
 }
 
 /// A folder that Claude Code was started in and that still exists.

@@ -45,10 +45,24 @@ chat in the list while the order is **As the tabs**, to put it elsewhere: the wi
 
 **+** starts a chat in a folder you used before, or in any other: type a path such as `~/code/`. It gets its own tmux tab. After the folder, choose **New chat** or one of its earlier chats to go on with it. **Options** are added to the `claude` command, such as `--model opus`.
 
+To go on with a chat from any folder, type part of its name in the same field: `desk` finds `desk-voice` and `desk-brag`. The name is the
+one from `/rename`, else the title Claude gave it, else your last message. `Enter` opens it when it still runs, or resumes it in its own
+folder. Chats come before folders, so press `↓` for a folder of the same name. A PC with an older DeskRoost finds only chats that run.
+
 `↑` in an empty message box brings back what you wrote before.
 
 Paste, drop or add a picture (PNG, JPEG, GIF, WebP) in the message box to send it along. It stays in `~/.cache/deskroost/pictures` for a week.
 All keys: [Shortcuts](Shortcuts.md).
+
+## Speaking
+
+On a computer, the microphone in the message box (`Alt+V`) writes what you say at the cursor, while you speak. Press it again to stop, `Enter`
+to send, or `Esc` to take the words back. Typing also stops it, and so does a minute without words. Nothing is sent by itself.
+
+The browser turns speech into text on the computer you sit at, so the sound does not leave it. The first time it downloads what it needs for
+your language, the first one in the browser's language settings. With several kinds of English, put the one you speak first.
+
+There is no button when the browser cannot do this by itself. Tested with Chrome 159 on Linux. On a phone, use the microphone of its keyboard.
 
 ## Usage limits
 
@@ -67,6 +81,8 @@ If you already have a status line, put it behind `--`. It looks the same as befo
 ```json
 { "command": "$HOME/.local/bin/deskroost statusline -- your-old-command" }
 ```
+
+The top bar shows how much of both limits is used, and the time at which the 5-hour one starts again (`↻ 23:10`). **Settings → Top bar** hides them.
 
 The forecast is an estimate: it takes the average since the limit began. Token counts come from the chat files on each PC.
 DeskRoost makes no requests to Anthropic and does not read your login.

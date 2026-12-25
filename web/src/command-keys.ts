@@ -35,6 +35,7 @@ export type Does =
   | "close_doc"
   | "chats"
   | "write"
+  | "speak"
   | "side"
   | "next_split"
   | "zoom"
@@ -105,6 +106,7 @@ export const TABLE: KeyRow[] = [
   { keys: ["x"], group: "File", does: "close_doc", what: { chat: "Close it. Also the terminal" } },
   { keys: ["A"], group: "Chat", does: "mode", what: { chat: "What Claude may do by itself" } },
   { keys: ["M"], group: "Chat", does: "model", what: { chat: "Model and effort" } },
+  { keys: ["T"], group: "Chat", does: "speak", what: { chat: "Speak, and stop listening" } },
   { keys: ["q"], group: "Chat", does: "stop", what: { chat: "Stop Claude" } },
   { keys: ["/"], group: "More", does: "find", what: { terminal: "Find in the terminal", chat: "Find in the messages" } },
   { keys: [":"], group: "More", does: "commands", what: all("Commands") },

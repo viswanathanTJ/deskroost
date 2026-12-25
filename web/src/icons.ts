@@ -136,6 +136,8 @@ export const ICONS: Record<string, string> = {
     '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 003.4 0"/>',
   talk:
     '<path d="M4 5h16v11H9l-5 4z"/>',
+  mic:
+    '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
   send:
     '<path d="M12 19V5M6 11l6-6 6 6"/>',
 };
