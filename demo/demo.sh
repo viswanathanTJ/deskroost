@@ -14,7 +14,7 @@ box() { # NAME, then a command
   local other=heron; [ "$n" = heron ] && other=lark
   bwrap --unshare-user --unshare-pid --unshare-uts --hostname "$n" --die-with-parent --clearenv \
     --ro-bind / / --proc /proc --dev /dev --dev-bind-try /dev/dri /dev/dri --tmpfs /tmp --tmpfs /home --tmpfs /root --tmpfs /mnt --tmpfs /media \
-    --bind "$h/home" /home/sam --ro-bind "$D/passwd" /etc/passwd --ro-bind "$D/group" /etc/group --ro-bind "$h/os-release" /etc/os-release \
+    --bind "$h/home" /home/sam --ro-bind "$D/passwd" /etc/passwd --ro-bind "$D/group" /etc/group --ro-bind "$h/os-release" "$(readlink -f /etc/os-release)" \
     --tmpfs /opt --dir /opt/app --ro-bind "$BIN" /opt/app/deskroost --ro-bind "${DEMO_WEB:-$ROOT/web/dist}" /opt/app/web --ro-bind "$D/bin" /opt/app/bin \
     --bind "$h/run" /opt/run --bind "$D/$other/run" /opt/other \
     --setenv HOME /home/sam --setenv USER sam --setenv SHELL /bin/bash --setenv LANG C.UTF-8 --setenv TERM xterm-256color \
