@@ -172,3 +172,5 @@ html.phone .thead .tnext{padding:0 6px;gap:2px;min-width:44px}
 /* The time would lie over the button. */
 html .tturn:has(.cbox:hover,.cbox:focus-within) .tacts{opacity:0;pointer-events:none}
 .wfind input:focus-visible{outline:none} .wfind .btn{flex:none;width:24px;min-width:24px;height:24px;margin-right:-4px} html.phone .wfind .btn{width:44px;min-width:44px;height:42px;margin-right:-9px}
+.tasklist{list-style:none;margin:0;padding:0;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)} .tasklist li{display:flex;align-items:center;gap:8px;min-width:0;padding:4px 4px 4px 12px;border:1px solid var(--bd2);border-radius:var(--r2)} .tasklist li.at{border-color:var(--blue)} .tasklist li>button:first-child{text-align:left;min-height:36px;min-width:0} html.phone .tasklist li>button:first-child{min-height:44px} .tasklist li.mut{padding:12px}
+.tlruns{display:inline-flex;gap:5px;align-items:center;color:var(--fg2);font-size:var(--fs2)} .tlruns .tbullet{margin:0;align-self:center}

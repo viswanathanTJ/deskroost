@@ -15,8 +15,9 @@ The icons at the edge open files, changes, agents and chats in the side bar. The
 the messages, a folder on the Disk screen. When it is written shorter than it is, DeskRoost looks for it in the folder of the chat. Boxes
 with code or a command have a button that copies all of it, without the `$`: point at the box, or tap it on a phone.
 
-**Going through chats on a phone.** Swipe left over a chat for the next one, right for the one before, or tap `2/5 ›` at the
-top. The list of chats has these choices, and swiping follows them:
+**Going through chats on a phone.** Swipe left over a chat for the next one, right for the one before. A tap on `2/5 ›` at the
+top goes only to the next chat that works or waits for you, round and round. The list of chats has these choices, and swiping
+follows them:
 
 - **Active** shows chats that work, wait for you or finished in the last 3 hours. **All** shows every one.
 - **Needs you first** begins with chats that wait, then those that finished, then those that work. **Latest first** and
@@ -24,7 +25,15 @@ top. The list of chats has these choices, and swiping follows them:
 - **My own order** is yours: drag a chat by the handle at its right end. With a keyboard, the arrow keys on the handle move
   it. Each browser keeps its own order, and new chats come last.
 
-A blue ring with a dot in it: Claude has answered, but commands it started still run in the background.
+A blue ring with a dot in it: Claude has answered, but commands it started still run in the background. The number with a blue dot
+counts the agents and background commands of a chat, as at the top of the open one.
+
+**Stopping a background command.** Open **Background tasks** (the number at the top on a phone, the side bar elsewhere) and press
+the square beside it. When Claude shows its own list, from `/tasks`, that has a red **Stop** for each one too; `x` does the same
+on a keyboard, also in the terminal.
+
+When another chat needs your answer or has finished, a small card tells you, on every screen. Tap it to open that chat, or swipe it
+away. One that has finished goes by itself after 10 seconds. A question stays until it is answered.
 
 Chats below the line **Skipped when swiping** are left out: drag a chat across it, and back up to swipe through it again. They
 stay in the list, still show when they wait for you, and still send alerts.

@@ -66,6 +66,16 @@ pub enum Req {
         /// How many rows there were, those out of sight included.
         total: usize,
     },
+    /// Stops a command that runs in the background, in Claude's own list. Only for a PC whose
+    /// [`Screen::stops`] is set: an older one leaves the hub on a request it does not know.
+    StopTask {
+        at: Seat,
+        /// As in [`Task::command`] or in Claude's list.
+        name: String,
+        /// How many of this name were started after it, and how many there are.
+        newer: usize,
+        of: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -223,6 +233,9 @@ pub struct Screen {
     /// Commands that run in the background, the oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<Task>,
+    /// This PC knows [`Req::StopTask`].
+    #[serde(default)]
+    pub stops: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -230,6 +243,9 @@ pub struct Task {
     pub id: String,
     /// What Claude said it is for, or the command.
     pub name: String,
+    /// In one line, and cut off with `…` when it is long. Claude's own list shows this.
+    #[serde(default)]
+    pub command: String,
     pub since: Millis,
 }
 

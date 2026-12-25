@@ -340,6 +340,8 @@ impl Inner {
                     cwd: cwd.or_else(|| c.cwd()).unwrap_or_default(),
                     state,
                     background,
+                    // On its screen, which only the terminal side sees.
+                    running: 0,
                     state_since: since.filter(|_| state != ChatState::Unknown),
                     model: if status.model_at >= hook_model {
                         status.model.or(model)

@@ -7,10 +7,13 @@ use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use deskroost_claude::ClaudeMonitor;
-use deskroost_claude::talk::{agents, commands, more, page, screen, typed};
+use deskroost_claude::talk::{
+    TaskView, agents, at_work, commands, more, page, screen, task_view, typed,
+};
 use deskroost_proto::talk::{AgentAct, Key, More, Page, Place, Reply, Req, Seat};
-use deskroost_proto::{ApiError, ChatId, PaneInput, ProfileId};
+use deskroost_proto::{ApiError, Chat, ChatId, PaneInput, ProfileId};
 use deskroost_tmux::TmuxServer;
+use futures_util::future::join_all;
 use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep};
 
@@ -154,6 +157,131 @@ pub async fn answer(
             }
             Ok(Reply::Done)
         }
+        Req::StopTask {
+            at,
+            name,
+            newer,
+            of,
+        } => {
+            here(tmux, claude, &at).await?;
+            stop_task(tmux, &at, &name, newer, of).await?;
+            Ok(Reply::Done)
+        }
+    }
+}
+
+/// Fills in what each chat has at work, as its screen tells. A question hides that part of the screen,
+/// so then only the commands count.
+pub async fn count_running(tmux: &TmuxServer, claude: &Arc<ClaudeMonitor>, chats: &mut [Chat]) {
+    let looks = chats.iter().map(async |c| {
+        let pane = c.pane.as_ref().filter(|_| c.id.is_some())?;
+        Some(screen(&tmux.screen(pane).await.ok()?, None).foot)
+    });
+    let feet = join_all(looks).await;
+    let asked: Vec<_> = chats.iter().map(|c| (c.id.clone(), c.pid)).collect();
+    let claude = Arc::clone(claude);
+    let counts = spawn_blocking(move || {
+        let all = asked.into_iter().zip(feet);
+        let count = all.map(|((id, pid), foot)| {
+            let tasks = id.map_or(0, |id| claude.tasks(&id, pid).len());
+            at_work(&foot.unwrap_or_default(), tasks)
+        });
+        count.collect::<Vec<_>>()
+    });
+    for (c, n) in chats.iter_mut().zip(counts.await.unwrap_or_default()) {
+        c.running = n;
+    }
+}
+
+/// How long Claude Code may take to open its list, or to stop a command.
+const TASKS_WITHIN: Duration = Duration::from_secs(4);
+
+/// Goes to the command in Claude's own list and presses `x` there, so that Claude knows that the
+/// user stopped it. Looks before every key. When it is not sure, the list stays open for the user.
+async fn stop_task(
+    tmux: &TmuxServer,
+    at: &Seat,
+    name: &str,
+    newer: usize,
+    of: usize,
+) -> Result<(), ApiError> {
+    let unsure =
+        || ApiError::Unavailable("it is not clear which one that is. Stop it in the list".into());
+    let look = async || -> Result<(bool, Option<TaskView>), ApiError> {
+        let ask = screen(&tmux.screen(&at.pane).await?, None).ask;
+        Ok((!ask.is_empty(), task_view(&ask)))
+    };
+    let (asks, view) = look().await?;
+    let opened = view.is_none();
+    if opened {
+        if asks {
+            let why = "Claude shows a question or menu. Answer or close it first";
+            return Err(ApiError::Unavailable(why.into()));
+        }
+        leave_list(tmux, at).await?;
+        let open = PaneInput::Paste {
+            data: "/tasks".into(),
+            last: true,
+        };
+        send(tmux, at, vec![(open, false), (typed_key(b"\r"), false)]).await?;
+    }
+    let end = Instant::now() + TASKS_WITHIN;
+    let left = loop {
+        if Instant::now() > end {
+            let why = "Claude's list did not follow the keys. Try it in the terminal";
+            return Err(ApiError::Unavailable(why.into()));
+        }
+        let Some(view) = look().await?.1 else {
+            if !opened {
+                return Err(unsure());
+            }
+            sleep(DRAWN).await;
+            continue;
+        };
+        let found = view.named(name);
+        let key: &'static [u8] = match &view {
+            TaskView::One { stoppable, .. } if !found.is_empty() => {
+                if !stoppable {
+                    return Err(ApiError::Unavailable("it has already ended".into()));
+                }
+                b"x"
+            }
+            TaskView::One { .. } => return Err(unsure()),
+            TaskView::List { rows, stoppable } => {
+                if found.len() != of {
+                    return Err(unsure());
+                }
+                let to = *found.get(newer).ok_or_else(unsure)?;
+                match rows.iter().position(|r| r.marked) {
+                    Some(now) if now == to && *stoppable => b"x",
+                    Some(now) if now < to => b"\x1b[B",
+                    // Without a mark on a row it is below them.
+                    _ => b"\x1b[A",
+                }
+            }
+        };
+        send(tmux, at, vec![(typed_key(key), false)]).await?;
+        sleep(DRAWN).await;
+        if key == b"x" {
+            break of - 1;
+        }
+    };
+    let end = Instant::now() + TASKS_WITHIN;
+    loop {
+        // It closes by itself after the last one. Escape would stop Claude then.
+        let Some(view) = look().await?.1 else {
+            return Ok(());
+        };
+        if matches!(view, TaskView::List { .. }) && view.named(name).len() <= left {
+            if opened {
+                send(tmux, at, vec![(typed_key(b"\x1b"), false)]).await?;
+            }
+            return Ok(());
+        }
+        if Instant::now() > end {
+            return Err(ApiError::Unavailable("Claude did not stop it".into()));
+        }
+        sleep(DRAWN).await;
     }
 }
 

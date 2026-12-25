@@ -163,6 +163,9 @@ pub struct Chat {
     /// Idle, but commands that Claude started still run. Older agents do not tell.
     #[serde(default)]
     pub background: bool,
+    /// Agents and background commands at work. Older PCs do not tell.
+    #[serde(default)]
+    pub running: usize,
     pub state_since: Option<Millis>,
     pub model: Option<String>,
     /// Memory of the chat and its child processes. An estimate: shared pages count once per process
@@ -803,6 +806,7 @@ mod tests {
             cwd: "/srv/api".into(),
             state: ChatState::Unknown,
             background: false,
+            running: 2,
             state_since: None,
             model: Some("claude-opus-5-6".into()),
             rss_bytes: 1 << 29,

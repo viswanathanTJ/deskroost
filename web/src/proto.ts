@@ -54,6 +54,8 @@ export interface Chat {
   state: ChatState;
   /** Idle, but commands that Claude started still run. Older agents do not tell. */
   background?: boolean;
+  /** Agents and background commands at work. Older PCs do not tell. */
+  running?: number;
   state_since: Millis | null;
   model: string | null;
   rss_bytes: number;

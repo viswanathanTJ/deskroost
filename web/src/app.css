@@ -620,6 +620,7 @@ html.phone dialog::backdrop{background:var(--scrim)}
 @keyframes sheet{from{transform:translateY(40px);opacity:0}} @keyframes sheetd{from{transform:translateY(-40px);opacity:0}}
 html.phone #toasts{top:calc(60px + var(--sat));bottom:auto;right:12px;left:12px;width:auto}
 html.phone .toast{min-height:48px}
+.news{padding:4px 4px 4px 6px;user-select:none;touch-action:none;transition:transform var(--t2) var(--ease),opacity var(--t2)} .news.moves{transition:none} .news button.grow{display:grid;gap:1px;min-width:0;min-height:44px;align-content:center;text-align:left;padding:4px 10px} .news small{color:var(--fg2)}
 html.phone .rdbar{height:52px;min-height:52px;padding:0 4px;flex-wrap:nowrap}
 html.phone .pad{display:flex;flex:1;min-height:150px;background:var(--bar);flex-direction:column;touch-action:none;user-select:none}
 .pad .surf{flex:1;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:var(--fs2);text-align:center;padding:0 16px}

@@ -169,7 +169,7 @@ export function RunningButton({ side, count }: { side: SideState; count: number 
   );
 }
 
-export function Side({ side, running, asks, manage, agent }: { side: SideState; running: Running; /** A question has the keys. */ asks: boolean; manage(): void; agent(act: AgentAct, row: number, label: string, total: number): void }) {
+export function Side({ side, running, asks, manage, agent, stopTask }: { side: SideState; running: Running; /** A question has the keys. */ asks: boolean; manage(): void; agent(act: AgentAct, row: number, label: string, total: number): void; /** `null`: the PC cannot do that. */ stopTask: ((name: string, newer: number, of: number) => Promise<void>) | null }) {
   const phone = useApp((s) => s.phone);
   useNow(10_000);
   const { agents: list, above, more, elsewhere } = running.below;
@@ -214,6 +214,15 @@ export function Side({ side, running, asks, manage, agent }: { side: SideState; 
     e.preventDefault();
   };
   const tasks = running.tasks.length + running.unnamed;
+  const [stopping, setStopping] = useState<string | null>(null);
+  const end = (i: number) => {
+    const t = running.tasks[i];
+    if (!t || !stopTask) return;
+    const command = t.command || t.name;
+    const same = (all: typeof running.tasks) => all.filter((x) => (x.command || x.name) === command).length;
+    setStopping(t.id);
+    void stopTask(command, same(running.tasks.slice(i + 1)), same(running.tasks)).finally(() => setStopping(null));
+  };
   return (
     <>
       {!side.beside && <div className="tsidescrim" onClick={close} />}
@@ -266,7 +275,7 @@ export function Side({ side, running, asks, manage, agent }: { side: SideState; 
           )}
           {tasks > 0 && (
             <Section name="Background tasks" count={tasks} open={side.look.tasks} toggle={() => side.change({ tasks: !side.look.tasks })}>
-              {running.tasks.map((t) => (
+              {running.tasks.map((t, i) => (
                 <li key={t.id}>
                   <button className="trow" data-row="-1" disabled={asks} title={`${t.name}. Show and stop it in Claude's list`} onClick={manage}>
                     <span className="tbullet live" aria-hidden />
@@ -275,6 +284,11 @@ export function Side({ side, running, asks, manage, agent }: { side: SideState; 
                       <small>{duration(Date.now() - t.since)}</small>
                     </span>
                   </button>
+                  {stopTask && (
+                    <button className="btn ghost icon" disabled={asks || stopping !== null} aria-label={`Stop ${t.name}`} title="Stop this task" onClick={() => end(i)}>
+                      <Icon name="stop" />
+                    </button>
+                  )}
                 </li>
               ))}
               {running.unnamed > 0 && (

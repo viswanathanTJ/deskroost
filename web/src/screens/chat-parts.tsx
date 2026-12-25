@@ -1,7 +1,7 @@
 // What Claude Code shows around its input line, as parts of the page.
 
 import { useEffect, useRef, useState } from "react";
-import { below, type Mode, notices, question, working } from "../claude-view";
+import { below, type Mode, notices, question, type TaskView, working } from "../claude-view";
 import type { Key, Screen, Status } from "../talk";
 import { useApp } from "../state";
 import { count, Icon } from "../ui";
@@ -90,6 +90,81 @@ const KEYS: [Key, string, string][] = [
   ["tab", "Tab", "Tab"],
   ["enter", "Enter", "Enter"],
 ];
+/** Claude's list of background commands, or one of them. */
+export function TaskCard({ view, ask, press, stop }: { view: TaskView; ask: Screen["ask"]; press(key: Key): void; stop(name: string, newer: number, of: number): Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const phone = useApp((s) => s.phone);
+  useEffect(() => {
+    const on = document.activeElement;
+    if (!phone && !(on instanceof HTMLTextAreaElement && on.value)) box.current?.focus();
+  }, [phone, view.list]);
+  const { rows, list, at } = view;
+  const end = (i: number) => {
+    const name = rows[i]?.name;
+    if (!name || busy) return;
+    const same = rows.flatMap((r, n) => (r.name === name ? [n] : []));
+    setBusy(true);
+    void stop(name, same.indexOf(i), same.length).finally(() => setBusy(false));
+  };
+  const look = (i: number) => {
+    const now = rows.findIndex((r) => r.at);
+    // Below the last row there is a line for those that have ended.
+    for (let n = now < 0 ? rows.length : now; n !== i; n += i > n ? 1 : -1) press(i > n ? "down" : "up");
+    press("enter");
+  };
+  const typed = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || (e.target !== box.current && e.key === "Enter")) return;
+    const key = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", Escape: "escape", Enter: "enter" } as Record<string, Key>)[e.key];
+    if (e.key === "x" && at !== null) end(at);
+    else if (key) press(key);
+    else return;
+    e.preventDefault();
+  };
+  const name = rows[0]?.name ?? "";
+  const about = list ? [] : question(ask).about;
+  return (
+    <div className="task" role="group" aria-label="Background tasks" ref={box} tabIndex={-1} onKeyDown={typed}>
+      <h2>{list ? "Runs in the background" : name}</h2>
+      {about.length > 0 && <pre>{about.join("\n")}</pre>}
+      {list && (
+        <ul className="tasklist">
+          {rows.map((r, i) => (
+            <li key={i} className={r.at ? "at" : ""}>
+              <button className="grow ell" title="Show its command and output" onClick={() => look(i)}>
+                {r.name}
+              </button>
+              <button className="btn dan" disabled={busy} aria-label={`Stop ${r.name}`} title={r.at ? "Stop it (x)" : "Stop it"} onClick={() => end(i)}>
+                Stop
+              </button>
+            </li>
+          ))}
+          {!rows.length && <li className="mut">Nothing runs any more.</li>}
+        </ul>
+      )}
+      <div className="taskend">
+        <button className="btn ghost" onClick={() => press("escape")}>
+          Close
+        </button>
+        {!list && (
+          <button className="btn ghost" onClick={() => press("left")}>
+            All tasks
+          </button>
+        )}
+        <span className="grow" />
+        {!list &&
+          (at === null ? (
+            <span className="mut">It has ended</span>
+          ) : (
+            <button className="btn dan fill" disabled={busy} title="Stop it (x)" onClick={() => end(0)}>
+              <Icon name="stop" />
+              {busy ? "Stopping…" : "Stop"}
+            </button>
+          ))}
+      </div>
+    </div>
+  );
+}
 export function Ask({ screen, press, write, terminal }: { screen: Screen; press(key: Key): void; write(): void; terminal(): void }) {
   const q = question(screen.ask);
   const [keys, setKeys] = useState(false);

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { below, notices, question, working, uncovered } from "./claude-view";
+import { below, notices, question, taskView, working, uncovered } from "./claude-view";
 
 test("what Claude is doing", () => {
   expect(working(["\x1b[31m✻\x1b[0m Reticulating… (24s · ↓ 1.1k tokens · thinking)", "  ⎿  Tip: one"])).toEqual({ what: "Reticulating…", facts: ["24s", "↓ 1.1k tokens", "thinking"], tasks: [], state: "works" });
@@ -113,4 +113,15 @@ test("a list of agents that is longer than Claude shows", () => {
   const b = below(["  ⏵⏵ auto mode on · 8 background tasks · ← 2 agents · ↓ to manage", "", "  ● main                    ↑ 2 more", "  ○ general-purpose  Reading route gate tests      1m 8s · ↓ 208.3k tokens", "  ↓ 1 more", ""]);
   expect(b).toMatchObject({ above: 2, more: 1, background: ["8 background tasks"] });
   expect(b.agents.map((a) => [a.name, a.what])).toEqual([["main", ""], ["general-purpose", "Reading route gate tests"]]);
+});
+
+test("Claude's list of background commands", () => {
+  const view = (name: string) => taskView((screens[`../../crates/claude/tests/screens/${name}.ask`] ?? "").trimEnd().split("\n"));
+  const rows = (at: boolean) => [{ name: "sleep 911", at }, { name: "sleep 911", at: false }];
+  expect(view("tasks-list")).toEqual({ rows: rows(true), list: true, at: 0 });
+  // The mark is below them, where nothing can be stopped.
+  expect(view("tasks-earlier")).toEqual({ rows: rows(false), list: true, at: null });
+  expect(view("tasks-one")).toEqual({ rows: [{ name: "sleep 911", at: true }], list: false, at: 0 });
+  expect(view("tasks-described")).toEqual({ rows: [{ name: "Wait for the second server", at: true }], list: false, at: 0 });
+  for (const other of ["bash", "model", "resume", "config", "plan", "perms"]) expect(view(other)).toBeNull();
 });

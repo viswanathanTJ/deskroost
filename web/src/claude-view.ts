@@ -114,6 +114,34 @@ export function runningIn(screen: Screen | null): Running {
   return { below: b, tasks, unnamed, count: agents + tasks.length + unnamed };
 }
 
+/** Claude's own view of what runs in the background: one command, or all of them with a mark on one. */
+export interface TaskView {
+  /** The newest first. Without those that have ended. */
+  rows: { name: string; at: boolean }[];
+  list: boolean;
+  /** The one that Stop is for now. `null`: it has ended, or none is marked. */
+  at: number | null;
+}
+export function taskView(ask: string[]): TaskView | null {
+  const lines = ask.map((l) => plain(l).trim());
+  while (lines.length && !lines.at(-1)) lines.pop();
+  while (lines.length && !lines[0]) lines.shift();
+  const help = lines.pop() ?? "";
+  if (!help.includes("esc to close")) return null;
+  const stops = help.includes("x to stop");
+  if (lines[0] === "Background" && help.includes("to navigate")) {
+    const rows = lines.flatMap((l) => {
+      const m = /^(❯)?\s*● (.+?)\s{2,}running$/.exec(l);
+      return m?.[2] ? [{ name: m[2], at: !!m[1] }] : [];
+    });
+    const at = rows.findIndex((r) => r.at);
+    return { rows, list: true, at: stops && at >= 0 ? at : null };
+  }
+  const facts = lines.findIndex((l) => l.startsWith("Status:"));
+  const name = facts > 2 && !lines[facts - 1] ? lines.slice(0, facts - 2).join(" ") : "";
+  return name ? { rows: [{ name, at: true }], list: false, at: stops ? 0 : null } : null;
+}
+
 export interface Question {
   /** Several questions at once. */
   steps: { name: string; done: boolean }[];

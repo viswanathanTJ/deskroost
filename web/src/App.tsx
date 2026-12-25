@@ -23,6 +23,7 @@ import { Usage } from "./screens/Usage";
 import { Navigation, StatusBar, TopBar } from "./shell";
 import { TabSearch } from "./TabSearch";
 import { type Look, type Screen, SCREENS, useApp, useCurrentPc, waitingIn, currentText } from "./state";
+import { NewsCards } from "./News";
 import { Toasts } from "./ui";
 
 const VIEW: Record<Screen, () => React.ReactNode> = {
@@ -53,7 +54,7 @@ export function App() {
       ) : (
         <Login setup={auth === "setup"} key={auth} />
       )}
-      <Toasts />
+      <Toasts>{auth === "ready" && <NewsCards />}</Toasts>
       <Update />
     </>
   );

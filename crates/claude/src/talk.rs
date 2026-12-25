@@ -694,6 +694,7 @@ pub fn screen(text: &str, status: Option<Status>) -> Screen {
         .map(|w| (w[0], w[1]));
     let mut out = Screen {
         status,
+        stops: true,
         ..Screen::default()
     };
     if let Some((top, bottom)) = boxed {
@@ -787,6 +788,89 @@ impl Agents {
     }
 }
 
+/// Claude's own view of what runs in the background, in place of a question.
+#[derive(Debug, PartialEq)]
+pub enum TaskView {
+    /// One of them. `stoppable`: `x` would stop it.
+    One {
+        /// What Claude said it is for, or the command.
+        name: String,
+        command: String,
+        stoppable: bool,
+    },
+    /// Those that run, the newest first.
+    List { rows: Vec<TaskRow>, stoppable: bool },
+}
+#[derive(Debug, PartialEq)]
+pub struct TaskRow {
+    pub name: String,
+    pub marked: bool,
+}
+
+impl TaskView {
+    /// Which rows have this name.
+    pub fn named(&self, name: &str) -> Vec<usize> {
+        match self {
+            Self::One {
+                name: own, command, ..
+            } => {
+                let same = same_task(command, name) || same_task(own, name);
+                Vec::from_iter(same.then_some(0))
+            }
+            Self::List { rows, .. } => (0..rows.len())
+                .filter(|i| same_task(&rows[*i].name, name))
+                .collect(),
+        }
+    }
+}
+
+/// Long names are broken over lines or cut off.
+fn same_task(a: &str, b: &str) -> bool {
+    let close = |s: &str| s.split_whitespace().collect::<String>();
+    let (a, b) = (close(a), close(b));
+    let cut = |s: &str| s.trim_end_matches('…').is_empty();
+    !cut(&a) && !cut(&b) && alike(&a, &b)
+}
+
+pub fn task_view(ask: &[String]) -> Option<TaskView> {
+    let plain: Vec<String> = ask.iter().map(|l| no_colours(l)).collect();
+    let mut lines: Vec<&str> = plain.iter().map(|l| l.trim()).collect();
+    let help = lines.pop().filter(|l| l.contains("esc to close"))?;
+    let stoppable = help.contains("x to stop");
+    let first = lines.iter().position(|l| !l.is_empty())?;
+    let lines = &lines[first..];
+    if lines[0] == "Background" && help.contains("to navigate") {
+        let row = |l: &&str| {
+            let (marked, l) = l
+                .strip_prefix('❯')
+                .map_or((false, *l), |l| (true, l.trim()));
+            let (name, state) = l.strip_prefix("● ")?.rsplit_once("  ")?;
+            (state.trim() == "running").then(|| TaskRow {
+                name: name.trim().to_owned(),
+                marked,
+            })
+        };
+        let rows = lines.iter().filter_map(row).collect();
+        return Some(TaskView::List { rows, stoppable });
+    }
+    // Its name, then what it is, then an empty line and the facts.
+    let facts = lines.iter().position(|l| l.starts_with("Status:"))?;
+    let [name @ .., _kind, ""] = &lines[..facts] else {
+        return None;
+    };
+    let command = lines[facts..]
+        .iter()
+        .skip_while(|l| !l.starts_with("Command:"))
+        .take_while(|l| !l.is_empty());
+    let command: Vec<&str> = command.copied().collect();
+    let command = command.join(" ");
+    (!name.is_empty()).then(|| TaskView::One {
+        name: name.join(" "),
+        command: command.trim_start_matches("Command:").trim().to_owned(),
+        stoppable,
+    })
+}
+
 /// Long tasks are cut off at the end, more so when there is less room.
 fn alike(a: &str, b: &str) -> bool {
     match (a.strip_suffix('…'), b.strip_suffix('…')) {
@@ -795,6 +879,36 @@ fn alike(a: &str, b: &str) -> bool {
         (None, Some(b)) => a.starts_with(b),
         (Some(a), Some(b)) => a.starts_with(b) || b.starts_with(a),
     }
+}
+
+/// How many agents and background commands are at work. `tasks`: commands that are known otherwise.
+/// The page counts the same way for the open chat, see `runningIn`.
+pub fn at_work(foot: &[String], tasks: usize) -> usize {
+    let agents = agents(foot).total().saturating_sub(1);
+    let count = |part: &str| -> Option<usize> {
+        let (n, what) = part.trim().split_once(' ')?;
+        let n: usize = n.parse().ok()?;
+        let what = what.strip_prefix("background ").unwrap_or(what);
+        match what.strip_suffix('s').unwrap_or(what) {
+            // Claude Code counts agents here too.
+            "task" | "agent" => Some(n.saturating_sub(agents)),
+            "shell" | "monitor" | "workflow" | "teammate" => Some(n),
+            _ => None,
+        }
+    };
+    // The user's own status line stands above the one with the mode.
+    let line = foot.iter().rev().map(|l| no_colours(l)).find(|l| {
+        let (modes, line) = (["plan mode", "accept edits", "auto mode"], l.as_str());
+        let more = ["bypass permissions", "manual mode"];
+        let mut all = modes.iter().chain(&more);
+        all.any(|m| line.contains(&format!("{m} on")))
+    });
+    let told: usize = line
+        .iter()
+        .flat_map(|l| l.split(" · "))
+        .filter_map(count)
+        .sum();
+    agents + told.max(tasks)
 }
 
 pub fn agents(foot: &[String]) -> Agents {
@@ -1267,6 +1381,46 @@ mod tests {
     }
 
     #[test]
+    fn the_list_of_background_commands() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/screens");
+        let view = |name: &str| {
+            let text = fs::read_to_string(dir.join(name).with_extension("txt")).unwrap();
+            task_view(&screen(&text, None).ask)
+        };
+        let row = |marked| TaskRow {
+            name: "sleep 911".into(),
+            marked,
+        };
+        let list = view("tasks-list").unwrap();
+        assert_eq!(list.named("sleep 911"), [0, 1]);
+        assert!(list.named("sleep 91").is_empty());
+        let rows = vec![row(true), row(false)];
+        let stoppable = true;
+        assert_eq!(list, TaskView::List { rows, stoppable });
+        // The mark is below them, where nothing can be stopped.
+        let rows = vec![row(false), row(false)];
+        let stoppable = false;
+        let earlier = Some(TaskView::List { rows, stoppable });
+        assert_eq!(view("tasks-earlier"), earlier);
+        let one = view("tasks-one").unwrap();
+        assert_eq!(one.named("sleep 911"), [0]);
+        assert!(one.named("sleep 912").is_empty());
+        // The list has the command, this has what Claude said it is for.
+        let one = view("tasks-described").unwrap();
+        assert_eq!(one.named("sleep 1202 && echo done"), [0]);
+        assert_eq!(one.named("Wait for the second server"), [0]);
+        for other in ["bash", "model", "resume", "config", "plan", "perms"] {
+            assert_eq!(view(other), None, "{other}");
+        }
+        assert!(same_task(
+            "for i in 1; do sleep…",
+            "for i in 1; do sleep 3; done"
+        ));
+        assert!(same_task("a long name that is", "a long name  that\nis"));
+        assert!(!same_task("…", "anything"));
+    }
+
+    #[test]
     fn what_a_chat_is_a_copy_of() {
         let of = |line: &str| origin(line.replace(' ', "\0").as_bytes()).map(|c| c.0);
         assert_eq!(
@@ -1317,6 +1471,28 @@ mod tests {
         );
         assert_eq!(agents(&foot(&["  ⏸ manual mode on"])), Agents::default());
         assert_eq!(agents(&[]), Agents::default());
+    }
+
+    #[test]
+    fn how_much_is_at_work() {
+        let foot = |lines: &[&str]| lines.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let shells = foot(&[
+            "  Model: x | 9 shells · 7 shells",
+            "  ⏵⏵ auto mode on · 3 shells · esc to interrupt · ← 2 agents · ↓ to manage",
+        ]);
+        assert_eq!(at_work(&shells, 1), 3);
+        assert_eq!(at_work(&shells, 4), 4);
+        let both = foot(&[
+            "  \x1b[33m⏵⏵ auto mode on\x1b[0m · 8 background tasks · ↓ to manage",
+            "",
+            "  ● main",
+            "  ○ general-purpose  Waiting for fixed build      6m 36s · ↓ 299.1k tokens",
+            "  ○ general-purpose  Reading route gate tests      1m 8s · ↓ 208.3k tokens",
+            "  ↓ 1 more",
+        ]);
+        assert_eq!(at_work(&both, 0), 8);
+        assert_eq!(at_work(&foot(&["  ⏸ manual mode on"]), 0), 0);
+        assert_eq!(at_work(&[], 2), 2);
     }
 
     #[test]

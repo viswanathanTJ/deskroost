@@ -11,7 +11,7 @@ import { openPath } from "../open-path";
 import { pathOf } from "../paths";
 import { moveTab, inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, chatsToStep, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, chatsToStep, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepAtWork, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -37,11 +37,11 @@ import {
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
 import { ACTIVE_HOURS, type ChatOrder, isActive, isAside, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
 import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
-import { below, runningIn, uncovered } from "../claude-view";
+import { below, runningIn, taskView, uncovered } from "../claude-view";
 import { between, canSpeak, hintsFor, listen, type Listening, type Voice } from "../voice";
 import { Tabs } from "../Tabs";
 import { PhoneUsage } from "../TopItems";
-import { Ask, Context, ModeButton, ModelButton, Notices, Waits, Working } from "./chat-parts";
+import { Ask, Context, ModeButton, ModelButton, Notices, TaskCard, Waits, Working } from "./chat-parts";
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd } from "./ending";
 import { sticks } from "./stick";
@@ -356,6 +356,13 @@ function List({ id }: { id: string | null }) {
               <span className="two grow">
                 <span className="tlname">
                   <b className={`ell ${c.state === "waiting" ? "c-amber" : ""}`}>{chatName(c)}</b>
+                  {!!c.running && (
+                    <span className="tlruns num" title="Agents and background tasks at work">
+                      <span className="tbullet live" aria-hidden />
+                      {c.running}
+                      <span className="sr"> at work</span>
+                    </span>
+                  )}
                   {c.state_since && <time>{duration(Date.now() - c.state_since)}</time>}
                 </span>
                 <small className="ell">
@@ -451,6 +458,20 @@ function Conversation(p: Chosen) {
     },
     [pc, seat],
   );
+  /** In Claude's own list, which it opens for that. */
+  const stopTask = useCallback(
+    (name: string, newer: number, of: number): Promise<void> => {
+      if (!seat) return Promise.resolve();
+      const ask = () => hub.request(pc, { op: "talk", do: "stop_task", at: seat, name, newer, of });
+      const done = turn.current.then(ask).then(
+        () => toast(`Stopped: ${name}`, "ok"),
+        (e: Error) => toast(`Not stopped: ${e.message}`, "err"),
+      );
+      turn.current = done;
+      return done;
+    },
+    [pc, seat],
+  );
   const running = runningIn(seat ? screen : null);
   const side = useSide(running.count);
   const manage = () => {
@@ -511,7 +532,7 @@ function Conversation(p: Chosen) {
     side.show(false);
     later(".tdoc .dtab [aria-current=true]");
   };
-  const agents = <Side side={side} running={running} asks={!!screen?.ask.length} manage={manage} agent={agent} />;
+  const agents = <Side side={side} running={running} asks={!!screen?.ask.length} manage={manage} agent={agent} stopTask={seat && screen?.stops ? stopTask : null} />;
   const part =
     left === "chats" ? (
       <Part side={side} name="Chats">
@@ -545,7 +566,7 @@ function Conversation(p: Chosen) {
       {side.open && !phone && part}
       <div className="tmid" ref={mid}>
         <div style={{ display: "contents" }} inert={covered}>
-          <Talk key={talk} {...p} seat={seat} talk={talk} screen={screen} mark={mark} shows={shows} side={side} running={running.count} />
+          <Talk key={talk} {...p} seat={seat} talk={talk} screen={screen} mark={mark} shows={shows} side={side} running={running.count} stopTask={stopTask} />
         </div>
         {phone && cwd && onPhone !== "chat" && (
           <div className="tcover">
@@ -562,7 +583,7 @@ function Conversation(p: Chosen) {
     </div>
   );
 }
-function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number; talk: string; screen: Screen | null; mark: { current: number | null }; shows(s: Screen): void }) {
+function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number; talk: string; screen: Screen | null; mark: { current: number | null }; shows(s: Screen): void; stopTask(name: string, newer: number, of: number): Promise<void> }) {
   const { pc, id, live, known, talk, screen, seat } = p;
   const phone = useApp((s) => s.phone);
   const link = useApp((s) => s.link);
@@ -689,6 +710,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     [pc, from],
   );
   const asks = !!screen?.ask.length && !!seat;
+  const tasks = asks && screen?.stops ? taskView(screen.ask) : null;
   const status = live ? screen?.status : null;
   const name = known ? chatName(known) : "Earlier chat";
   const inAgent = talk === id ? null : below(screen?.foot ?? []).agents.find((a) => a.here);
@@ -727,7 +749,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
         </div>
         {live && <StateMark state={live.state} />}
         {phone && others && (
-          <button className="btn ghost tnext" aria-label={at < 0 ? "Next chat. Swiping skips this one" : `Next chat. This is ${at + 1} of ${steps.length}`} onClick={() => stepChat(1, true)}>
+          <button className="btn ghost tnext" aria-label={`Next chat at work. ${at < 0 ? "Swiping skips this one" : `This is ${at + 1} of ${steps.length}`}`} onClick={() => stepAtWork() || toast("No other chat is at work. Swipe to go through all of them")}>
             <span className="num">
               {at < 0 ? "–" : at + 1}/{steps.length}
             </span>
@@ -787,7 +809,8 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
           </button>
         )}
         {trouble && <p className="tnote c-amber">{p.online ? `Reading the chat failed, trying again: ${trouble}` : "This PC is offline."}</p>}
-        {asks && screen && (
+        {asks && screen && tasks && <TaskCard view={tasks} ask={screen.ask} press={press} stop={p.stopTask} />}
+        {asks && screen && !tasks && (
           <Ask
             screen={screen}
             press={press}

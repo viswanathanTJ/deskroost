@@ -22,7 +22,8 @@ export type Req =
   | { do: "pictures" }
   | { do: "say"; at: Seat; text: string; pictures: string[] }
   | { do: "press"; at: Seat; key: Key }
-  | { do: "agent"; at: Seat; act: AgentAct; row: number; label: string; total: number };
+  | { do: "agent"; at: Seat; act: AgentAct; row: number; label: string; total: number }
+  | { do: "stop_task"; at: Seat; name: string; newer: number; of: number };
 export type Reply = { is: "page"; data: Page } | { is: "more"; data: More } | { is: "commands"; data: Command[] } | { is: "folders"; data: Recent[] } | { is: "earlier"; data: Earlier[] } | { is: "typed"; data: string[] } | { is: "pictures"; data: string } | { is: "done" };
 export interface Earlier {
   id: string;
@@ -60,10 +61,14 @@ export interface Screen {
   viewing?: string;
   /** Commands that run in the background, the oldest first. */
   tasks?: Task[];
+  /** The PC can stop them. An older one cannot. */
+  stops?: boolean;
 }
 export interface Task {
   id: string;
   name: string;
+  /** As in Claude's own list. Older PCs do not tell. */
+  command?: string;
   since: Millis;
 }
 export interface Status {

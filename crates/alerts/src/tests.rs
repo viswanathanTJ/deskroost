@@ -98,6 +98,7 @@ fn chat(state: ChatState, since: Option<Millis>) -> Chat {
         cwd: "/srv/private-folder".into(),
         state,
         background: false,
+        running: 0,
         state_since: since,
         model: None,
         rss_bytes: 0,

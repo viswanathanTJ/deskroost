@@ -160,6 +160,7 @@
               "pid": 42,
               "profile": "work",
               "rss_bytes": 536870912,
+              "running": 2,
               "state": "unknown",
               "state_since": null
             }
@@ -461,6 +462,7 @@
             "pid": 42,
             "profile": "work",
             "rss_bytes": 536870912,
+            "running": 2,
             "state": "unknown",
             "state_since": null
           }

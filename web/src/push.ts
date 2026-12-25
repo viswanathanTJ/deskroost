@@ -1,7 +1,7 @@
 // Notifications that arrive while DeskRoost is closed, and what a tap on one opens.
 
 import { api } from "./hub";
-import { getState, go, onChange, type Screen, selectPc, showPane, windowsOf } from "./state";
+import { getState, go, onChange, openChat, type Screen, selectPc, showPane, windowsOf } from "./state";
 import { deviceName, screenFor } from "./alertsText";
 
 /** Id of this browser at the hub. Missing: it gets no messages while DeskRoost is closed. */
@@ -96,9 +96,11 @@ function follow() {
     go(screen);
     return;
   }
-  const tree = s.data[pc.id]?.tmux;
-  if (!tree) return;
+  const { tmux: tree, chats } = s.data[pc.id] ?? {};
+  if (!tree || (screen === "chats" && !chats)) return;
   target = null;
+  const chat = screen === "chats" && chats?.find((c) => c.pane === pane)?.id;
+  if (chat) return openChat(chat);
   if (windowsOf(tree).some((w) => w.panes.some((p) => p.id === pane))) showPane(pane);
   else go(screen);
 }

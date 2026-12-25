@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { inRound, isActive, isAside, pickChats, put, seated } from "./chat-order";
+import { inRound, isActive, isAside, nextAtWork, pickChats, put, seated } from "./chat-order";
 import type { Chat } from "./proto";
 
 const NOW = 100 * 3_600_000;
@@ -49,4 +49,12 @@ test("a chat that is left out stays so after /clear and after a resume", () => {
 test("background work keeps a chat among the active ones", () => {
   const c = { state: "idle", state_since: 0 } as Chat;
   expect([isActive(c, 1e9), isActive({ ...c, background: true }, 1e9)]).toEqual([false, true]);
+});
+
+test("a tap goes round the chats at work", () => {
+  const next = (id: string | null, of = all) => nextAtWork(of, id)?.id ?? null;
+  expect(["works", "asks", "asks-long"].map((id) => next(id))).toEqual(["asks", "asks-long", "works"]);
+  // From one that has finished, or that swiping skips.
+  expect([next("done"), next("done-before"), next("elsewhere")]).toEqual(["asks-long", "works", "works"]);
+  expect(next("works", all.slice(0, 2))).toBeNull();
 });

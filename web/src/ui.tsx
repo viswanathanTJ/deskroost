@@ -197,7 +197,7 @@ export function toast(text: string, kind: Toast["kind"] = "") {
   setToasts([...toasts.slice(-2), { id, text, kind }]);
   setTimeout(() => setToasts(toasts.filter((t) => t.id !== id)), kind === "err" ? 6000 : 3000);
 }
-export function Toasts() {
+export function Toasts({ children }: { children?: React.ReactNode }) {
   const all = useSyncExternalStore(
     (l) => {
       toastListeners.add(l);
@@ -207,6 +207,7 @@ export function Toasts() {
   );
   return (
     <div id="toasts" role="status" aria-live="polite">
+      {children}
       {all.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`}>
           {t.text}

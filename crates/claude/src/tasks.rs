@@ -107,10 +107,19 @@ fn find(chat: &Path, id: &str, from: u64, since: Millis) -> io::Result<(u64, Opt
                 text_at(result, "tool_use_id").map(str::to_owned)
             });
             if let Some(call) = call {
-                let name = named(chat, at, &call)?.unwrap_or_else(|| "A command".into());
+                let (name, command) =
+                    named(chat, at, &call)?.unwrap_or_else(|| ("A command".into(), String::new()));
                 let since = text_at(&v, "timestamp").and_then(millis).unwrap_or(0);
                 let id = id.to_owned();
-                return Ok((end, Some(Task { id, name, since })));
+                return Ok((
+                    end,
+                    Some(Task {
+                        id,
+                        name,
+                        command,
+                        since,
+                    }),
+                ));
             }
         }
         let old = serde_json::from_str::<Stamp>(text).is_ok_and(|s| {
@@ -124,8 +133,8 @@ fn find(chat: &Path, id: &str, from: u64, since: Millis) -> io::Result<(u64, Opt
     Ok((end, None))
 }
 
-/// What Claude said the call is for, or the command itself.
-fn named(chat: &Path, before: u64, call: &str) -> io::Result<Option<String>> {
+/// What Claude said the call is for, or the command itself. Then the command.
+fn named(chat: &Path, before: u64, call: &str) -> io::Result<Option<(String, String)>> {
     let mut lines = Backwards::new(File::open(chat)?, before);
     while let Some((at, raw)) = lines.next()? {
         if before - at > BACK {
@@ -147,7 +156,14 @@ fn named(chat: &Path, before: u64, call: &str) -> io::Result<Option<String>> {
             .iter()
             .filter_map(|k| text_at(input, k))
             .find_map(|t| t.lines().map(str::trim).find(|l| !l.is_empty()));
-        return Ok(words.map(|w| w.chars().take(LONGEST).collect()));
+        let command = text_at(input, "command").unwrap_or_default();
+        let command: Vec<&str> = command.split_whitespace().collect();
+        let command = command.join(" ");
+        let mut short: String = command.chars().take(LONGEST).collect();
+        if short.len() < command.len() {
+            short.push('…');
+        }
+        return Ok(words.map(|w| (w.chars().take(LONGEST).collect(), short)));
     }
     Ok(None)
 }
@@ -182,6 +198,8 @@ mod tests {
         assert_eq!(name("b1", 0, 0).as_deref(), Some("Run the tests"));
         assert_eq!(name("b2", 0, 0).as_deref(), Some("npm test"));
         assert_eq!(name("b3", 0, 0), None);
+        let command = find(f.path(), "b1", 0, 0).unwrap().1.unwrap().command;
+        assert_eq!(command, "npm test ls");
         let end = find(f.path(), "b3", 0, 0).unwrap().0;
         assert_eq!(name("b1", end, 0), None, "not read a second time");
         let later = millis("2026-12-24T08:30:00Z").unwrap();

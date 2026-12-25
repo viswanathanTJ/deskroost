@@ -322,7 +322,7 @@ impl AgentBackend for LocalPc {
             other => other,
         };
         let (claude, metrics) = (self.claude.clone(), self.metrics.clone());
-        spawn_blocking(move || {
+        let mut reply = spawn_blocking(move || {
             anyhow::Ok(match req {
                 AgentReq::Tmux
                 | AgentReq::NewWindow { .. }
@@ -358,7 +358,11 @@ impl AgentBackend for LocalPc {
         .map_err(|e| {
             tracing::error!("request failed: {e:#}");
             ApiError::Internal
-        })
+        })?;
+        if let AgentReply::Chats(chats) = &mut reply {
+            talk::count_running(&self.tmux, &self.claude, chats).await;
+        }
+        Ok(reply)
     }
 
     async fn open_pane(&self, pane: PaneId) -> Result<PaneStream, ApiError> {

@@ -1,0 +1,12 @@
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mWait for the second server[0m
+[1m  [0m[38;2;168;168;168mshell[39m
+
+  [1mStatus:   [0mrunning
+  [1mRuntime:  [0m23s
+  [1mCommand:  [0msleep 1202 && echo done
+
+  [1mOutput[0m
+  [38;2;168;168;168mNo output yet[39m
+
+  [38;2;168;168;168m← to go back · x to stop · enter/space to close · esc to close[39m

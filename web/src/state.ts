@@ -1,5 +1,5 @@
 import { type Address, address, chatAddress, fileAddress, folderAddress, readAddress } from "./address";
-import { type ChatOrder, inRound, isAside, pickChats, type Seat } from "./chat-order";
+import { type ChatOrder, inRound, isAside, nextAtWork, pickChats, type Seat } from "./chat-order";
 import { parentOf } from "./files";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
@@ -580,6 +580,15 @@ export function stepChat(by: 1 | -1, instead = false) {
   if (!next?.id) return;
   roundOf(all);
   openChat(next.id, instead);
+}
+/** Past those that have finished. `false`: no other one is at work. */
+export function stepAtWork(): boolean {
+  const all = chatsToStep();
+  const next = nextAtWork(all, state.chat);
+  if (!next?.id) return false;
+  roundOf(all);
+  openChat(next.id, true);
+  return true;
 }
 export function nextWaiting(): boolean {
   if (state.screen === "chats") {

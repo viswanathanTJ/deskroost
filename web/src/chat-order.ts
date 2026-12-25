@@ -57,3 +57,9 @@ export function seated<T>(all: T[], next: T[]): T[] {
 }
 /** Swiping leaves it out. */
 export const isAside = (c: Seat, aside: Seat[]) => aside.some((m) => (m.id !== null && m.id === c.id) || m.pid === c.pid);
+
+/** The next one after `id` that is at work or waits for the user, round and round. `null`: there is no other. */
+export function nextAtWork(all: Chat[], id: string | null): Chat | null {
+  const at = all.findIndex((c) => c.id === id);
+  return [...all.slice(at + 1), ...all.slice(0, Math.max(0, at))].find((c) => c.state === "running" || c.state === "waiting") ?? null;
+}
