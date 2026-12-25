@@ -398,7 +398,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-alerts"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-claude"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "deskroost-proto",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-files"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-hub"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "async-trait",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-metrics"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "deskroost-proto",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-power"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-proto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -563,7 +563,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-screen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -579,7 +579,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-shell"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "deskroost-proto",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-space"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "deskroost-proto",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "deskroost-tmux"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "bytes",
