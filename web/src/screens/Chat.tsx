@@ -1112,7 +1112,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
       end: (why) => {
         mic.current = null;
         setVoice("off");
-        if (why) toast(why);
+        if (why) toast(why, "err");
       },
     });
   };

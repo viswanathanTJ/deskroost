@@ -62,7 +62,7 @@ to send, or `Esc` to take the words back. Typing also stops it, and so does a mi
 The browser turns speech into text on the computer you sit at, so the sound does not leave it. The first time it downloads what it needs for
 your language, the first one in the browser's language settings. With several kinds of English, put the one you speak first.
 
-There is no button when the browser cannot do this by itself. Tested with Chrome 159 on Linux. On a phone, use the microphone of its keyboard.
+There is no button when the browser cannot do this by itself. Tested with Chrome 159 on Linux. Some versions of Brave show the button but never finish the download: use Chrome there. On a phone, use the microphone of its keyboard.
 
 ## Usage limits
 

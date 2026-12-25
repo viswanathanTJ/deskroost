@@ -109,6 +109,23 @@ test("the download comes first, and another English will do", async () => {
   expect(log).toEqual(["[start]", "[download]", "[on]"]);
 });
 
+test("a download that never ends is given up", async () => {
+  Fake.here = "downloadable";
+  const install = Fake.install;
+  Fake.install = () => new Promise<boolean>(() => {});
+  listen([], hears);
+  await vi.advanceTimersByTimeAsync(89_000);
+  expect(log).toEqual(["[start]", "[download]"]);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(log.pop()).toMatch(/download did not finish.*Google Chrome/);
+  vi.stubGlobal("navigator", { language: "en-US", brave: {} });
+  Fake.install = async () => false;
+  listen([], hears);
+  await soon();
+  expect(log.pop()).toMatch(/^end: Brave did not/);
+  Fake.install = install;
+});
+
 test("what goes wrong is said", async () => {
   vi.stubGlobal("navigator", { language: "xx" });
   listen([], hears);

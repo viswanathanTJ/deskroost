@@ -47,6 +47,12 @@ export const hintsFor = (names: (string | null | undefined)[]) => [...new Set([.
 const BOOST = 3;
 
 const QUIET = 60_000;
+/** The download takes about 30 seconds. Some browsers, such as older Brave, offer it and then never answer. */
+const SLOW = 90_000;
+const noDownload = () =>
+  "brave" in navigator
+    ? "Brave did not deliver the speech download. Open DeskRoost in Google Chrome to speak"
+    : "The speech download did not finish. Try again in a few minutes, or open DeskRoost in Google Chrome";
 const WHY: Record<string, string> = {
   "not-allowed": "The microphone is not allowed for this page. Change that with the icon left of the address",
   "service-not-allowed": "This browser does not allow turning speech into text",
@@ -147,9 +153,10 @@ export function listen(hints: string[], on: Hears): Listening {
     if (!best) return end(`This browser cannot turn ${mine} into text on this computer`);
     if (best.is !== "available") {
       on.state("download");
+      quiet = setTimeout(() => end(noDownload()), SLOW);
       const got = await Kind.install({ langs: [best.lang], processLocally: true });
       if (over) return;
-      if (!got) return end("The browser did not get what it needs to understand speech. Try again later");
+      if (!got) return end(noDownload());
     }
     wait();
     round(Kind, best.lang);
