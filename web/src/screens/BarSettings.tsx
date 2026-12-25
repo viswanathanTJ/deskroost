@@ -91,14 +91,10 @@ export function BarSettings() {
               )}
               {i.id === "net" ? (
                 <span className="mut at">never</span>
-              ) : i.id === "temp" ? (
-                <span className="mut at" title="CPU, graphics and Wi-Fi 85 °C, RAM 80 °C, NVMe drive 70 °C, other drives 60 °C, battery 50 °C">
-                  by part
-                </span>
               ) : (
-                <label className="at" title={i.id === "battery" ? "An alert when the battery is in use and has this much or less" : "An alert from this value on"}>
-                  <Limit key={i.at} value={i.at} label={`Alert for ${label}`} onChange={(at) => change(i.id, { at })} />
-                  {i.id === "battery" ? "% left" : "%"}
+                <label className="at" title={i.id === "temp" ? "For the processor. Graphics and Wi-Fi 85 °C, RAM 80 °C, NVMe drive 70 °C, other drives 60 °C, battery 50 °C" : i.id === "battery" ? "An alert when the battery is in use and has this much or less" : "An alert from this value on"}>
+                  <Limit key={i.at} value={i.at} label={`Alert for ${label}, in ${i.id === "temp" ? "°C" : "percent"}`} onChange={(at) => change(i.id, { at })} />
+                  {i.id === "battery" ? "% left" : i.id === "temp" ? "°C" : "%"}
                 </label>
               )}
               <span className="ord">
@@ -181,7 +177,7 @@ function Limit({ value, label, onChange }: { value: number; label: string; onCha
       min={1}
       max={100}
       defaultValue={value}
-      aria-label={`${label}, in percent`}
+      aria-label={label}
       onBlur={(e) => save(e.currentTarget)}
       onKeyDown={(e) => e.key === "Enter" && save(e.currentTarget)}
     />

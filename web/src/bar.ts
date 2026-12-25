@@ -9,7 +9,7 @@ export interface BarItem {
   name: boolean;
   style: "number" | "bar" | "both";
   side: BarSide;
-  /** Percent from which this is a problem. For the battery it is the other way round: this or less. */
+  /** Percent from which this is a problem, or °C of the processor. For the battery it is the other way round: this or less. */
   at: number;
 }
 export interface Bar {
@@ -49,7 +49,7 @@ export const BAR: Bar = {
     item("five", 90, { icon: true }),
     item("week", 90),
     item("disk", 90, { show: false }),
-    item("temp", 0, { show: false }),
+    item("temp", 80, { show: false }),
     item("battery", 15, { show: false }),
   ],
   zone: { show: true, place: "right" },
@@ -64,7 +64,8 @@ export function readBar(kept: Partial<Bar> | undefined): Bar {
     const base = BAR.items.find((b) => b.id === i.id);
     if (!base || seen.has(i.id)) return [];
     seen.add(i.id);
-    return [{ ...base, ...i }];
+    // The temperature had no limit of its own at first, and 0 was kept.
+    return [{ ...base, ...i, at: i.at || base.at }];
   });
   return { ...BAR, ...kept, zone: { ...BAR.zone, ...kept?.zone }, items: [...items, ...BAR.items.filter((b) => !seen.has(b.id))] };
 }

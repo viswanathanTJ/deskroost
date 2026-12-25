@@ -22,9 +22,10 @@ export const drivePercent = fullPercent;
 /** `Processor` is what it says on the parts list, `CPU` what the bar calls it. */
 export const partName = (sensor: string) => (sensor === "Processor" ? "CPU" : sensor.replace(/ \(.*\)|,.*/, ""));
 export function useWarnings(sample: Sample | null, fullAt?: number) {
+  const hotAt = useApp((s) => s.look.bar.items.find((i) => i.id === "temp")?.at);
   const pc = useApp((s) => s.pc);
   const before = useRef<{ pc: string | null; hot: Set<string> }>({ pc: null, hot: new Set() });
-  const hot = tooHot(sample?.temps ?? [], before.current.pc === pc ? before.current.hot : new Set());
+  const hot = tooHot(sample?.temps ?? [], before.current.pc === pc ? before.current.hot : new Set(), hotAt);
   useEffect(() => {
     before.current = { pc, hot: new Set(hot.map((t) => t.name)) };
   });

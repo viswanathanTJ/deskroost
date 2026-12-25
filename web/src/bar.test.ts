@@ -9,6 +9,7 @@ test("a saved bar keeps its order and gets new items at the end", () => {
   expect(bar.items[0]?.show).toBe(false);
   expect(bar.zone).toEqual(BAR.zone);
   expect(readBar(undefined)).toEqual(BAR);
+  expect(readBar({ items: [{ ...of("temp"), at: 0 }] }).items[0]?.at).toBe(80);
 });
 test("moving stays inside the list", () => {
   const ids = (b: typeof BAR) => b.items.map((i) => i.id);

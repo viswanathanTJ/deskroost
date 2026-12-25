@@ -7,9 +7,9 @@ export interface Hot extends SensorSample {
   crit: boolean;
 }
 
-/** Each part has its own idea of hot: a processor at 80 °C is fine, a battery is not. In °C: too hot, and dangerous. */
+/** Each part has its own idea of hot: a processor at 70 °C is fine, a battery is not. In °C: too hot, and dangerous. The first can be chosen for the processor. */
 const HEAT: [RegExp, number, number][] = [
-  [/^Processor/, 85, 95],
+  [/^Processor/, 80, 95],
   [/^Graphics( memory|, hottest)/, 95, 105],
   [/^Graphics/, 85, 95],
   [/^Drive \(NVMe\)/, 70, 80],
@@ -21,11 +21,12 @@ const HEAT: [RegExp, number, number][] = [
 /** It has to cool down by this much, or the sign would come and go all the time. */
 const COOLER = 5;
 
-/** The worst first. `before` has the names that were too hot the last time. */
-export function tooHot(temps: SensorSample[], before: ReadonlySet<string>): Hot[] {
+/** The worst first. `before` has the names that were too hot the last time, `processor` is from when that one is too hot. */
+export function tooHot(temps: SensorSample[], before: ReadonlySet<string>, processor?: number): Hot[] {
   return temps
     .flatMap((t) => {
-      const [, warn, crit] = HEAT.find(([name]) => name.test(t.name)) ?? [null, 85, 95];
+      const [, usual, crit] = HEAT.find(([name]) => name.test(t.name)) ?? [null, 85, 95];
+      const warn = (/^Processor/.test(t.name) && processor) || usual;
       const over = t.value - warn;
       return over >= (before.has(t.name) ? -COOLER : 0) ? [{ ...t, crit: t.value >= crit, over }] : [];
     })
