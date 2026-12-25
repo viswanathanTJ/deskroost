@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { answers, arrived, diffOf, type Item, matching, plain, rowsOf, workText } from "./talk";
+import { answers, arrived, commandAt, diffOf, type Item, matching, plain, rowsOf, withCommand, withSlash, workText } from "./talk";
 
 const items: Item[] = [
   { id: "1", at: 1, kind: "user", text: "go", pictures: 0 },
@@ -52,4 +52,21 @@ test("answers of a question", () => {
 test("commands by the start of their name first", () => {
   const all = ["compact", "pr-review", "review", "x:revise"].map((name) => ({ name, about: "", from: "user" as const }));
   expect(matching(all, "rev").map((c) => c.name)).toEqual(["review", "pr-review", "x:revise"]);
+});
+
+test("a command anywhere in the message", () => {
+  expect(commandAt("/rev", 4)).toEqual({ from: 0, typed: "rev" });
+  expect(commandAt("fix it, then /rev and go", 17)).toEqual({ from: 13, typed: "rev" });
+  expect(commandAt("line\n/", 6)).toEqual({ from: 5, typed: "" });
+  for (const t of ["and/or", "see /etc/fstab", "/review now", "1 / 2", ""]) expect(commandAt(t, t.length)).toBeNull();
+});
+test("what was written stays around a command", () => {
+  expect(withCommand("then /rev and go", 9, "review")).toEqual({ text: "then /review and go", at: 13 });
+  expect(withCommand("fix /this", 5, "review")).toEqual({ text: "fix /review this", at: 12 });
+  expect(withCommand("a /review b", 6, "review")).toEqual({ text: "a /review b", at: 10 });
+  expect(withCommand("/rev", 4, "review")).toEqual({ text: "/review ", at: 8 });
+  expect(withSlash("", 0)).toEqual({ text: "/", at: 1 });
+  expect(withSlash("my words", 8)).toEqual({ text: "my words /", at: 10 });
+  expect(withSlash("my words", 3)).toEqual({ text: "my / words", at: 4 });
+  expect(withSlash("my /re", 6)).toEqual({ text: "my /re", at: 6 });
 });

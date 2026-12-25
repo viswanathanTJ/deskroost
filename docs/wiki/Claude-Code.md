@@ -4,12 +4,16 @@
 
 ## Around a chat
 
-- **Files**: the folder of the chat. A file opens beside the messages.
+- **Files**: the folder of the chat. A file opens beside the messages. The field at the top finds files and folders by name (`Ctrl+;`, then `⇧F`), and opens a path that you paste.
 - **Changes**: what is different from the last commit in git, file by file. DeskRoost only looks: to commit or undo something, ask Claude or use a terminal.
 - **Running agents**, and the list of **all chats**.
 - **Terminal**, below the messages. It is open when a terminal runs beside Claude; else **Terminal** at the bottom opens one in the folder of the chat. It has: the other splits of the same tmux tab, and new terminals. `exit` in the last one closes the panel. A new one is a tmux tab of its own, so it is on the Terminal screen too. Splits keep their size, so that Claude's does not get smaller.
 
 The icons at the edge open files, changes, agents and chats in the side bar. The icon of what is shown closes it again, and only the icons stay. The last icon moves them to the other side. The terminal goes below all of it. The three buttons at the top right show and hide the side bar, the terminal and the file.
+
+**Paths and commands in a message.** A path in a code mark, such as `docs/plan.md` or `~/Documents/`, opens with a click: a file beside
+the messages, a folder on the Disk screen. When it is written shorter than it is, DeskRoost looks for it in the folder of the chat. Boxes
+with code or a command have a button that copies all of it, without the `$`: point at the box, or tap it on a phone.
 
 **Going through chats on a phone.** Swipe left over a chat for the next one, right for the one before, or tap `2/5 ›` at the
 top. The list of chats has these choices, and swiping follows them:
@@ -48,6 +52,9 @@ chat in the list while the order is **As the tabs**, to put it elsewhere: the wi
 To go on with a chat from any folder, type part of its name in the same field: `desk` finds `desk-voice` and `desk-brag`. The name is the
 one from `/rename`, else the title Claude gave it, else your last message. `Enter` opens it when it still runs, or resumes it in its own
 folder. Chats come before folders, so press `↓` for a folder of the same name. A PC with an older DeskRoost finds only chats that run.
+
+`/` lists commands and skills, also in the middle of a message: there it lists skills, as Claude's own commands only work at the start. The one
+you choose is put at the cursor, and the rest of the message stays. The **/** button does the same.
 
 `↑` in an empty message box brings back what you wrote before.
 

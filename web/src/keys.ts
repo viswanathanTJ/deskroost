@@ -614,6 +614,11 @@ const RUN: Record<Does, (n: number, way: Way) => void> = {
   left: toggleLeft,
   other_side: otherSide,
   files: () => toLeft("files"),
+  find_file: () => {
+    if (getState().phone) showPart("files");
+    else setLeft("files");
+    later(".wfind input");
+  },
   changes: () => toLeft("changes"),
   doc: showDoc,
   next_doc: () => stepDoc(1),

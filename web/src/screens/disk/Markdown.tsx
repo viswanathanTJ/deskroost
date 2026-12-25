@@ -7,6 +7,10 @@ export interface Links {
   picture(src: string): string | null;
   /** Follows a link to another file. */
   open(href: string): void;
+  /** What a press on this code does, when it is a path. */
+  path?(code: string): (() => void) | null;
+  /** Puts something around a box of code. */
+  box?(text: string, box: ReactNode): ReactNode;
 }
 
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?: +|$)/;
@@ -36,6 +40,7 @@ export function Markdown({ text, links }: { text: string; links: Links }) {
     return `md-${slug}${n ? `-${n}` : ""}`;
   };
   const say = (s: string) => inline(s, links, defined);
+  const boxed = (text: string, box: ReactNode) => links.box?.(text, box) ?? box;
 
   function blocks(lines: string[], top = false): ReactNode[] {
     const out: ReactNode[] = [];
@@ -60,11 +65,8 @@ export function Markdown({ text, links }: { text: string; links: Links }) {
         const from = ++i;
         while (i < lines.length && !close.test(lines[i] ?? "")) i++;
         const cut = indent(line);
-        add(
-          <pre>
-            <code>{lines.slice(from, i++).map((l) => l.slice(Math.min(cut, indent(l)))).join("\n")}</code>
-          </pre>,
-        );
+        const code = lines.slice(from, i++).map((l) => l.slice(Math.min(cut, indent(l)))).join("\n");
+        add(boxed(code, <pre><code>{code}</code></pre>));
         continue;
       }
       const heading = HEADING.exec(line);
@@ -91,7 +93,8 @@ export function Markdown({ text, links }: { text: string; links: Links }) {
       if (/^ {4}/.test(line)) {
         const from = i;
         while (i < lines.length && (/^ {4}/.test(lines[i] ?? "") || !lines[i]?.trim())) i++;
-        add(<pre>{lines.slice(from, i).map((l) => l.slice(4)).join("\n").trimEnd()}</pre>);
+        const code = lines.slice(from, i).map((l) => l.slice(4)).join("\n").trimEnd();
+        add(boxed(code, <pre>{code}</pre>));
         continue;
       }
       if (line.includes("|") && lines[i + 1]?.includes("-") && COLUMNS.test(lines[i + 1] ?? "")) {
@@ -259,10 +262,15 @@ function inline(text: string, links: Links, defined: Map<string, string>): React
     at = m.index + m[0].length;
     const attribute = (name: string) => new RegExp(`\\b${name} *= *["']?([^"'\\s>]+(?:[^"'>]*(?=["']))?)`, "i").exec(g.img ?? "")?.[1];
     const to = g.href ?? (g.ref === undefined ? undefined : defined.get((g.ref || g.label || "").toLowerCase()));
-    if (g.code !== undefined) out.push(<code key={n}>{g.code.replace(/\n/g, " ").replace(/^ (.*\S.*) $/, "$1")}</code>);
+    if (g.code !== undefined) {
+      const code = g.code.replace(/\n/g, " ").replace(/^ (.*\S.*) $/, "$1");
+      const go = links.path?.(code);
+      const shown = <code key={n}>{code}</code>;
+      out.push(go ? <a key={n} className="mdpath" href={code} title="Open" onClick={(e) => (e.preventDefault(), go())}>{shown}</a> : shown);
+    }
     else if (g.plain) out.push(g.plain);
     else if (g.src) out.push(picture(g.src, g.alt ?? "", undefined, n));
-    else if (g.label) out.push(to ? link(to, say(g.label), n) : m[0]);
+    else if (g.label) out.push(to ? link(to, inline(g.label, { ...links, path: () => null }, defined), n) : m[0]);
     else if (g.auto ?? g.bare) out.push(link(g.auto ?? g.bare ?? "", g.auto ?? g.bare, n));
     else if (g.bold ?? g.bold2) out.push(<strong key={n}>{say(g.bold ?? g.bold2 ?? "")}</strong>);
     else if (g.it ?? g.it2) out.push(<em key={n}>{say(g.it ?? g.it2 ?? "")}</em>);

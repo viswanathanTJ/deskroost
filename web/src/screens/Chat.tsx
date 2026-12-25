@@ -5,14 +5,17 @@ import { flushSync } from "react-dom";
 import { followChat } from "../docks";
 import { ChatFind } from "./ChatFind";
 import { later, NARROW } from "../focus";
-import { hideDoc, openDoc } from "../docs";
-import { copyText } from "../files-api";
+import { hideDoc } from "../docs";
+import { copied, CopyBox, copyBox } from "../CopyBox";
+import { openPath } from "../open-path";
+import { pathOf } from "../paths";
 import { moveTab, inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, chatsToStep, getState, go, holdRound, hub, openChat, openFile, seatChats, selectPc, setAside, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, chatsToStep, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
+  commandAt,
   diffOf,
   type Item,
   type Key,
@@ -21,7 +24,9 @@ import {
   type Row,
   arrived,
   rowsOf,
+  withCommand,
   withoutMarks,
+  withSlash,
   type Screen,
   type Seat,
   type AgentAct,
@@ -650,19 +655,28 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     },
     [pc, seat],
   );
+  const from = (live ?? known)?.cwd ?? "/";
   const links = useMemo<Links>(
     () => ({
       // Only addresses of this app may be loaded.
       picture: () => null,
       open: (href) => {
-        const path = decodeURI(href.replace(/[:#].*$/, ""));
-        const from = known?.cwd ?? "/";
-        const file = path.startsWith("/") ? path : `${from}/${path.replace(/^\.\//, "")}`;
-        if (getState().phone) openFile(file);
-        else openDoc(file, "file");
+        const path = href.replace(/[:#].*$/, "");
+        let plain = path;
+        try {
+          plain = decodeURI(path);
+        } catch {
+          // A name with a bare percent sign.
+        }
+        if (plain) void openPath(pc, from, plain);
       },
+      path: (code) => {
+        const path = pathOf(code);
+        return path === null ? null : () => void openPath(pc, from, path);
+      },
+      box: copyBox,
     }),
-    [known?.cwd],
+    [pc, from],
   );
   const asks = !!screen?.ask.length && !!seat;
   const status = live ? screen?.status : null;
@@ -845,9 +859,6 @@ const Chevron = () => (
     ❯
   </span>
 );
-const copied = async (text: string) => {
-  if (await copyText(text)) toast("Copied", "ok");
-};
 
 /** A link that shows other words than its address says where it goes, so the address can be copied. */
 function WithLinks({ children }: { children: ReactNode }) {
@@ -926,10 +937,12 @@ function Done({ step }: { step: Step }) {
         <StepBody step={step} />
       ) : (
         (command || failed) && (
-          <pre className="tout">
-            {command && <span className="cmd ell">$ {command.replace(/\s*\n\s*/g, " ")}</span>}
-            {failed && <span className="c-red">{said.split("\n").slice(-ERROR_LINES).join("\n")}</span>}
-          </pre>
+          <CopyBox text={command || said}>
+            <pre className="tout">
+              {command && <span className="cmd ell">$ {command.replace(/\s*\n\s*/g, " ")}</span>}
+              {failed && <span className="c-red">{said.split("\n").slice(-ERROR_LINES).join("\n")}</span>}
+            </pre>
+          </CopyBox>
         )
       )}
     </div>
@@ -960,9 +973,11 @@ function Running({ step }: { step: Step }) {
         <small className="mut">{duration(Math.max(0, Date.now() - step.at))}</small>
       </div>
       {command && (
-        <pre className={all ? "" : "short"} onClick={() => !getSelection()?.toString() && setAll(!all)} title={all ? "Click for less" : "Click for the whole command"}>
-          $ {command}
-        </pre>
+        <CopyBox text={command}>
+          <pre className={all ? "" : "short"} onClick={() => !getSelection()?.toString() && setAll(!all)} title={all ? "Click for less" : "Click for the whole command"}>
+            $ {command}
+          </pre>
+        </CopyBox>
       )}
     </div>
   );
@@ -996,14 +1011,14 @@ function StepBody({ step }: { step: Step }) {
         ))}
       </pre>
     ));
-  } else if (name === "Write") asked = <pre>{text(input.content)}</pre>;
-  else if (name === "Bash") asked = <pre>$ {text(input.command)}</pre>;
-  else if (name && name !== "Read") asked = <pre>{JSON.stringify(input, null, 2)}</pre>;
+  } else if (name === "Write") asked = copyBox(text(input.content), <pre>{text(input.content)}</pre>);
+  else if (name === "Bash") asked = copyBox(text(input.command), <pre>$ {text(input.command)}</pre>);
+  else if (name && name !== "Read") asked = copyBox(JSON.stringify(input, null, 2), <pre>{JSON.stringify(input, null, 2)}</pre>);
   const said = result && (!edits.length || result.error) ? result.text : "";
   return (
     <div className="tbody">
       {asked}
-      {said && <pre className={result?.error ? "c-red" : ""}>{said}</pre>}
+      {said && copyBox(said, <pre className={result?.error ? "c-red" : ""}>{said}</pre>)}
     </div>
   );
 }
@@ -1019,6 +1034,13 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
   const area = useRef<HTMLTextAreaElement>(null);
   const [at, setAt] = useState(0);
   const [shut, setShut] = useState(false);
+  /** Where the cursor is, for a command in the middle of the text. */
+  const [caret, setCaret] = useState(p.draft.length);
+  const placed = useRef(p.draft.length);
+  const move = (to: number) => {
+    placed.current = to;
+    setCaret(to);
+  };
   const [own, setOwn] = useState<Command[]>(COMMANDS.get(`${pc} ${cwd}`) ?? []);
   const given = useRef(p.draft);
   const key = `${pc} ${id}`;
@@ -1066,6 +1088,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     if (p.draft !== given.current) {
       mic.current?.drop();
       setText(p.draft);
+      move(p.draft.length);
     }
     given.current = p.draft;
   }, [p.draft]);
@@ -1089,9 +1112,17 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     given.current = next;
     past.current = null;
     setText(next);
+    move(next.length);
     setShut(false);
     setAt(0);
     p.keep(next);
+  };
+  /** At once, so that the cursor is never seen at the end first. */
+  const put = (next: { text: string; at: number }) => {
+    flushSync(() => change(next.text));
+    area.current?.focus();
+    area.current?.setSelectionRange(next.at, next.at);
+    move(next.at);
   };
   const speak = () => {
     const el = area.current;
@@ -1139,8 +1170,13 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     if (!phone && !asks && (on === document.body || (opened.current && !on?.closest(".tside")))) area.current?.focus();
     opened.current = false;
   }, [phone, asks]);
-  const typed = /^\/(\S*)$/.exec(text)?.[1];
+  const command = commandAt(text, caret);
+  const typed = command?.typed;
   const wanted = typed !== undefined;
+  /** Claude runs its own commands only at the start of a message. Skills also work inside it. */
+  const first = command?.from === 0;
+  /** Nothing else is written, so it can run at once. */
+  const alone = first && !text.slice(caret).trim();
   useEffect(() => {
     const place = `${pc} ${cwd}`;
     if (!wanted || COMMANDS.has(place)) return;
@@ -1156,8 +1192,8 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
   const found = useMemo(() => {
     if (typed === undefined) return [];
     const names = new Set(own.map((c) => c.name));
-    return matching([...BUILT_IN.filter((c) => !names.has(c.name)), ...own], typed).slice(0, 60);
-  }, [typed, own]);
+    return matching([...(first ? BUILT_IN.filter((c) => !names.has(c.name)) : []), ...own], typed).slice(0, 60);
+  }, [typed, own, first]);
   const menu = !shut && found.length > 0;
   const send = (what = text) => {
     if (asks || (!what.trim() && !pictures.length)) return;
@@ -1175,8 +1211,8 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
   /** Tab only completes, so that something can be added. */
   const take = (c: Command | undefined, run: boolean) => {
     if (!c) return;
-    if (run) send(`/${c.name}`);
-    else change(`/${c.name} `);
+    if (!run || !alone) return put(withCommand(text, caret, c.name));
+    send(`/${c.name}`);
     area.current?.focus();
   };
   const busy = live?.state === "running";
@@ -1191,7 +1227,8 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     if (menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) return does(() => setAt((at + (e.key === "ArrowDown" ? 1 : -1) + found.length) % found.length));
     if (menu && e.key === "Tab" && !e.shiftKey) return does(() => take(found[at], false));
     // What only resembles the name is taken when it was chosen, or another command would run.
-    if (menu && e.key === "Enter" && !e.shiftKey && (at > 0 || found[at]?.name.toLowerCase().startsWith((typed ?? "").toLowerCase()))) return does(() => take(found[at], true));
+    // A name inside a message that is already complete lets Enter send.
+    if (menu && e.key === "Enter" && !e.shiftKey && (alone || at > 0 || found[at]?.name !== typed) && (at > 0 || found[at]?.name.toLowerCase().startsWith((typed ?? "").toLowerCase()))) return does(() => take(found[at], true));
     if (menu && e.key === "Escape") return does(() => setShut(true));
     // Still as it was brought back, or nothing written: the arrows go through earlier messages.
     if (!e.shiftKey && ((e.key === "ArrowUp" && (!text || past.current)) || (e.key === "ArrowDown" && past.current))) return does(() => void recall(e.key === "ArrowUp" ? 1 : -1));
@@ -1256,7 +1293,14 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
         value={text}
         aria-label="Message to Claude"
         placeholder={p.agent ? `Message ${p.agent.name}: ${p.agent.what}` : asks ? "Answer above first" : phone ? "Message Claude" : "Message Claude. / for commands, Shift+Enter for a new line"}
-        onChange={(e) => change(e.target.value)}
+        onChange={(e) => (change(e.target.value), move(e.target.selectionStart))}
+        onSelect={(e) => {
+          const to = e.currentTarget.selectionStart;
+          if (to === placed.current) return;
+          move(to);
+          // Only typing brings the commands up, or the arrows could not go past one.
+          setShut(true);
+        }}
         onKeyDown={keys}
         enterKeyHint="enter"
         aria-expanded={menu}
@@ -1278,7 +1322,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
             area.current?.focus();
           }}
         />
-        <button className="btn ghost" title="Commands and skills" aria-label="Commands and skills" onClick={() => (change("/"), area.current?.focus())}>
+        <button className="btn ghost" title="Commands and skills" aria-label="Commands and skills" onClick={() => put(withSlash(text, area.current?.selectionStart ?? text.length))}>
           <b className="mono">/</b>
         </button>
         <ModeButton screen={p.screen} press={press} disabled={asks} />

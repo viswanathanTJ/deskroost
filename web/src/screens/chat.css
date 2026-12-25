@@ -75,8 +75,9 @@ html.phone .tacts{top:auto;bottom:0;height:min(100%,36px);background:var(--s3);p
 html.phone .tsteps button{min-height:40px}
 .tstep b,.tnow b{font-weight:600;flex:none;margin-right:7px} .tstep .mono{color:var(--fg2)}
 .tnow{display:grid;gap:4px;grid-template-columns:minmax(0,1fr)} .tnow>div:first-child{display:flex} .tnow>div:first-child .tbullet{margin-right:10px} .tnow small{flex:none;font-variant-numeric:tabular-nums}
-.tnow>pre,.tbody{margin-left:5px;padding:1px 0 1px 14px;border-left:2px solid var(--bd2)} .tnow>pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg2);cursor:pointer} .tnow>pre.tout{cursor:auto}
-.tnow>pre.short{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden} .tout .cmd{display:block;color:var(--mut)}
+html .tnow .ccopy{display:grid;min-height:0;top:-2px;right:0;width:26px;height:22px} html .tbody .ccopy{display:grid;min-height:0;top:5px;right:5px;width:26px;height:26px} html.phone .tsteps .ccopy{min-height:0}
+.tnow>.cbox,.tbody{margin-left:5px;padding:1px 0 1px 14px;border-left:2px solid var(--bd2)} .tnow>.cbox>pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg2);cursor:pointer} .tnow>.cbox>pre.tout{cursor:auto}
+.tnow>.cbox>pre.short{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden} .tout .cmd{display:block;color:var(--mut)}
 .tbody{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin-top:4px}
 .twork{display:grid;grid-template-columns:20px minmax(0,1fr)} .twhat{color:var(--red);font-weight:550}
 .ttasks{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px} .ttasks li{display:flex;gap:9px;align-items:baseline;color:var(--fg2)} .ttasks li>span{flex:none;width:15px;height:15px;border:1.5px solid var(--ctl);border-radius:4px;font-size:11px;line-height:13px;text-align:center;align-self:center} .ttasks .now{color:var(--fg);font-weight:600} .ttasks .now>span{border-color:var(--blue)} .ttasks .done{color:var(--mut);text-decoration:line-through} .ttasks .done>span{background:var(--green);border-color:var(--green);color:var(--on)}
@@ -108,7 +109,7 @@ html.phone .thead{padding:0 4px;gap:0} html.phone .thead h1{font-size:var(--fs);
 html.phone .tmsgs{padding:10px 6px;gap:10px;font-size:var(--fs);line-height:1.5}
 html.phone .tfoot{padding:0 8px 4px;gap:2px}
 html.phone .tbox textarea{padding:8px 12px 0;line-height:1.4} html.phone .ttools{padding:0 4px 4px;gap:0} html.phone .ttools .btn,html.phone .tctx{height:38px} html.phone .ttools .btn.icon{width:44px}
-html.phone .tsteps{gap:0} html.phone .tnow{gap:2px} html.phone .tnow>pre,html.phone .tbody{margin-bottom:6px} html.phone .tmoreof svg.ic{width:12px;height:12px} html.phone .tsec svg.ic,html.phone .tgroup svg.ic{width:14px;height:14px}
+html.phone .tsteps{gap:0} html.phone .tnow{gap:2px} html.phone .tnow>.cbox,html.phone .tbody{margin-bottom:6px} html.phone .tmoreof svg.ic{width:12px;height:12px} html.phone .tsec svg.ic,html.phone .tgroup svg.ic{width:14px;height:14px}
 /* What runs beside the chat. */
 .tduo{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0} .tupper{position:relative;flex:1;display:flex;min-width:0;min-height:0} .tside{flex:none}
 .tmid{position:relative;flex:1;display:flex;min-width:0;min-height:0;container-type:inline-size} .tmid .tconv{flex:1}
@@ -167,3 +168,7 @@ html.phone .thead .tnext{padding:0 6px;gap:2px;min-width:44px}
 .tlrow,.tlrow>button{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 .tuse{display:flex;align-items:center;min-width:0;height:32px;color:var(--mut);font-size:12px} .tuse>button{height:32px;color:inherit;font-size:inherit} .tuse>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:14px;padding:0 6px;overflow:hidden;white-space:nowrap;text-align:left} .tuse .pmet{gap:6px;padding:0 6px} .tuse .pmet svg{height:18px;width:auto}
 .tuse1{display:inline-flex;gap:5px;font-variant-numeric:tabular-nums} .tuse1 b{color:var(--fg2);font-weight:600} .tuse1 b.c-red{color:var(--red)} .tuse1 b.c-amber{color:var(--amber)} @media (max-width:350px){.tuse>button:first-child{gap:8px}}
+.wfind{margin:0 8px 6px;height:32px;padding:0 9px} .wfind svg.ic{flex:none;width:14px;height:14px} html.phone .wfind{height:44px}
+/* The time would lie over the button. */
+html .tturn:has(.cbox:hover,.cbox:focus-within) .tacts{opacity:0;pointer-events:none}
+.wfind input:focus-visible{outline:none} .wfind .btn{flex:none;width:24px;min-width:24px;height:24px;margin-right:-4px} html.phone .wfind .btn{width:44px;min-width:44px;height:42px;margin-right:-9px}

@@ -138,7 +138,8 @@ export function Part({ side, name, children }: { side: SideState; name: string; 
       {!side.beside && <div className="tsidescrim" onClick={close} />}
       <aside className="tside" aria-label={name} style={{ width: side.look.width }}
         onKeyDownCapture={(e) => {
-          if (e.key !== "Escape") return;
+          // A search field with text in it is emptied first.
+          if (e.key !== "Escape" || (e.target as HTMLElement).dataset.clears) return;
           e.preventDefault();
           e.stopPropagation();
           if (!side.beside) close();

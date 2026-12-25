@@ -135,6 +135,8 @@ export interface State {
   /** Agents and background commands of the chat in view, and files that changed in its folder. */
   running: number;
   changed: number;
+  /** What the files of a chat are searched for, and in which folder. */
+  seek: { pc: PcId; cwd: string; text: string } | null;
   /** Files that are open beside a chat, by PC and chat. */
   docs: Record<string, Docs>;
   /** The terminals below a chat, in the same way. */
@@ -213,6 +215,7 @@ let state: State = {
   left: read<{ left: Left }>("deskroost-left", { left: "chats" }).left,
   running: 0,
   changed: 0,
+  seek: null,
   docs: {},
   docks: {},
   lefts: {},

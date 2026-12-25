@@ -123,6 +123,11 @@ dialog.fview{position:fixed;inset:0;margin:0;width:100vw;max-width:100vw;height:
 .md code{font-family:var(--mono);font-size:.9em;background:var(--s2);padding:.15em .35em;border-radius:5px}
 .md pre{font-family:var(--mono);font-size:.9em;background:var(--s1);border:1px solid var(--bd);border-radius:8px;padding:12px 14px;overflow:auto;line-height:1.5}
 .md pre code{background:none;padding:0;font-size:1em}
+.md .mdpath{text-decoration:none} .mdpath code{color:var(--blue)} .mdpath:hover code{text-decoration:underline;text-underline-offset:2px}
+.cbox{position:relative;min-width:0} .md .cbox{margin:0 0 1em} .md .cbox.cbox>pre{margin:0}
+.ccopy{position:absolute;z-index:1;top:6px;right:6px;width:30px;height:30px;display:grid;place-items:center;border-radius:7px;background:var(--s3);color:var(--fg);opacity:0;transition:opacity var(--t1)} .ccopy svg.ic{width:15px;height:15px} .ccopy::after{content:"";position:absolute;inset:-7px}
+.cbox:hover>.ccopy,.cbox:focus-within>.ccopy{opacity:1} .ccopy:hover{background:var(--blue);color:var(--on)}
+html.phone .ccopy{pointer-events:none} html.phone .cbox:hover>.ccopy,html.phone .cbox:focus-within>.ccopy{pointer-events:auto}
 .md blockquote{border-left:3px solid var(--bd2);padding-left:1em;color:var(--fg2)}
 .md hr{border:0;border-top:1px solid var(--bd2);margin:1.8em 0}
 .mdtable{overflow-x:auto}.mdtable table{border-collapse:collapse}.mdtable :is(td,th){border:1px solid var(--bd2);padding:6px 12px;text-align:left}.mdtable th{background:var(--s1)}

@@ -1,5 +1,6 @@
 // One file in the whole window. It has an address of its own, so it can be bookmarked and sent.
 
+import { copyBox } from "../../CopyBox";
 import { useLoad } from "../again";
 import { Painted } from "../Painted";
 import { type ReactNode, useEffect, useState } from "react";
@@ -146,6 +147,7 @@ export function FileBody({ pc, path, source, again, open }: { pc: string; path: 
             links={{
               // Pictures from other sites would tell them that you read this.
               picture: (src) => (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src) ? null : rawAddress(pc, resolve(parentOf(path), src))),
+              box: copyBox,
               open: (href) => {
                 if (!href.startsWith("#")) return open(resolve(parentOf(path), href));
                 document.getElementById(`md-${decode(href.slice(1)).toLowerCase()}`)?.scrollIntoView();

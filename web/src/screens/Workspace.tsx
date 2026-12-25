@@ -7,10 +7,12 @@ import { later, tellClaude, toBox } from "../focus";
 import { useKept, useLoad } from "./again";
 import { Title } from "./Side";
 import { Pieces } from "./Painted";
-import { type Entry, join, nameOf, parentOf, shown, sorted } from "../files";
+import { type Entry, join, nameOf, parentOf, shown, sorted, tidy } from "../files";
 import { ask, sentence } from "../files-api";
+import { findNames, openPath } from "../open-path";
+import { fitting } from "../paths";
 import { type Change, type Diff, type Line, linesOf, MARK, type State } from "../git";
-import { hub, openFile, showPane, useApp, usePcData, windowsOf } from "../state";
+import { hub, openFile, setState, showPane, useApp, usePcData, windowsOf } from "../state";
 import { Icon, Segments, shortPath } from "../ui";
 import { addDocked, claudesIn, dockedIn, madeFor, setDock, dockOf, shownIn } from "../docks";
 import { closeTab } from "./ending";
@@ -179,6 +181,19 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
   useEffect(() => {
     if (at !== null && !tree.current?.querySelector(`[data-path="${CSS.escape(at)}"]`)) setAt(null);
   });
+  const text = useApp((s) => (s.seek?.pc === pc && s.seek.cwd === cwd ? s.seek.text : ""));
+  const searched = !!text.trim();
+  const found = useFound(pc, cwd, text.trim());
+  const { hits } = found;
+  /** Back to the tree, open down to this folder. */
+  const unfold = (path: string) => {
+    const next = new Set(open);
+    for (let p = path; p !== cwd && p !== "/"; p = parentOf(p)) next.add(p);
+    UNFOLDED.set(key, next);
+    setOpen(next);
+    setState({ seek: null });
+    later(`.wrows [data-path="${CSS.escape(path)}"]`);
+  };
   const { git, look } = view;
   const marks = useMemo(() => new Map(changesOf(git).map((c) => [full(git, c), c])), [git]);
   /** Folders with a change somewhere below. */
@@ -199,8 +214,9 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
           void look();
         }}
       />
+      <FindFile pc={pc} cwd={cwd} text={text} hits={hits} then={then} unfold={unfold} />
       <div className="tfill">
-      <div
+      {searched ? <Hits cwd={cwd} text={text} found={found} now={now} then={then} unfold={unfold} /> : <div
         className="wrows"
         role="tree"
         ref={tree}
@@ -222,8 +238,130 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
         }
       >
         <Level pc={pc} folder={cwd} depth={0} open={open} toggle={toggle} marks={marks} touched={touched} now={now} at={at} then={then} fresh={`${again} ${names}`} />
+      </div>}
       </div>
+    </>
+  );
+}
+
+interface FoundNames {
+  hits: Entry[];
+  done: boolean;
+  cut: boolean;
+  problem: string;
+}
+const NOTHING: FoundNames = { hits: [], done: false, cut: false, problem: "" };
+/** Nobody reads more rows than these. */
+const MOST_HITS = 200;
+/** Typing goes on for a moment before the PC is asked. */
+const TYPED = 200;
+/** A path from the top or from home is opened and not looked for. */
+const isWhole = (text: string) => /^(~|\/|file:)/.test(text);
+/** What to look for: a path without `./` and what is too much. */
+const wantedIn = (text: string) => (isWhole(text) ? "" : tidy(text).slice(1));
+
+/** Looks below `cwd` for names, again with each change of the text. */
+function useFound(pc: string, cwd: string, text: string): FoundNames {
+  const [found, setFound] = useState(NOTHING);
+  const want = wantedIn(text);
+  // The PC compares names. The folders of a path are compared here.
+  const name = nameOf(want);
+  useEffect(() => {
+    setFound(NOTHING);
+    if (!name) return;
+    let on = true;
+    const timer = window.setTimeout(() => {
+      findNames(pc, cwd, name, (hits, done, cut) => setFound({ hits, done, cut, problem: "" }), () => on).catch((e: unknown) => on && setFound((f) => ({ ...f, done: true, problem: sentence(e) })));
+    }, TYPED);
+    return () => {
+      on = false;
+      clearTimeout(timer);
+    };
+  }, [pc, cwd, name]);
+  return useMemo(() => ({ ...found, hits: want ? fitting(found.hits, want) : [] }), [found, want]);
+}
+function FindFile({ pc, cwd, text, hits, then, unfold }: { pc: string; cwd: string; text: string; hits: Entry[]; then?(): void; unfold(path: string): void }) {
+  const set = (text: string) => setState({ seek: text ? { pc, cwd, text } : null });
+  const whole = async (path: string) => {
+    if (!(await openPath(pc, cwd, path))) return;
+    set("");
+    then?.();
+  };
+  return (
+    <form
+      className="field wfind"
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const first = hits[0];
+        if (isWhole(text.trim())) void whole(text.trim());
+        else if (first) take(cwd, first, unfold, then);
+      }}
+    >
+      <Icon name="search" />
+      <input
+        aria-label="Find a file, or paste a path"
+        placeholder="Find a file or paste a path"
+        value={text}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        data-clears={text || undefined}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => set(e.target.value)}
+        onPaste={(e) => {
+          const path = e.clipboardData.getData("text/plain").trim();
+          // A whole path needs no further key.
+          if (text || !isWhole(path) || path.includes("\n")) return;
+          e.preventDefault();
+          set(path);
+          void whole(path);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && text) set("");
+          else if (e.key === "ArrowDown") e.currentTarget.closest("form")?.parentElement?.querySelector<HTMLElement>(".wrows [data-row]:not(:disabled)")?.focus();
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      />
+      {text && (
+        <button type="button" className="btn ghost icon" aria-label="Clear the search" title="Clear (Esc)" onClick={(e) => (e.currentTarget.form?.querySelector("input")?.focus(), set(""))}>
+          <Icon name="x" />
+        </button>
+      )}
+    </form>
+  );
+}
+/** A file opens, and a folder is shown among the others. */
+function take(cwd: string, e: Entry, unfold: (path: string) => void, then?: () => void) {
+  const path = join(cwd, e.name);
+  if (e.kind === "folder") return unfold(path);
+  openDoc(path, "file");
+  then?.();
+}
+function Hits({ cwd, text, found, now, then, unfold }: { cwd: string; text: string; found: FoundNames; now: string | undefined; then?(): void; unfold(path: string): void }) {
+  const { hits, done, cut, problem } = found;
+  if (isWhole(text)) return <p className="tnote">Enter opens this path.</p>;
+  if (problem) return <p className="tnote">{problem}</p>;
+  return (
+    <>
+      <div className="wrows" role="group" aria-label="Found files" onKeyDown={(e) => rowKeys(e)}>
+        {hits.slice(0, MOST_HITS).map((e, i) => {
+          const path = join(cwd, e.name);
+          return (
+            <button key={e.name} className="wrow" data-row={i} disabled={e.kind === "broken" || e.kind === "other"} aria-current={path === now || undefined} title={shown(e.name)} onClick={() => take(cwd, e, unfold, then)}>
+              <Icon name={e.kind === "folder" ? "folder" : "file"} />
+              <span className="ell">{shown(nameOf(e.name))}</span>
+              <small className="ell grow">{e.name.includes("/") ? shown(parentOf(e.name)) : ""}</small>
+            </button>
+          );
+        })}
       </div>
+      <p className="tnote" role="status">
+        {!done ? "Searching…" : !hits.length ? "No file or folder here has this name." : cut || hits.length > MOST_HITS ? "There are more. Type more of the name." : ""}
+      </p>
     </>
   );
 }

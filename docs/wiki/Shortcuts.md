@@ -53,7 +53,7 @@ DeskRoost does not read key bindings from your tmux config. `Ctrl+A` goes to the
 | `W`, `N`, `+` | Between a chat and its terminal, choose what to open, new tab or chat |
 | `!`, `:` | Next chat that waits for you, commands |
 
-On the Chats screen also: `F` files, `G` changes in git, `E` running agents, `L` list of chats, `B` side bar, `H` terminal below, `S` a new one,
+On the Chats screen also: `F` files, `⇧F` finds a file, `G` changes in git, `E` running agents, `L` list of chats, `B` side bar, `H` terminal below, `S` a new one,
 `V` file beside the chat, `X` closes that file, `Z` makes it larger, `@` mentions it to Claude, `I` message box, `Q` stops Claude.
 With the keyboard in the terminal below, `X` and `Z` are for that one, and so are the keys for splits, such as `Ctrl+O` and `Ctrl+Shift+W`.
 

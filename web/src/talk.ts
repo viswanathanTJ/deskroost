@@ -340,6 +340,29 @@ export const BUILT_IN: Command[] = (
   ] as const
 ).map(([name, about]) => ({ name, about, from: "claude" }));
 
+/** The command that is being typed at the cursor: where its `/` is, and the letters up to the cursor. A path such as `/etc/fstab` is none. */
+export function commandAt(text: string, caret: number): { from: number; typed: string } | null {
+  const typed = /(?:^|\s)\/([^\s/]*)$/.exec(text.slice(0, caret))?.[1];
+  return typed === undefined ? null : { from: caret - typed.length - 1, typed };
+}
+/** The text with the whole name there, and where the cursor goes. What was written around it stays. */
+export function withCommand(text: string, caret: number, name: string): { text: string; at: number } {
+  const now = commandAt(text, caret);
+  if (!now) return { text, at: caret };
+  const rest = text.slice(caret);
+  // The cursor was in the middle of this very name.
+  const more = /^\S*/.exec(rest)?.[0] ?? "";
+  const after = more && name.startsWith(now.typed + more) ? rest.slice(more.length) : rest;
+  return { text: `${text.slice(0, now.from)}/${name}${/^\s/.test(after) ? "" : " "}${after}`, at: now.from + name.length + 2 };
+}
+/** A `/` at the cursor, as a word of its own. */
+export function withSlash(text: string, caret: number): { text: string; at: number } {
+  if (commandAt(text, caret)) return { text, at: caret };
+  const [before, after] = [text.slice(0, caret), text.slice(caret)];
+  const start = before + (before && !/\s$/.test(before) ? " /" : "/");
+  return { text: start + (/^\S/.test(after) ? " " : "") + after, at: start.length };
+}
+
 /** Names that start with the words come first. */
 export function matching(all: Command[], typed: string): Command[] {
   const t = typed.toLowerCase();

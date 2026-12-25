@@ -21,6 +21,7 @@ export type Does =
   | "move_left"
   | "move_right"
   | "files"
+  | "find_file"
   | "changes"
   | "doc"
   | "next_doc"
@@ -79,6 +80,7 @@ export const TABLE: KeyRow[] = [
   { keys: ["!"], group: "Go to", does: "waiting", what: all("Next chat that waits for you") },
   { keys: ["i"], group: "Go to", does: "write", what: { chat: "Message box" } },
   { keys: ["f"], group: "Go to", does: "files", what: { chat: "Files" } },
+  { keys: ["F"], group: "Go to", does: "find_file", what: { chat: "Find a file" } },
   { keys: ["g"], group: "Go to", does: "changes", what: { chat: "Changes in git" } },
   { keys: ["e"], group: "Go to", does: "running", what: { chat: "Running agents" } },
   { keys: ["h"], group: "Go to", does: "dock", what: { chat: "Terminal below. In it: closes the panel" } },

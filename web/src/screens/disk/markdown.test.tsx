@@ -41,3 +41,9 @@ test("links between files", () => {
   expect(resolve("/", "../../a")).toBe("/a");
   expect([kindOf("/a.d/README.MD"), kindOf("/b.d/Makefile"), kindOf("/x.html"), kindOf("/.pdf")]).toEqual(["markdown", "text", "page", "pdf"]);
 });
+test("a path in code opens, but not inside a link", () => {
+  const more = { ...links, path: (c: string) => (c.includes("/") ? () => {} : null), box: (t: string, b: React.ReactNode) => <div title={t}>{b}</div> };
+  const out = renderToStaticMarkup(<Markdown text={"`a/b.md` `npm test` [`c/d.md`](c/d.md)\n\n```sh\nls\n```"} links={more} />);
+  expect(out).toContain('<a class="mdpath" href="a/b.md" title="Open"><code>a/b.md</code></a> <code>npm test</code> <a href="c/d.md"><code>c/d.md</code></a>');
+  expect(out).toContain('<div title="ls"><pre><code>ls</code></pre></div>');
+});
