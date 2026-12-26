@@ -11,6 +11,9 @@ pub enum Trust {
     Page,
     /// Browsers show no PDF inside a sandbox. Their viewer runs no script of the hub's address.
     Pdf,
+    /// Opened alone, a browser asks for a video once more from the page it makes around it. In a
+    /// sandbox that page has no login, so it would never play. No scripts either.
+    Media,
     /// No scripts at all.
     Still,
 }
@@ -23,9 +26,13 @@ impl Trust {
                  allow-popups-to-escape-sandbox; frame-ancestors 'self'"
             }
             Self::Pdf => "frame-ancestors 'self'",
+            Self::Media => {
+                "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; \
+                 frame-ancestors 'self'"
+            }
             Self::Still => {
                 "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; \
-                 media-src 'self'; sandbox; frame-ancestors 'self'"
+                 sandbox; frame-ancestors 'self'"
             }
         })
     }
@@ -35,6 +42,7 @@ impl Trust {
 pub fn kind(name: &str) -> Option<(&'static str, Trust)> {
     let ending = name.rsplit_once('.')?.1.to_ascii_lowercase();
     let still = |t| Some((t, Trust::Still));
+    let media = |t| Some((t, Trust::Media));
     match ending.as_str() {
         "html" | "htm" => Some(("text/html; charset=utf-8", Trust::Page)),
         "pdf" => Some(("application/pdf", Trust::Pdf)),
@@ -46,16 +54,16 @@ pub fn kind(name: &str) -> Option<(&'static str, Trust)> {
         "bmp" => still("image/bmp"),
         "ico" => still("image/x-icon"),
         "svg" => still("image/svg+xml"),
-        "mp4" | "m4v" => still("video/mp4"),
-        "webm" => still("video/webm"),
-        "ogv" => still("video/ogg"),
-        "mov" => still("video/quicktime"),
-        "mkv" => still("video/x-matroska"),
-        "mp3" => still("audio/mpeg"),
-        "m4a" => still("audio/mp4"),
-        "ogg" | "oga" | "opus" => still("audio/ogg"),
-        "wav" => still("audio/wav"),
-        "flac" => still("audio/flac"),
+        "mp4" | "m4v" => media("video/mp4"),
+        "webm" => media("video/webm"),
+        "ogv" => media("video/ogg"),
+        "mov" => media("video/quicktime"),
+        "mkv" => media("video/x-matroska"),
+        "mp3" => media("audio/mpeg"),
+        "m4a" => media("audio/mp4"),
+        "ogg" | "oga" | "opus" => media("audio/ogg"),
+        "wav" => media("audio/wav"),
+        "flac" => media("audio/flac"),
         _ => None,
     }
 }

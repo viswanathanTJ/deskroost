@@ -1140,6 +1140,13 @@ async fn a_file_has_an_address_to_look_at_it() {
     assert_eq!(kind, "image/svg+xml");
     assert!(policy.contains("sandbox;") && !policy.contains("allow-scripts"));
 
+    // In a sandbox it would play inside the app, but not in a tab of its own.
+    pc.write("clip.mp4", "x");
+    let (_, (kind, policy, _), _) = get("clip.mp4", None).await;
+    assert_eq!(kind, "video/mp4");
+    assert!(!policy.contains("sandbox") && policy.contains("media-src 'self'"));
+    assert!(policy.starts_with("default-src 'none';") && !policy.contains("script"));
+
     pc.write("Makefile", "all: x");
     let (status, (kind, _, range), body) = get("Makefile", Some("bytes=5-")).await;
     assert_eq!(
