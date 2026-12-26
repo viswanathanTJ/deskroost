@@ -610,10 +610,37 @@ fn between<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     Some(inner.trim())
 }
 
+/// Claude Code puts `<pasted_content id="11b5">` and `</pasted_content id="11b5">` around a longer
+/// text that was pasted, which is also how DeskRoost writes. The user never sees them there.
+fn without_paste_marks(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("<pasted_content id=\"") {
+        let (before, from) = rest.split_at(at);
+        let pasted = from.split_once('>').and_then(|(open, inner)| {
+            // The id is made up for each paste, so the same words inside it end nothing.
+            let close = format!("</{}>", open.strip_prefix('<')?);
+            inner.split_once(close.as_str())
+        });
+        let Some((pasted, after)) = pasted else {
+            break;
+        };
+        out.push_str(before);
+        let pasted = pasted.strip_prefix('\n').unwrap_or(pasted);
+        out.push_str(pasted.strip_suffix('\n').unwrap_or(pasted));
+        rest = after;
+    }
+    out.push_str(rest);
+    out.trim().to_owned()
+}
+
 /// What stands in the place of a message, which is not always one.
 fn said(text: &str, pictures: u32, origin: Option<&str>) -> Option<What> {
     let text = text.trim();
-    let user = |text: String| Some(What::User { text, pictures });
+    let user = |text: String| {
+        let text = without_paste_marks(&text);
+        Some(What::User { text, pictures })
+    };
     if let Some(name) = between(text, "command-name") {
         let args = between(text, "command-args").unwrap_or_default();
         return user(format!("{name} {args}").trim().to_owned());
@@ -1322,6 +1349,30 @@ mod tests {
         };
         assert!(input["command"].as_str().unwrap().len() < 6100);
         assert_eq!(words(&items[1..]), ["= done", "> also this"]);
+    }
+
+    #[test]
+    fn marks_around_pasted_text_are_left_out() {
+        let of = |text: &str| match said(text, 0, Some("human")) {
+            Some(What::User { text, .. }) => text,
+            other => panic!("{other:?}"),
+        };
+        let paste = |id: &str, text: &str| {
+            format!("<pasted_content id=\"{id}\">\n{text}\n</pasted_content id=\"{id}\">")
+        };
+        assert_eq!(of(&format!("\n\n{}\n", paste("11b5", "a\n\nb"))), "a\n\nb");
+        let two = format!("look: {}\n and {} ok?", paste("1", "x"), paste("2", "y"));
+        assert_eq!(of(&two), "look: x\n and y ok?");
+        // A pasted text may hold such marks itself.
+        let inner = paste("77", "deep");
+        assert_eq!(of(&paste("88", &inner)), inner);
+        let open = "why does <pasted_content id=\"3\"> stand here?";
+        assert_eq!(of(open), open);
+        let command = format!(
+            "<command-name>/go</command-name><command-args>{}</command-args>",
+            paste("5", "now")
+        );
+        assert_eq!(of(&command), "/go now");
     }
 
     #[test]

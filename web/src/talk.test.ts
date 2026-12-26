@@ -29,6 +29,8 @@ test("sent messages are found, joined ones too", () => {
   expect(arrived(["one", "two"], "twoone").sort()).toEqual([0, 1]);
   expect(arrived(["yes"], "yes, but not now")).toEqual([]);
   expect(arrived(["look"], "[Image #3] look")).toEqual([0]);
+  const long = "adb port 44173. take the latest\nscreenshots, those pages are too tight";
+  expect(arrived(["yes", long], `\n\n<pasted_content id="11b5">\n${long}\n</pasted_content id="11b5">\n`)).toEqual([1]);
 });
 
 test("a change shows only the lines that differ", () => {

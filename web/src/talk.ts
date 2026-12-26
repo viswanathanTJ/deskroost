@@ -151,18 +151,22 @@ function same(a: Row, b: Row): boolean {
 
 /** Claude Code puts these where a picture was pasted. */
 export const withoutMarks = (s: string) => s.replace(/\[Image #\d+\] ?/g, "").trim();
+/** Shorter ones can be a part of another message by chance. */
+const LONG = 20;
 /** Which of the sent messages this one is. Claude Code joins some that wait, in any order. */
 export function arrived(sent: string[], message: string): number[] {
   const bare = (s: string) => withoutMarks(s).replace(/\s+/g, "");
   const texts = sent.map(bare);
-  let rest = bare(message);
+  const whole = bare(message);
+  let rest = whole;
   const one = texts.indexOf(rest);
   if (one >= 0) return [one];
   const found: number[] = [];
   while (rest) {
     const n = texts.findIndex((t, i) => t && !found.includes(i) && (rest.startsWith(t) || rest.endsWith(t)));
     const t = texts[n];
-    if (!t) return [];
+    // Claude Code may put something around them. Else they would wait here for ever.
+    if (!t) return texts.flatMap((s, i) => (s.length >= LONG && whole.includes(s) ? [i] : []));
     found.push(n);
     rest = rest.startsWith(t) ? rest.slice(t.length) : rest.slice(0, -t.length);
   }
