@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { endingIn, fitting, pathOf, toCopy } from "./paths";
+import { endingIn, fitting, pathOf, toCopy, pathBehind } from "./paths";
 
 test("paths in a message", () => {
   for (const p of ["docs/superpowers/specs/2026-12-25-portfolio-design.md", "~/Documents/Bank Statements/Investments/history/", "/etc/fstab", "/opt/my app/x.conf", "web/src/screens", "web/", "./run.sh", "../other", "README.md", "Dockerfile", "~/.ssh/config", ".claude/settings.json"])
@@ -23,4 +23,8 @@ test("found names", () => {
   expect(fitting(hits, "src/chat").map((e) => e.name)).toEqual(["src/Chat.tsx"]);
   expect(endingIn(of("web/src/a.ts", "web/src/ba.ts", "node_modules/p/src/a.ts"), "src/a.ts")).toEqual(of("web/src/a.ts"));
   expect(endingIn(of("node_modules/p/a.ts"), "a.ts")).toEqual(of("node_modules/p/a.ts"));
+});
+
+test("the path behind a link", () => {
+  expect(["src/a%20b.ts#L4", "src/a.ts:12", "100%.md", "#top"].map(pathBehind)).toEqual(["src/a b.ts", "src/a.ts", "100%.md", ""]);
 });

@@ -7,8 +7,8 @@ import { ChatFind } from "./ChatFind";
 import { later, NARROW } from "../focus";
 import { hideDoc } from "../docs";
 import { copied, CopyBox, copyBox } from "../CopyBox";
-import { openPath } from "../open-path";
-import { pathOf } from "../paths";
+import { addressIn, openPath } from "../open-path";
+import { pathBehind, pathOf } from "../paths";
 import { moveTab, inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
 import { chatsInOrder, chatsToStep, chatTabs, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepAtWork, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
@@ -690,20 +690,15 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     () => ({
       // Only addresses of this app may be loaded.
       picture: () => null,
-      open: (href) => {
-        const path = href.replace(/[:#].*$/, "");
-        let plain = path;
-        try {
-          plain = decodeURI(path);
-        } catch {
-          // A name with a bare percent sign.
-        }
-        if (plain) void openPath(pc, from, plain);
+      open: (href, tab) => {
+        const path = pathBehind(href);
+        if (path) void openPath(pc, from, path, tab);
       },
       path: (code) => {
         const path = pathOf(code);
-        return path === null ? null : () => void openPath(pc, from, path);
+        return path === null ? null : (tab) => void openPath(pc, from, path, tab);
       },
+      address: (to) => addressIn(pc, from, pathBehind(to)),
       box: copyBox,
     }),
     [pc, from],

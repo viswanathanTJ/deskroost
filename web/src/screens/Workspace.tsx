@@ -9,7 +9,7 @@ import { Title } from "./Side";
 import { Pieces } from "./Painted";
 import { type Entry, join, nameOf, parentOf, shown, sorted, tidy } from "../files";
 import { ask, sentence } from "../files-api";
-import { findNames, openPath } from "../open-path";
+import { findNames, openPath, tabAddress } from "../open-path";
 import { fitting } from "../paths";
 import { type Change, type Diff, type Line, linesOf, MARK, type State } from "../git";
 import { hub, openFile, setState, showPane, useApp, usePcData, windowsOf } from "../state";
@@ -531,9 +531,14 @@ export function Beside({ pc, chat, cwd, view }: { pc: string; chat: string; cwd:
         </button>
         )}
         {change?.what !== "deleted" && (
-          <button className="btn ghost icon" aria-label="Open in the whole window" title="Open in the whole window" onClick={() => openFile(path)}>
-            <Icon name="full" />
-          </button>
+          <>
+            <button className="btn ghost icon" aria-label="Open in the whole window" title="Open in the whole window" onClick={() => openFile(path)}>
+              <Icon name="full" />
+            </button>
+            <a className="btn ghost icon" aria-label="Open in a new tab" title="Open in a new tab" href={tabAddress(pc, path)} target="_blank" rel="noopener">
+              <Icon name="newtab" />
+            </a>
+          </>
         )}
       </div>
       <div className="fvbody">

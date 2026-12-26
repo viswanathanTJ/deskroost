@@ -22,6 +22,17 @@ export function pathOf(code: string): string | null {
   return !last || /\.\w{1,10}$/.test(last) || /^\.{1,2}$/.test(parts[0] ?? "") || parts.length > 2 ? t : null;
 }
 
+/** The path a link leads to, without the line behind it. */
+export function pathBehind(href: string): string {
+  const path = href.replace(/[:#].*$/, "");
+  try {
+    return decodeURI(path);
+  } catch {
+    // A name with a bare percent sign.
+    return path;
+  }
+}
+
 /** What a box with code gives to the clipboard: commands without the `$` in front of them. */
 export function toCopy(code: string): string {
   const lines = code.split("\n").filter((l) => l.trim());

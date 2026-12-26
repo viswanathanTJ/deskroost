@@ -16,6 +16,14 @@ export function kindOf(path: string): Kind {
   return "text";
 }
 
+/** The next width of a picture that is `width` wide. `null`: as wide as it fits, which is also the smallest. */
+export function zoomed(width: number, by: number | "fit" | "real", fit: number, real: number): number | null {
+  if (by === "fit") return null;
+  const next = by !== "real" ? width * by : real > fit * 1.2 ? real : fit * 2.5;
+  const most = Math.max(fit * 8, real * 4, 512);
+  return next <= fit * 1.01 ? null : Math.min(next, most);
+}
+
 /** Where a link inside a file leads: `../a%20b.png#top` from `/x/y` is `/x/a b.png`. */
 export function resolve(folder: string, link: string): string {
   let plain = link.replace(/[?#].*$/, "");

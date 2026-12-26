@@ -1,14 +1,16 @@
 // Markdown as page elements. HTML inside it is never put on the page: only its text is shown.
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type MouseEvent, type ReactNode } from "react";
 
 export interface Links {
   /** The address of a picture, or `null` when it may not be loaded. */
   picture(src: string): string | null;
   /** Follows a link to another file. */
-  open(href: string): void;
+  open(href: string, tab: boolean): void;
   /** What a press on this code does, when it is a path. */
-  path?(code: string): (() => void) | null;
+  path?(code: string): ((tab: boolean) => void) | null;
+  /** The address of such a file, for the menu of the browser. */
+  address?(to: string): string;
   /** Puts something around a box of code. */
   box?(text: string, box: ReactNode): ReactNode;
 }
@@ -224,6 +226,19 @@ const INLINE = new RegExp(
 const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: "\u00a0", copy: "©", mdash: "—", ndash: "–", hellip: "…" };
 const plain = (s: string) => s.replace(/&(\w+);/g, (all, name: string) => ENTITY[name] ?? all);
 
+/** With Ctrl, Cmd or the middle button in a new tab, as everywhere else. */
+const follow = (go: (tab: boolean) => void) => ({
+  onClick: (e: MouseEvent) => {
+    e.preventDefault();
+    go(e.ctrlKey || e.metaKey || e.shiftKey);
+  },
+  onAuxClick: (e: MouseEvent) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    go(true);
+  },
+});
+
 function inline(text: string, links: Links, defined: Map<string, string>): ReactNode[] {
   const out: ReactNode[] = [];
   const say = (s: string) => inline(s, links, defined);
@@ -238,14 +253,7 @@ function inline(text: string, links: Links, defined: Map<string, string>): React
     // Any other scheme, such as `javascript:`, stays text.
     if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) return <Fragment key={n}>{words}</Fragment>;
     return (
-      <a
-        key={n}
-        href={href}
-        onClick={(e) => {
-          e.preventDefault();
-          links.open(href);
-        }}
-      >
+      <a key={n} href={links.address?.(href) ?? href} {...follow((tab) => links.open(href, tab))}>
         {words}
       </a>
     );
@@ -266,7 +274,7 @@ function inline(text: string, links: Links, defined: Map<string, string>): React
       const code = g.code.replace(/\n/g, " ").replace(/^ (.*\S.*) $/, "$1");
       const go = links.path?.(code);
       const shown = <code key={n}>{code}</code>;
-      out.push(go ? <a key={n} className="mdpath" href={code} title="Open" onClick={(e) => (e.preventDefault(), go())}>{shown}</a> : shown);
+      out.push(go ? <a key={n} className="mdpath" href={links.address?.(code) ?? code} title="Open (with Ctrl in a new tab)" {...follow(go)}>{shown}</a> : shown);
     }
     else if (g.plain) out.push(g.plain);
     else if (g.src) out.push(picture(g.src, g.alt ?? "", undefined, n));

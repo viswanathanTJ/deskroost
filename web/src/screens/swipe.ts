@@ -16,7 +16,7 @@ let came: Way | null = null;
 function needsIt(from: EventTarget | null, root: HTMLElement): boolean {
   if (!(from instanceof Element)) return true;
   const field = from.closest<HTMLInputElement>("input,textarea,select");
-  if (field?.value || from.closest("[role=dialog]")) return true;
+  if (field?.value || from.closest("[role=dialog],[data-zoomed]")) return true;
   for (let el: Element | null = from; el && el !== root; el = el.parentElement)
     if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
   return false;

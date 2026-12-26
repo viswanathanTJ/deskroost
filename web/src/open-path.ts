@@ -1,12 +1,13 @@
 // Opens what a path in a chat names, and finds it when it is written shorter than it is.
 
-import { folderAddress } from "./address";
+import { fileAddress, folderAddress, rawAddress } from "./address";
 import { openDoc } from "./docs";
 import { type Entry, pathIn, parentOf, nameOf, shown, tidy } from "./files";
 import { ask, listAll, sentence } from "./files-api";
 import { RequestFailed } from "./hub";
 import { endingIn } from "./paths";
 import type { PcId } from "./proto";
+import { kindOf } from "./screens/disk/preview";
 import { getState, openFile, setLeft, setState } from "./state";
 import { shortPath, toast } from "./ui";
 
@@ -42,16 +43,34 @@ export function findFile(pc: PcId, cwd: string, text: string) {
   else setLeft("files");
 }
 
+const nameOfPc = (pc: PcId) => getState().pcs.find((p) => p.id === pc)?.name ?? "";
+/** What a new tab shows: only the file when the browser can show that kind itself, else its page here. */
+export const tabAddress = (pc: PcId, path: string) => (["markdown", "text"].includes(kindOf(path)) ? fileAddress(nameOfPc(pc), path) : rawAddress(pc, path));
+/** False when the browser does not allow it. */
+export function newTab(address: string): boolean {
+  const tab = window.open(address, "_blank");
+  // A page among the files must not reach this one.
+  if (tab) tab.opener = null;
+  return !!tab;
+}
+/** The address of a path in a chat. It may be a folder, and the Disk screen opens both. */
+export function addressIn(pc: PcId, cwd: string, text: string): string {
+  const home = /^\/(?:home\/[^/]+|root)(?=\/|$)/.exec(cwd)?.[0] ?? null;
+  return folderAddress(nameOfPc(pc), pathIn(text, cwd, home) ?? tidy(`${cwd}/${text}`));
+}
+
 /** Somebody waits for it, so it does not look through a whole disk. */
 const LONGEST = 5_000;
 /** A file opens beside the chat, a folder on the Disk screen. A path that is not there is looked for below `cwd`. */
-export async function openPath(pc: PcId, cwd: string, text: string): Promise<boolean> {
+export async function openPath(pc: PcId, cwd: string, text: string, tab = false): Promise<boolean> {
   // Another chat or screen may be in view by the time the PC has answered.
   const { chat, screen } = getState();
   const here = () => getState().pc === pc && getState().chat === chat && getState().screen === screen;
   const show = (path: string, kind: Entry["kind"]) => {
     if (!here()) return false;
-    if (kind === "folder") location.hash = folderAddress(getState().pcs.find((p) => p.id === pc)?.name ?? "", path);
+    const folder = folderAddress(nameOfPc(pc), path);
+    if (tab && (kind === "folder" || kind === "file") && newTab(kind === "folder" ? folder : tabAddress(pc, path))) return true;
+    if (kind === "folder") location.hash = folder;
     else if (kind !== "file") toast(`${shown(nameOf(path))} cannot be shown`, "err");
     else if (getState().phone) openFile(path);
     else openDoc(path, "file");

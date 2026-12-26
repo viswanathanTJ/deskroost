@@ -106,7 +106,11 @@ dialog.fview{position:fixed;inset:0;margin:0;width:100vw;max-width:100vw;height:
 .fvname{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
 .fvbody{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .fvbody>iframe{width:100%;height:100%;border:0;background:#fff;color-scheme:light}
-.fvbody>img,.fvbody>video{max-width:100%;max-height:100%;object-fit:contain}
+.fvbody>video{max-width:100%;max-height:100%;object-fit:contain}
+.pic{position:relative;width:100%;height:100%;min-width:0}
+.picbox{width:100%;height:100%;display:flex;overflow:auto;overscroll-behavior:contain;touch-action:none;user-select:none;outline-offset:-2px} .picbox[data-zoomed]{cursor:grab} .picbox[data-zoomed]:active{cursor:grabbing}
+.picbox img{margin:auto;flex:none;max-width:100%;max-height:100%;-webkit-touch-callout:none}
+.picbar{position:absolute;right:16px;bottom:16px;display:flex;background:var(--s2);border:1px solid var(--bd2);border-radius:var(--r);box-shadow:var(--shadow)} .picbar .num{min-width:64px;padding:0 6px}
 .fvbody>audio{width:min(560px,90%)}
 .fvtext{width:100%;height:100%;overflow:auto;outline-offset:-2px}
 .fvsource{margin:0;padding:16px 20px 40px;font:var(--fs2)/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}

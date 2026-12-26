@@ -7,9 +7,11 @@ import { type ReactNode, useEffect, useState } from "react";
 import { rawAddress } from "../../address";
 import { nameOf, parentOf, shown } from "../../files";
 import { copyLink, download, sentence } from "../../files-api";
+import { newTab, tabAddress } from "../../open-path";
 import { closeFile, openFile, useApp, useCurrentPc } from "../../state";
 import { bytes, Dialog, Icon, Segments, toast } from "../../ui";
 import { Markdown } from "./Markdown";
+import { Picture } from "./Picture";
 import { kindOf, resolve } from "./preview";
 
 /** Longer texts are cut, so that a huge log does not stop the browser. */
@@ -86,7 +88,7 @@ export function FileView({ path }: { path: string }) {
           <Icon name="down" />
         </button>
         <a className="btn ghost icon" aria-label="Open only the file in a new tab" title="Only the file, in a new tab" href={raw} target="_blank" rel="noopener">
-          <Icon name="full" />
+          <Icon name="newtab" />
         </a>
       </div>
       <div className="fvbody">
@@ -148,8 +150,10 @@ export function FileBody({ pc, path, source, again, open }: { pc: string; path: 
               // Pictures from other sites would tell them that you read this.
               picture: (src) => (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src) ? null : rawAddress(pc, resolve(parentOf(path), src))),
               box: copyBox,
-              open: (href) => {
-                if (!href.startsWith("#")) return open(resolve(parentOf(path), href));
+              address: (href) => (href.startsWith("#") ? href : tabAddress(pc, resolve(parentOf(path), href))),
+              open: (href, tab) => {
+                const to = resolve(parentOf(path), href);
+                if (!href.startsWith("#")) return tab && newTab(tabAddress(pc, to)) ? undefined : open(to);
                 document.getElementById(`md-${decode(href.slice(1)).toLowerCase()}`)?.scrollIntoView();
               },
             }}
@@ -171,7 +175,7 @@ export function FileBody({ pc, path, source, again, open }: { pc: string; path: 
 function Media({ kind, raw, name, failed }: { kind: string; raw: string; name: string; failed(): void }) {
   // The hub also locks the page in, however it is opened. See `Trust::Page` in the files crate.
   if (kind === "page") return <iframe title={name} src={raw} sandbox="allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox" />;
-  if (kind === "image") return <img src={raw} alt={name} onError={failed} />;
+  if (kind === "image") return <Picture src={raw} name={name} failed={failed} />;
   if (kind === "video") return <video src={raw} controls autoPlay playsInline onError={failed} />;
   if (kind === "audio") return <audio src={raw} controls autoPlay onError={failed} />;
   if (navigator.pdfViewerEnabled) return <iframe title={name} src={raw} />;

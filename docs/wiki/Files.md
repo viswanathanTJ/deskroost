@@ -24,6 +24,14 @@ So `https://pc.example.ts.net/#/fedora/disk/home/you/notes.md` opens that file. 
 
 **Copy link** and **Copy path** are in the menu of each file and folder, and under **More folder actions** for the open one.
 
+## Look closely at a picture
+
+In a picture, also in the one beside a chat, turn the mouse wheel or move two fingers apart to enlarge it, and drag to move
+it. A double click or double tap shows its real size, and once more fits it again. The buttons in the corner and `+`, `-` and
+`0` do the same. The arrow out of a box at the top opens the file in a new tab of the browser.
+
+A link to a file in a chat opens beside the chat, and with Ctrl (Cmd on a Mac) or the middle button in a new tab.
+
 ## Find what fills a drive
 
 **Disk → Analyze** shows a folder as boxes and as a list, largest first. Choose a file or folder and press **Delete…** (or
