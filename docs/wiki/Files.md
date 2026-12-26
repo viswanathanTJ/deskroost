@@ -28,7 +28,8 @@ So `https://pc.example.ts.net/#/fedora/disk/home/you/notes.md` opens that file. 
 
 In a picture, also in the one beside a chat, turn the mouse wheel or move two fingers apart to enlarge it, and drag to move
 it. A double click or double tap shows its real size, and once more fits it again. The buttons in the corner and `+`, `-` and
-`0` do the same. The arrow out of a box at the top opens the file in a new tab of the browser.
+`0` do the same. The arrow out of a box at the top opens the file in a new tab of the browser. The cross-hair beside it shows the file among
+the others: in the files of the chat when it is below its folder, else on the Disk screen.
 
 A link to a file in a chat opens beside the chat, and with Ctrl (Cmd on a Mac) or the middle button in a new tab.
 

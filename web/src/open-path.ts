@@ -2,9 +2,10 @@
 
 import { fileAddress, folderAddress, rawAddress } from "./address";
 import { openDoc } from "./docs";
-import { type Entry, pathIn, parentOf, nameOf, shown, tidy } from "./files";
+import { type Entry, isIn, pathIn, parentOf, nameOf, shown, tidy } from "./files";
 import { ask, listAll, sentence } from "./files-api";
 import { RequestFailed } from "./hub";
+import { newTab } from "./new-tab";
 import { endingIn } from "./paths";
 import type { PcId } from "./proto";
 import { kindOf } from "./screens/disk/preview";
@@ -46,17 +47,21 @@ export function findFile(pc: PcId, cwd: string, text: string) {
 const nameOfPc = (pc: PcId) => getState().pcs.find((p) => p.id === pc)?.name ?? "";
 /** What a new tab shows: only the file when the browser can show that kind itself, else its page here. */
 export const tabAddress = (pc: PcId, path: string) => (["markdown", "text"].includes(kindOf(path)) ? fileAddress(nameOfPc(pc), path) : rawAddress(pc, path));
-/** False when the browser does not allow it. */
-export function newTab(address: string): boolean {
-  const tab = window.open(address, "_blank");
-  // A page among the files must not reach this one.
-  if (tab) tab.opener = null;
-  return !!tab;
-}
 /** The address of a path in a chat. It may be a folder, and the Disk screen opens both. */
 export function addressIn(pc: PcId, cwd: string, text: string): string {
   const home = /^\/(?:home\/[^/]+|root)(?=\/|$)/.exec(cwd)?.[0] ?? null;
   return folderAddress(nameOfPc(pc), pathIn(text, cwd, home) ?? tidy(`${cwd}/${text}`));
+}
+
+/** Marks a file among the others: beside the chat when it is below its folder, else on the Disk screen. */
+export function locate(pc: PcId, cwd: string | null, path: string) {
+  setState({ locate: { pc, path } });
+  if (cwd === null || path === cwd || !isIn(path, cwd)) location.hash = folderAddress(nameOfPc(pc), parentOf(path));
+  else {
+    setState({ seek: null });
+    if (getState().phone) dispatchEvent(new CustomEvent("deskroost-part", { detail: "files" }));
+    else setLeft("files");
+  }
 }
 
 /** Somebody waits for it, so it does not look through a whole disk. */

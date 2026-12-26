@@ -7,9 +7,10 @@ import { later, tellClaude, toBox } from "../focus";
 import { useKept, useLoad } from "./again";
 import { Title } from "./Side";
 import { Pieces } from "./Painted";
-import { type Entry, join, nameOf, parentOf, shown, sorted, tidy } from "../files";
+import { type Entry, isIn, join, nameOf, parentOf, shown, sorted, tidy } from "../files";
 import { ask, sentence } from "../files-api";
-import { findNames, openPath, tabAddress } from "../open-path";
+import { inTab } from "../new-tab";
+import { findNames, locate, openPath, tabAddress } from "../open-path";
 import { fitting } from "../paths";
 import { type Change, type Diff, type Line, linesOf, MARK, type State } from "../git";
 import { hub, openFile, setState, showPane, useApp, usePcData, windowsOf } from "../state";
@@ -186,14 +187,20 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
   const found = useFound(pc, cwd, text.trim());
   const { hits } = found;
   /** Back to the tree, open down to this folder. */
-  const unfold = (path: string) => {
+  const unfold = (path: string, mark = path) => {
     const next = new Set(open);
     for (let p = path; p !== cwd && p !== "/"; p = parentOf(p)) next.add(p);
     UNFOLDED.set(key, next);
     setOpen(next);
     setState({ seek: null });
-    later(`.wrows [data-path="${CSS.escape(path)}"]`);
+    later(`.wrows [data-path="${CSS.escape(mark)}"]`);
   };
+  const wanted = useApp((s) => (s.locate?.pc === pc && isIn(s.locate.path, cwd) ? s.locate.path : null));
+  useEffect(() => {
+    if (wanted === null) return;
+    setState({ locate: null });
+    unfold(parentOf(wanted), wanted);
+  }, [wanted]);
   const { git, look } = view;
   const marks = useMemo(() => new Map(changesOf(git).map((c) => [full(git, c), c])), [git]);
   /** Folders with a change somewhere below. */
@@ -525,6 +532,11 @@ export function Beside({ pc, chat, cwd, view }: { pc: string; chat: string; cwd:
         <button className="btn ghost icon" data-does="mention" aria-label="Mention in the message" title="Mention in the message (Ctrl+; then @)" onClick={() => tellClaude(path, cwd)}>
           <Icon name="talk" />
         </button>
+        {change?.what !== "deleted" && (
+          <button className="btn ghost icon" aria-label={isIn(path, cwd) ? "Show among the files" : "Show on the Disk screen"} title={isIn(path, cwd) ? "Show among the files of this chat" : "Show in its folder on the Disk screen"} onClick={() => locate(pc, cwd, path)}>
+            <Icon name="locate" />
+          </button>
+        )}
         {!phone && (
         <button className="btn ghost icon" data-does="grow" aria-label={docs.large ? "Beside the chat" : "Over the chat"} aria-pressed={docs.large} title="Over the chat, and back (Ctrl+; then Z)" onClick={growDoc}>
           <Icon name="zoom" />
@@ -535,7 +547,7 @@ export function Beside({ pc, chat, cwd, view }: { pc: string; chat: string; cwd:
             <button className="btn ghost icon" aria-label="Open in the whole window" title="Open in the whole window" onClick={() => openFile(path)}>
               <Icon name="full" />
             </button>
-            <a className="btn ghost icon" aria-label="Open in a new tab" title="Open in a new tab" href={tabAddress(pc, path)} target="_blank" rel="noopener">
+            <a className="btn ghost icon" aria-label="Open in a new tab" title="Open in a new tab" href={tabAddress(pc, path)} target="_blank" rel="noopener" onClick={inTab}>
               <Icon name="newtab" />
             </a>
           </>

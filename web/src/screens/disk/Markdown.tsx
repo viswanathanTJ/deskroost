@@ -1,6 +1,7 @@
 // Markdown as page elements. HTML inside it is never put on the page: only its text is shown.
 
 import { Fragment, type MouseEvent, type ReactNode } from "react";
+import { inTab } from "../../new-tab";
 
 export interface Links {
   /** The address of a picture, or `null` when it may not be loaded. */
@@ -245,7 +246,7 @@ function inline(text: string, links: Links, defined: Map<string, string>): React
   const link = (href: string, words: ReactNode, n: number) => {
     if (/^(https?|mailto):/i.test(href)) {
       return (
-        <a key={n} href={href} target="_blank" rel="noopener noreferrer">
+        <a key={n} href={href} target="_blank" rel="noopener noreferrer" onClick={inTab}>
           {words}
         </a>
       );

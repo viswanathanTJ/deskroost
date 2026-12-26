@@ -138,6 +138,8 @@ export interface State {
   changed: number;
   /** What the files of a chat are searched for, and in which folder. */
   seek: { pc: PcId; cwd: string; text: string } | null;
+  /** The file to mark in the list of its folder, as soon as that is drawn. */
+  locate: { pc: PcId; path: string } | null;
   /** Files that are open beside a chat, by PC and chat. */
   docs: Record<string, Docs>;
   /** The terminals below a chat, in the same way. */
@@ -217,6 +219,7 @@ let state: State = {
   running: 0,
   changed: 0,
   seek: null,
+  locate: null,
   docs: {},
   docks: {},
   lefts: {},

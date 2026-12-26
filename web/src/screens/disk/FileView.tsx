@@ -7,7 +7,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { rawAddress } from "../../address";
 import { nameOf, parentOf, shown } from "../../files";
 import { copyLink, download, sentence } from "../../files-api";
-import { newTab, tabAddress } from "../../open-path";
+import { inTab, newTab } from "../../new-tab";
+import { locate, tabAddress } from "../../open-path";
 import { closeFile, openFile, useApp, useCurrentPc } from "../../state";
 import { bytes, Dialog, Icon, Segments, toast } from "../../ui";
 import { Markdown } from "./Markdown";
@@ -81,13 +82,16 @@ export function FileView({ path }: { path: string }) {
         <button className="btn ghost icon only-d" aria-label="Load again" title="Load again" onClick={() => setAgain((n) => n + 1)}>
           <Icon name="refresh" />
         </button>
+        <button className="btn ghost icon" aria-label="Show in its folder" title="Show in its folder" onClick={() => locate(id, null, path)}>
+          <Icon name="locate" />
+        </button>
         <button className="btn ghost icon" aria-label="Copy link" title="Copy link" onClick={() => copyLink(pc?.name ?? "", path)}>
           <Icon name="link" />
         </button>
         <button className="btn ghost icon" aria-label="Download" title="Download" onClick={get}>
           <Icon name="down" />
         </button>
-        <a className="btn ghost icon" aria-label="Open only the file in a new tab" title="Only the file, in a new tab" href={raw} target="_blank" rel="noopener">
+        <a className="btn ghost icon" aria-label="Open only the file in a new tab" title="Only the file, in a new tab" href={raw} target="_blank" rel="noopener" onClick={inTab}>
           <Icon name="newtab" />
         </a>
       </div>
@@ -182,7 +186,7 @@ function Media({ kind, raw, name, failed }: { kind: string; raw: string; name: s
   return (
     <div className="empty">
       <p>This browser shows PDFs only in an app of their own.</p>
-      <a className="btn pri" href={raw} target="_blank" rel="noopener">
+      <a className="btn pri" href={raw} target="_blank" rel="noopener" onClick={inTab}>
         Open the PDF
       </a>
     </div>

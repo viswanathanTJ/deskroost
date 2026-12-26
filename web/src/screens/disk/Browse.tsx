@@ -3,7 +3,7 @@ import { crumbs, type Entry, type Folder, type Found, isHidden, isIn, items, joi
 import { ask, copyLink, copyText, download, listAll, sentence, upload } from "../../files-api";
 import type { DriveSample } from "../../proto";
 import { newTab } from "../../keys";
-import { folderIsFile, openFile, go as openScreen, useApp, useCurrentPc, usePcData } from "../../state";
+import { folderIsFile, openFile, go as openScreen, setState, useApp, useCurrentPc, usePcData } from "../../state";
 import { bytes, Dialog, DialogHead, Icon, level, toast } from "../../ui";
 import type { DiskTab } from "../Disk";
 import { type Action, DeleteDialog, Menu, NameDialog, TargetDialog } from "./browse-dialogs";
@@ -132,6 +132,17 @@ export function Browse({ place, setPlace }: DiskTab) {
       here = false;
     };
   }, [pc, online, wanted, again]);
+  // A file that was asked for from a chat, also when its folder was already in view.
+  const asked = useApp((x) => (x.locate?.pc === pc ? x.locate.path : null));
+  useEffect(() => {
+    if (asked === null || folder?.path !== parentOf(asked)) return;
+    setState({ locate: null });
+    const name = nameOf(asked);
+    if (!folder.entries.some((e) => e.name === name)) return;
+    if (isHidden(name)) setLook({ hidden: true });
+    setAt(name);
+    setPlace({ folder: wanted, selected: [name] });
+  }, [asked, folder]);
 
   // The trash of a drive appears with the first item in it.
   const over = jobs.filter((j) => j.status.is === "done" || j.status.is === "cancelled").map((j) => j.id).join();
