@@ -103,6 +103,7 @@ fn chat(state: ChatState, since: Option<Millis>) -> Chat {
         prompted_at: None,
         model: None,
         rss_bytes: 0,
+        sleep: None,
     }
 }
 fn drive(mount: &str, device: &str, percent: u64) -> DriveSample {

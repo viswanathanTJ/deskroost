@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { openTab, tabInView, usedTabs } from "./keys";
 import { inOrder, matches } from "./recent";
 import { chatOf, tabName } from "./Tabs";
-import { useApp, usePcData, windowsOf } from "./state";
+import { terminalTabs, useApp, usePcData } from "./state";
 import { markOf, Dialog, focusFirst, Icon, MARK_TEXT, shortPath, StateMark } from "./ui";
 
 export function TabSearch({ onClose }: { onClose(): void }) {
@@ -18,7 +18,7 @@ export function TabSearch({ onClose }: { onClose(): void }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const all = useMemo(() => {
-    const tabs = windowsOf(tmux).map((w, i) => {
+    const tabs = terminalTabs().map((w, i) => {
       const chat = chatOf(w, chats);
       const name = tabName(w, chat);
       const cwd = shortPath((w.panes.find((p) => p.active) ?? w.panes[0])?.cwd ?? "");

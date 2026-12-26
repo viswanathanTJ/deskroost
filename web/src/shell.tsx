@@ -5,11 +5,13 @@ import { address } from "./address";
 import type { Menu } from "./App";
 import { chordName } from "./chords";
 import { openOverlay, toggleRail, waitingOrSay } from "./keys";
+import { ShortMemory } from "./naps";
 import { AwakeChip } from "./powerParts";
 import type { DriveSample, Limits, Sample } from "./proto";
 import { currentPane, go, PHONE_BAR, SCREENS, type State, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "./state";
 import { Avatar, Icon, StateMark } from "./ui";
 import { PhoneItems, TopItems } from "./TopItems";
+import { isAsleep } from "./sleep";
 import { fullPercent, tooFull, tooHot } from "./warnings";
 
 /** Loopback and similar never show up here; a PC's speed is the sum of its real links. */
@@ -93,6 +95,7 @@ export function TopBar({ open }: { open(m: Menu): void }) {
         </>
       )}
       <div className="topr">
+        <ShortMemory />
         <AwakeChip />
         {waiting > 0 && (
           <button data-does="waiting" className="btn wait" onClick={waitingOrSay} title="Next chat that waits for you (Alt+J)">
@@ -199,6 +202,7 @@ export function StatusBar() {
   const { chats, tmux } = usePcData();
   const tabs = windowsOf(tmux).length;
   const waiting = waitingIn(chats).length;
+  const asleep = chats?.filter(isAsleep).length ?? 0;
   return (
     <footer id="status">
       {link !== "online" ? (
@@ -216,6 +220,7 @@ export function StatusBar() {
       <span className="sep" aria-hidden="true" />
       <span>
         {tabs} {tabs === 1 ? "tab" : "tabs"} · {chats?.length ?? 0} {chats?.length === 1 ? "chat" : "chats"}
+        {asleep > 0 && `, ${asleep} asleep`}
         {waiting > 0 && (
           <>
             {" "}

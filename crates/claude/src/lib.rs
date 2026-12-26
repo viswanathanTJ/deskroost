@@ -4,6 +4,7 @@
 //! All calls are synchronous. `chats` reads `/proc` and `usage` queries SQLite, so async callers
 //! should use `spawn_blocking`.
 
+pub mod launch;
 mod proc;
 pub mod report;
 mod session;
@@ -61,6 +62,20 @@ pub struct ClaudeMonitor {
     inner: Arc<Inner>,
     changes: broadcast::Sender<Change>,
     threads: Vec<(SyncSender<()>, JoinHandle<()>)>,
+}
+
+/// See [`ClaudeMonitor::launch`].
+#[derive(Debug, Clone)]
+pub struct Launch {
+    /// For the shell.
+    pub command: String,
+    /// With the pid, names exactly this process.
+    pub ticks: u64,
+    pub started: Millis,
+    /// How long the PC was on when it was started.
+    pub after_boot: Duration,
+    /// It went on with an earlier chat.
+    pub reopened: bool,
 }
 
 struct Inner {
@@ -124,6 +139,13 @@ impl ClaudeMonitor {
             .spawn(move || work(&stopped))?;
         self.threads.push((stop, thread));
         Ok(())
+    }
+
+    /// As `chats`, but without their memory, which takes much longer to read.
+    pub fn chats_only(&self, tree: &TmuxTree) -> Vec<Chat> {
+        let found = self.inner.live();
+        let found = found.and_then(|scan| self.inner.describe(&scan, tree));
+        found.unwrap_or_default()
     }
 
     /// Every live chat now, oldest first. Two entries with one id mean it is open twice.
@@ -210,6 +232,48 @@ impl ClaudeMonitor {
     fn running(&self, chat: &ChatId) -> Option<Chat> {
         let mut chats = self.chats(&TmuxTree::default()).into_iter();
         chats.find(|c| c.id.as_ref() == Some(chat))
+    }
+
+    /// How to close the Claude Code `pid` of a chat and open it again as it is now. `shell` is the program that its terminal
+    /// was opened with, `mode` its permission mode. Else why that cannot be done.
+    pub fn launch(
+        &self,
+        pid: u32,
+        chat: &ChatId,
+        shell: u32,
+        mode: &str,
+    ) -> Result<Launch, &'static str> {
+        if pid == shell {
+            return Err("its tab would close with it");
+        }
+        let scan = self.inner.live().map_err(|_| "it cannot be found")?;
+        let c = scan.chats.iter().find(|c| c.stat.pid == pid);
+        let c = c.ok_or("it cannot be found")?;
+        if !scan.line(pid).contains(&shell) {
+            return Err("its terminal cannot be found");
+        }
+        if !launch::same_settings(pid, shell) {
+            return Err("it was started with settings of its own");
+        }
+        let reopened =
+            |a: &String| a == "-r" || a == "-c" || a.starts_with("--resume") || a == "--continue";
+        Ok(Launch {
+            command: launch::command(&c.args, chat, Some(mode))?,
+            ticks: c.stat.start,
+            started: tasks::started(pid).ok_or("it cannot be found")?,
+            // In hundredths, as in `started`.
+            after_boot: Duration::from_millis(c.stat.start * 10),
+            reopened: c.args.iter().skip(1).any(reopened),
+        })
+    }
+
+    /// Whether the chat wants to go on by itself later, which it forgets when it is closed. Also when nobody can tell.
+    pub fn planned(&self, chat: &ChatId, since: Millis) -> bool {
+        // Without a file nothing was said yet.
+        let Some(file) = self.chat_file(chat) else {
+            return false;
+        };
+        talk::planned(&file, since, report::now()).unwrap_or(true)
     }
 
     /// `None` for a chat whose Claude Code does not report its status line.
@@ -374,6 +438,7 @@ impl Inner {
                         model
                     },
                     rss_bytes: 0,
+                    sleep: None,
                 })
             })
             .collect()

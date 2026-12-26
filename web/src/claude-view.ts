@@ -161,6 +161,9 @@ const HINT_BESIDE = new RegExp(`\\s{2,}${KEY} to .+$`, "i");
 /** The user's own words belong into the message box. */
 const OWN = /^(Type something|Tell Claude what to change)/;
 
+/** A starting Claude shows other things where a question would stand. */
+export const hasAnswers = (ask: string[]) => question(ask).choices.length > 0;
+
 export function question(ask: Screen["ask"]): Question {
   const raw = ask.map(plain);
   // Hints may go on in the next line, up to the end of the screen.

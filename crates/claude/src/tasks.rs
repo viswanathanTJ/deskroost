@@ -74,7 +74,7 @@ fn running(claude: u32) -> Vec<(String, u32)> {
     children.into_iter().flatten().filter_map(id).collect()
 }
 
-fn started(pid: u32) -> Option<Millis> {
+pub fn started(pid: u32) -> Option<Millis> {
     let stat = fs::read_to_string("/proc/stat").ok()?;
     let boot = stat.lines().find_map(|l| l.strip_prefix("btime "))?;
     // Linux tells programs the time in hundredths, whatever it uses itself.

@@ -6,6 +6,7 @@
 pub mod files;
 pub mod git;
 pub mod power;
+pub mod sleep;
 pub mod space;
 pub mod talk;
 
@@ -19,7 +20,7 @@ pub const PROTOCOL: u32 = 1;
 
 /// Raised with every new kind of question. An agent hangs up when it gets one that it cannot read, so the hub asks
 /// only what [`AgentReq::since`] allows. Agents from before this number say nothing, which counts as 0.
-pub const KNOWS: u32 = 1;
+pub const KNOWS: u32 = 2;
 
 /// Milliseconds since the Unix epoch, UTC.
 pub type Millis = i64;
@@ -174,6 +175,9 @@ pub struct Chat {
     /// Memory of the chat and its child processes. An estimate: shared pages count once per process
     /// unless PSS is readable.
     pub rss_bytes: u64,
+    /// `None` when it cannot sleep: it runs outside tmux, or its PC is older.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sleep: Option<sleep::Sleep>,
 }
 
 /// Kept apart on purpose: cache reads dwarf the rest, so a single total misleads.
@@ -375,6 +379,7 @@ pub enum AgentReq {
     Power(power::Req),
     Talk(talk::Req),
     Git(git::Req),
+    Sleep(sleep::Req),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -399,6 +404,7 @@ pub enum AgentReply {
     Power(power::Reply),
     Talk(talk::Reply),
     Git(git::Reply),
+    Sleep(sleep::Reply),
 }
 
 /// Pushed without being asked, only when something changed.
@@ -469,6 +475,7 @@ impl AgentReq {
     pub fn since(&self) -> u32 {
         match self {
             Self::Git(_) => 1,
+            Self::Sleep(_) => 2,
             _ => 0,
         }
     }
@@ -814,6 +821,7 @@ mod tests {
             prompted_at: None,
             model: Some("claude-opus-5-6".into()),
             rss_bytes: 1 << 29,
+            sleep: None,
         }];
         let window = |used_percent| LimitWindow {
             used_percent,

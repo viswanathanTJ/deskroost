@@ -3,6 +3,7 @@
 mod agent;
 mod config;
 mod git;
+mod sleep;
 mod talk;
 
 use std::io::{IsTerminal, Read, Write};

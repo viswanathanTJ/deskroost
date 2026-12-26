@@ -6,11 +6,13 @@ import { docsNow } from "./docs";
 import { dockNow } from "./docks";
 import { arrangeTabs, closeThisSplit, closeThisTab, dropTab, moveTab, newChat, newTab, openOverlay, openTab, showDoc, split, swapView, tabsBeside, toggleDock, toggleLeft, zoom } from "./keys";
 import type { Chat, ChatState, TmuxWindow } from "./proto";
-import { chatTabs, isNormal, NORMAL, stepPane, tabsArranged, useApp, useCurrentPc, usePcData, windowsOf } from "./state";
+import { chatRow, isNormal, NORMAL, stepPane, tabsArranged, terminalRow, useApp, useCurrentPc, usePcData } from "./state";
 import { useTabDrag } from "./screens/carry";
 import { closeTab } from "./screens/ending";
+import { FoldedTabs, keepAwake, letSleep, wakeUp } from "./naps";
+import { busy, isAway } from "./sleep";
 import { sessionLabel } from "./tab-order";
-import { markOf, chatName, Dialog, DialogHead, Icon, MARK_TEXT, StateMark } from "./ui";
+import { bytes, markOf, chatName, Dialog, DialogHead, Icon, MARK_TEXT, StateMark } from "./ui";
 
 const URGENT: ChatState[] = ["waiting", "running", "idle", "unknown"];
 /** The chat that matters most in a tab. */
@@ -26,12 +28,14 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
   const pc = useCurrentPc();
   const phone = useApp((s) => s.phone);
   const { tmux, chats } = usePcData();
+  // Folding or not changes the row.
+  useApp((s) => s.look.foldAsleep);
   const [menu, setMenu] = useState<{ window: string; at: HTMLElement } | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   const inChat = view === "chat";
   const arranged = useApp(tabsArranged) && inChat;
   // Numbered as they stand here, so the first one is always 1.
-  const tabs = inChat ? chatTabs() : windowsOf(tmux);
+  const { row: tabs, folded } = inChat ? chatRow() : terminalRow();
   const place = tabs.findIndex((t) => t.id === w?.id);
   useEffect(() => {
     strip.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -39,7 +43,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
   const drag = useTabDrag(strip, dropTab, (at) => at.dataset.tab && setMenu({ window: at.dataset.tab, at }));
   const sessions = tmux?.sessions ?? [];
   // Arranged by use, the sessions are mixed.
-  const groups = arranged ? [{ id: "", name: "", windows: tabs }] : sessions.map((s) => ({ ...s, windows: s.windows.filter((t) => tabs.includes(t)) })).filter((s) => s.windows.length);
+  const groups = arranged ? [{ id: "", name: "", windows: tabs }] : sessions.map((s) => ({ ...s, windows: s.windows.filter((t) => tabs.includes(t)).sort((a, b) => tabs.indexOf(a) - tabs.indexOf(b)) })).filter((s) => s.windows.length);
   const ready = !!pc?.online && !!tmux;
   return (
     <div className="tabrow">
@@ -61,7 +65,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
                   key={t.id}
                   data-tab={t.id}
                   {...drag}
-                  className={`ptab ${chat?.state ?? ""}`}
+                  className={`ptab ${chat ? markOf(chat) : ""}`}
                   role="tab"
                   data-key={i < 9 ? i + 1 : undefined}
                   aria-selected={t.id === w?.id}
@@ -102,6 +106,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
           </div>
         ))}
       </div>
+      <FoldedTabs tabs={folded} from={tabs.length} chatOf={(t) => chatOf(t, chats)} open={openTab} />
       <div className="plus">
         {inChat ? (
           <button className="btn" data-does="new" aria-label="New chat" title="New chat (Alt+N)" disabled={!ready} onClick={newChat}>
@@ -177,11 +182,17 @@ function Layout() {
 function TabMenu(p: { window: string; at: HTMLElement; current: TmuxWindow | null; onClose(): void }) {
   const phone = useApp((s) => s.phone);
   const zoomed = useApp((s) => s.zoomed);
+  const pc = useApp((s) => s.pc);
+  const { tmux, chats } = usePcData();
+  const mine = tmux?.sessions.flatMap((s) => s.windows).find((w) => w.id === p.window);
+  const chat = mine ? chatOf(mine, chats) : null;
+  const why = chat && busy(chat);
   const splits = p.current?.panes.length ?? 0;
   const [before, next] = tabsBeside(p.window);
-  const item = (icon: string, text: string, run: () => void, keys?: string) => (
+  const item = (icon: string, text: string, run: () => void, keys?: string, note?: string, off = false) => (
     <button
       className="li"
+      disabled={off}
       onClick={() => {
         p.onClose();
         run();
@@ -189,6 +200,7 @@ function TabMenu(p: { window: string; at: HTMLElement; current: TmuxWindow | nul
     >
       <Icon name={icon} />
       <span className="grow">{text}</span>
+      {note && <small>{note}</small>}
       {keys && !phone && <kbd>{keys}</kbd>}
     </button>
   );
@@ -208,6 +220,13 @@ function TabMenu(p: { window: string; at: HTMLElement; current: TmuxWindow | nul
                 {item("x", "Close this split", closeThisSplit, "Ctrl+Shift+W")}
               </>
             )}
+            <div className="msep" role="separator" />
+          </>
+        )}
+        {pc && chat?.sleep && (
+          <>
+            {isAway(chat) ? item("sun", "Wake", () => wakeUp(pc, chat)) : item("moon", "Sleep now", () => void letSleep(pc, [chat]), undefined, why ?? bytes(chat.rss_bytes), !!why)}
+            {item("pin", chat.sleep.keep ? "May sleep again" : "Keep awake", () => keepAwake(pc, chat, !chat.sleep?.keep))}
             <div className="msep" role="separator" />
           </>
         )}

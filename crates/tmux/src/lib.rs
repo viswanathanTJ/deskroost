@@ -279,6 +279,31 @@ impl TmuxServer {
         self.once(&["run-shell", "-b", &quiet]).await.map(drop)
     }
 
+    /// Tells one run of the server from another. After a restart of the PC its ids start again.
+    pub async fn run_of_server(&self) -> Result<String, ApiError> {
+        self.once(&["display-message", "-p", "#{pid} #{start_time}"])
+            .await
+    }
+
+    /// The program that a pane was opened with. `None` when there is no such pane.
+    pub async fn program_in(&self, pane: &PaneId) -> Result<Option<u32>, ApiError> {
+        let all = self
+            .once(&["list-panes", "-a", "-F", "#{pane_id} #{pane_pid}"])
+            .await?;
+        let mut all = all.lines().filter_map(|l| l.split_once(' '));
+        let found = all.find(|(id, _)| *id == pane.0);
+        Ok(found.and_then(|(_, pid)| pid.parse().ok()))
+    }
+
+    /// The panes that ordinary terminals show right now.
+    pub async fn in_view(&self) -> Vec<PaneId> {
+        let format = "#{client_control_mode} #{pane_id}";
+        let all = self.once(&["list-clients", "-F", format]).await;
+        let all = all.unwrap_or_default();
+        let shown = all.lines().filter_map(|l| l.strip_prefix("0 "));
+        shown.map(|id| PaneId(id.to_owned())).collect()
+    }
+
     /// These are rare, so a `tmux` of their own is fine, and no command line has to be quoted.
     async fn create(
         &self,

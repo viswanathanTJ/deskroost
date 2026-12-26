@@ -137,6 +137,7 @@ html.flat .ptab,html.flat .ptab:first-child{clip-path:none;margin:6px 2px 0;padd
 .ptab:focus-visible{outline-offset:-3px}
 .ptab .ix{font-size:var(--fs2);font-family:var(--mono)}
 .ptab.waiting:not([aria-selected=true]){color:var(--amber)}
+.ptab.asleep:not([aria-selected=true]){opacity:.62} .ptab[aria-selected=true] .st.asleep,.ptab[aria-selected=true] .st.waking{color:inherit}
 .ptab.off:not([aria-selected=true]){color:var(--mut)}
 .ptab .tx{display:none;margin:0 -10px 0 -2px;width:22px;height:22px;border-radius:5px;align-items:center;justify-content:center}
 .ptab .tx svg{width:13px;height:13px}
@@ -152,6 +153,8 @@ html:not(.phone) .ptab[aria-selected=true] .tx,html:not(.phone) .ptab:hover .tx{
 .st.background{color:var(--cyan)} .st.background .trk{fill:none;stroke:currentColor;stroke-opacity:.55;stroke-width:1.75} .st.background .dot{fill:currentColor;animation:bgdot 2s ease-in-out infinite} @keyframes bgdot{50%{opacity:.35}}
 .st.waiting{color:var(--amber)} .st.waiting path{fill:currentColor}
 .st.idle{color:var(--mut)} .st.idle circle{fill:none;stroke:currentColor;stroke-width:1.75}
+.st.asleep{color:var(--purple)} .st.asleep path{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round}
+.st.waking{color:var(--amber)} .st.waking circle,.st.waking path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .st.off{color:var(--red)} .st.off path{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .st.ok{color:var(--green)} .st.ok circle{fill:currentColor}
 [aria-selected=true]>.st{color:inherit}

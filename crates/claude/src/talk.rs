@@ -721,14 +721,160 @@ fn no_colours(text: &str) -> String {
     out
 }
 
+/// Whether the chat wants to go on by itself later. Claude Code keeps such plans only while it runs. `since`: when it was started.
+pub fn planned(path: &Path, since: Millis, now: Millis) -> io::Result<bool> {
+    let mut file = File::open(path)?;
+    let end = whole(&mut file)?;
+    let from = end.saturating_sub(PROMPT_BACK);
+    let mut lines = Backwards::new(file, end);
+    let (mut wake, mut crons) = (None, 0);
+    while let Some((at, raw)) = lines.next()?.filter(|(at, _)| *at >= from) {
+        let has = |part: &str| raw.windows(part.len()).any(|w| w == part.as_bytes());
+        if has(r#""type":"assistant""#)
+            && (has(r#""name":"ScheduleWakeup""#) || has(r#""name":"Cron"#))
+            && let Some(line) = line(&raw).filter(|l| !l.agent)
+        {
+            for item in line.items.iter().filter(|i| i.at >= since) {
+                match &item.what {
+                    What::Tool { name, input, .. } if name == "ScheduleWakeup" => {
+                        let delay = input.get("delaySeconds").and_then(Value::as_f64);
+                        let ends = input.get("stop").and_then(Value::as_bool) == Some(true);
+                        let at = item.at + (delay.unwrap_or_default() * 1000.0) as Millis;
+                        // Only the last one counts.
+                        wake.get_or_insert(!ends && at > now);
+                    }
+                    What::Tool { name, .. } if name == "CronCreate" => crons += 1,
+                    What::Tool { name, .. } if name == "CronDelete" => crons -= 1,
+                    _ => {}
+                }
+            }
+        }
+        if at == from || time_in(&raw).is_some_and(|t| t < since) {
+            break;
+        }
+    }
+    Ok(wake == Some(true) || crons > 0)
+}
+
+/// The time of an entry, without reading all of it.
+fn time_in(raw: &[u8]) -> Option<Millis> {
+    let key = br#""timestamp":""#;
+    let at = raw.windows(key.len()).position(|w| w == key)? + key.len();
+    let text = std::str::from_utf8(raw.get(at..)?.split(|b| *b == b'"').next()?).ok()?;
+    let time = OffsetDateTime::parse(text, &Rfc3339);
+    Some(time.ok()?.unix_timestamp() * 1000)
+}
+
 // ---------------------------------------------------------------- screen
+
+/// The input line of Claude Code, once it can take a message.
+#[derive(Debug, PartialEq, Eq)]
+pub struct InputLine {
+    /// Something was typed and not sent.
+    pub written: bool,
+    /// For `--permission-mode`. `None` when the screen does not tell.
+    pub mode: Option<&'static str>,
+}
+
+/// `None` while a question or something else stands in its place.
+pub fn input_line(text: &str) -> Option<InputLine> {
+    let lines: Vec<&str> = text.trim_end().lines().collect();
+    let plain: Vec<String> = lines.iter().map(|l| no_colours(l)).collect();
+    let (top, bottom) = input_box(&plain)?;
+    let typed: String = lines[top + 1..bottom]
+        .iter()
+        .map(|l| typed_part(l))
+        .collect();
+    let typed = typed.trim_start().trim_start_matches(['❯', '>', '!']);
+    let foot = plain.get(bottom + 1..)?;
+    let on = |mode: &str| foot.iter().any(|l| l.contains(&format!("{mode} on")));
+    let mode = if on("plan mode") {
+        "plan"
+    } else if on("accept edits") {
+        "acceptEdits"
+    } else if on("auto mode") {
+        "auto"
+    } else if on("bypass permissions") {
+        "bypassPermissions"
+    } else if on("manual mode") || foot.iter().any(|l| l.contains("? for shortcuts")) {
+        "manual"
+    } else {
+        let written = !typed.trim().is_empty();
+        return Some(InputLine {
+            written,
+            mode: None,
+        });
+    };
+    Some(InputLine {
+        written: !typed.trim().is_empty(),
+        mode: Some(mode),
+    })
+}
+
+/// Without what is dim, such as a proposal, and without the cursor, which may stand on its first letter.
+fn typed_part(text: &str) -> String {
+    let (mut dim, mut cursor) = (false, false);
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            if !dim && !cursor {
+                out.push(c);
+            }
+            continue;
+        }
+        if chars.next_if_eq(&'[').is_none() {
+            continue;
+        }
+        let mut code = String::new();
+        let end = loop {
+            match chars.next() {
+                Some(c) if ('\x40'..='\x7e').contains(&c) => break Some(c),
+                Some(c) => code.push(c),
+                None => break None,
+            }
+        };
+        if end != Some('m') {
+            continue;
+        }
+        let mut parts = code.split([';', ':']);
+        while let Some(part) = parts.next() {
+            match part {
+                "" | "0" => (dim, cursor) = (false, false),
+                "2" => dim = true,
+                "22" => dim = false,
+                "7" => cursor = true,
+                "27" => cursor = false,
+                // A colour, whose numbers mean something else.
+                "38" | "48" | "58" => match parts.next() {
+                    Some("5") => drop(parts.next()),
+                    Some("2") => drop(parts.nth(2)),
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// The lines above and below the input line.
+fn input_box(plain: &[String]) -> Option<(usize, usize)> {
+    let rule = |i: &usize| plain[*i].trim_start().starts_with("──────────");
+    let rules: Vec<usize> = (0..plain.len()).filter(rule).collect();
+    let input = |a: usize, b: usize| {
+        let first = plain.get(a + 1).map_or("", |l| l.trim_start());
+        // A menu has a marked line too, but then a number or name follows.
+        b > a + 1 && (first.starts_with(['❯', '>', '!']))
+    };
+    let mut pairs = rules.windows(2).rev();
+    pairs.find(|w| input(w[0], w[1])).map(|w| (w[0], w[1]))
+}
 
 /// Reads the parts around the input line from what a terminal shows.
 pub fn screen(text: &str, status: Option<Status>) -> Screen {
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let plain: Vec<String> = lines.iter().map(|l| no_colours(l)).collect();
-    let rule = |i: &usize| plain[*i].trim_start().starts_with("──────────");
-    let rules: Vec<usize> = (0..lines.len()).filter(rule).collect();
     let kept = |part: &[&str]| -> Vec<String> {
         let mut part = part;
         while let [rest @ .., last] = part
@@ -743,22 +889,12 @@ pub fn screen(text: &str, status: Option<Status>) -> Screen {
         }
         part.iter().map(|l| l.trim_end().to_owned()).collect()
     };
-    let input = |a: usize, b: usize| {
-        let first = plain.get(a + 1).map_or("", |l| l.trim_start());
-        // A menu has a marked line too, but then a number or name follows.
-        b > a + 1 && (first.starts_with(['❯', '>', '!']))
-    };
-    let boxed = rules
-        .windows(2)
-        .rev()
-        .find(|w| input(w[0], w[1]))
-        .map(|w| (w[0], w[1]));
     let mut out = Screen {
         status,
         stops: true,
         ..Screen::default()
     };
-    if let Some((top, bottom)) = boxed {
+    if let Some((top, bottom)) = input_box(&plain) {
         out.foot = kept(&lines[bottom + 1..]);
         // The block right above, when it tells what goes on or how it ended.
         let told = |l: &String| {
@@ -1505,6 +1641,84 @@ mod tests {
             ]
         );
         assert!(s.foot.is_empty());
+    }
+
+    #[test]
+    fn the_input_line_and_the_mode() {
+        let rule = "─".repeat(40);
+        let shown = |input: &str, foot: &str| {
+            let text = format!(
+                "● Done.\n\x1b[90m{rule}\x1b[39m\n{input}\n\x1b[90m{rule}\x1b[39m\n  Model: x\n  {foot}\n"
+            );
+            input_line(&text)
+        };
+        let is = |written, mode| Some(InputLine { written, mode });
+        let auto = "⏵⏵ auto mode on (shift+tab to cycle)";
+        assert_eq!(shown("\x1b[39m❯ ", auto), is(false, Some("auto")));
+        // A proposal is dim, and the cursor may stand on its first letter.
+        assert_eq!(
+            shown("\x1b[39m❯ \x1b[2mtry this\x1b[0m", auto),
+            is(false, Some("auto"))
+        );
+        assert_eq!(
+            shown("❯ \x1b[7mt\x1b[0;2mry this\x1b[0m", auto),
+            is(false, Some("auto"))
+        );
+        assert_eq!(shown("\x1b[38;5;2m❯ half a", auto), is(true, Some("auto")));
+        assert_eq!(shown("❯ \n  second line", auto), is(true, Some("auto")));
+        assert_eq!(shown("❯ ", "⏸ plan mode on"), is(false, Some("plan")));
+        assert_eq!(
+            shown("❯ ", "⏵⏵ accept edits on"),
+            is(false, Some("acceptEdits"))
+        );
+        assert_eq!(
+            shown("❯ ", "⏵⏵ bypass permissions on"),
+            is(false, Some("bypassPermissions"))
+        );
+        assert_eq!(shown("❯ ", "? for shortcuts"), is(false, Some("manual")));
+        assert_eq!(shown("❯ ", ""), is(false, None));
+        assert_eq!(input_line("bash-5.3$ claude\n"), None);
+        assert_eq!(shown("  1. Yes\n  2. No", auto), None);
+    }
+
+    #[test]
+    fn plans_for_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("chat.jsonl");
+        let tool = |minute: u32, name: &str, input: &str| {
+            format!(
+                r#"{{"type":"assistant","uuid":"u{minute}","timestamp":"2026-01-01T10:{minute:02}:00Z","message":{{"model":"m","content":[{{"type":"tool_use","id":"t{minute}","name":"{name}","input":{input}}}]}}}}"#
+            )
+        };
+        let at = |minute: i64| 1_767_261_600_000 + minute * 60_000;
+        let ask = |lines: &[String], since: i64, now: i64| {
+            fs::write(&path, lines.join("\n") + "\n").unwrap();
+            planned(&path, at(since), at(now)).unwrap()
+        };
+        let wake = tool(
+            5,
+            "ScheduleWakeup",
+            r#"{"delaySeconds":1200,"prompt":"go on"}"#,
+        );
+        assert!(ask(std::slice::from_ref(&wake), 0, 10));
+        assert!(
+            !ask(std::slice::from_ref(&wake), 0, 26),
+            "its time has come"
+        );
+        assert!(
+            !ask(std::slice::from_ref(&wake), 6, 10),
+            "from an earlier run"
+        );
+        let stop = tool(7, "ScheduleWakeup", r#"{"stop":true}"#);
+        assert!(!ask(&[wake, stop], 0, 10));
+        let (cron, gone) = (tool(5, "CronCreate", "{}"), tool(6, "CronDelete", "{}"));
+        assert!(ask(std::slice::from_ref(&cron), 0, 50));
+        assert!(!ask(&[cron, gone], 0, 50));
+        assert!(!ask(
+            &[tool(5, "Bash", r#"{"command":"CronCreate"}"#)],
+            0,
+            6
+        ));
     }
 
     /// Screens of Claude Code 2.1.358, and what the page gets of each. `WRITE_SCREENS=1` writes the latter.

@@ -21,6 +21,7 @@ use deskroost_tmux::{TmuxServer, TmuxTarget};
 use tokio::sync::{Notify, broadcast};
 use tokio::task::spawn_blocking;
 
+use crate::sleep::Naps;
 use crate::{git, talk};
 
 /// Memory per chat changes without any announcement.
@@ -42,6 +43,7 @@ pub struct LocalPc {
     shells: Shells,
     home: PathBuf,
     claude: Arc<ClaudeMonitor>,
+    naps: Arc<Naps>,
     metrics: Arc<Metrics>,
     files: Arc<Files>,
     space: Arc<Space>,
@@ -64,12 +66,15 @@ impl LocalPc {
             ))
         })
         .await??;
+        let tmux = TmuxServer::start(cfg.tmux).await?;
+        let (claude, metrics) = (Arc::new(claude), Arc::new(metrics));
         let pc = Arc::new(Self {
-            tmux: TmuxServer::start(cfg.tmux).await?,
+            naps: Naps::start(tmux.clone(), claude.clone(), metrics.clone(), &data),
+            tmux,
             shells: Shells::start(),
             home: home.clone(),
-            claude: Arc::new(claude),
-            metrics: Arc::new(metrics),
+            claude,
+            metrics,
             files: Files::start(FilesConfig {
                 home: home.clone(),
                 data: data.clone(),
@@ -234,6 +239,7 @@ async fn push_events(pc: std::sync::Weak<LocalPc>) {
                 }
                 Err(broadcast::error::RecvError::Closed) => return,
             },
+            () = this.naps.changed.notified() => this.send_chats().await,
             _ = every.tick() => this.send_chats().await,
             // Another hub has somebody new, who knows nothing yet.
             () = this.watch_started.notified() => all = true,
@@ -288,7 +294,13 @@ impl AgentBackend for LocalPc {
                 let power = power.ok_or_else(|| ApiError::Unavailable("still starting".into()))?;
                 return power.request(req).await.map(AgentReply::Power);
             }
+            AgentReq::Sleep(req) => return self.naps.answer(req).await.map(AgentReply::Sleep),
             AgentReq::Talk(req) => {
+                let req = match self.naps.before(req).await? {
+                    Some(req) => req,
+                    // It sleeps, and gets the message when it is awake.
+                    None => return Ok(AgentReply::Talk(deskroost_proto::talk::Reply::Done)),
+                };
                 return talk::answer(&self.tmux, &self.claude, req)
                     .await
                     .map(AgentReply::Talk);
@@ -354,7 +366,8 @@ impl AgentBackend for LocalPc {
                 | AgentReq::Space(_)
                 | AgentReq::Power(_)
                 | AgentReq::Talk(_)
-                | AgentReq::Git(_) => {
+                | AgentReq::Git(_)
+                | AgentReq::Sleep(_) => {
                     unreachable!("answered above")
                 }
                 AgentReq::Chats => AgentReply::Chats(claude.chats(&tree)),
@@ -378,6 +391,8 @@ impl AgentBackend for LocalPc {
         })?;
         if let AgentReply::Chats(chats) = &mut reply {
             talk::count_running(&self.tmux, &self.claude, chats).await;
+            self.naps.follow_terminals().await;
+            self.naps.add_to(chats, &self.tmux.tree());
         }
         Ok(reply)
     }
@@ -389,7 +404,9 @@ impl AgentBackend for LocalPc {
         if deskroost_shell::is_shell(&pane) {
             return self.shells.open(&pane);
         }
-        self.tmux.open_pane(pane).await
+        let stream = self.tmux.open_pane(pane.clone()).await?;
+        self.naps.viewed(pane, &stream);
+        Ok(stream)
     }
 
     fn events(&self) -> broadcast::Receiver<AgentEvent> {

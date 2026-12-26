@@ -24,6 +24,7 @@ import {
   usePcData,
   windowsOf,
 } from "../state";
+import { NapStrip } from "../naps";
 import { markOf, duration, Icon, shortPath, StateMark, toast } from "../ui";
 import { Tabs } from "../Tabs";
 import { closeSplit, Ending } from "./ending";
@@ -492,6 +493,11 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
             </button>
           )}
         </div>
+      )}
+      {chat && !docked && (
+        <NapStrip pc={pc} chat={chat}>
+          Only its shell is here.
+        </NapStrip>
       )}
       <div className="xt" ref={host} />
       {gone ? <div className="stale">This split was closed.</div> : !live && <div className="stale">Connecting…</div>}

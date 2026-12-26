@@ -4,6 +4,7 @@ import type * as git from "./git";
 import type * as files from "./files";
 import type * as power from "./power";
 import type * as space from "./space";
+import type * as sleep from "./sleep";
 import type * as talk from "./talk";
 
 export type PcId = string;
@@ -61,6 +62,8 @@ export interface Chat {
   prompted_at?: Millis | null;
   model: string | null;
   rss_bytes: number;
+  /** Not there when it cannot sleep: it runs outside tmux, or its PC is older. */
+  sleep?: sleep.Sleep;
 }
 export interface Tokens {
   input: number;
@@ -152,6 +155,7 @@ export interface Replies {
   space: space.Reply;
   power: power.Reply;
   talk: talk.Reply;
+  sleep: sleep.Reply;
   git: git.Reply;
   tmux: TmuxTree;
   chats: Chat[];
@@ -182,6 +186,7 @@ export type AgentReq =
   | ({ op: "space" } & space.Req)
   | ({ op: "power" } & power.Req)
   | ({ op: "talk" } & talk.Req)
+  | ({ op: "sleep" } & sleep.Req)
   | ({ op: "git" } & git.Req);
 export type ReplyTo<R extends AgentReq> = R["op"] extends "new_window" | "new_session" | "new_shell" | "split_pane"
   ? PaneId

@@ -11,7 +11,7 @@ import { addressIn, openPath } from "../open-path";
 import { pathBehind, pathOf } from "../paths";
 import { moveTab, inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, chatsToStep, chatTabs, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepAtWork, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, chatsToStep, chatTabs, getState, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepAtWork, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -37,13 +37,15 @@ import {
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
 import { ACTIVE_HOURS, type ChatOrder, isActive, isAside, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
 import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
-import { below, runningIn, taskView, uncovered } from "../claude-view";
+import { below, hasAnswers, runningIn, taskView, uncovered } from "../claude-view";
 import { between, canSpeak, hintsFor, listen, type Listening, type Voice } from "../voice";
+import { forget, keepAwake, lastUse, letSleep, NapStrip, wake } from "../naps";
+import { freed, held, isAsleep, isAway, isClosed, unused } from "../sleep";
 import { Tabs } from "../Tabs";
 import { PhoneUsage } from "../TopItems";
 import { Ask, Context, ModeButton, ModelButton, Notices, TaskCard, Waits, Working } from "./chat-parts";
 import { type Links, Markdown } from "./disk/Markdown";
-import { askToEnd } from "./ending";
+import { askToEnd, closeTab } from "./ending";
 import { sticks } from "./stick";
 import { useSwipe } from "./swipe";
 import { useCarry } from "./carry";
@@ -232,7 +234,24 @@ export function ChatPage({ id }: { id: string | null }) {
   );
 }
 
-const endChat = (c: Live) => askToEnd({ kind: "chat", pid: c.pid, name: chatName(c) });
+function endChat(c: Live) {
+  if (!isClosed(c)) return askToEnd({ kind: "chat", pid: c.pid, name: chatName(c) });
+  // Nothing runs that could end. Its text stays among the earlier chats.
+  const { pc, data } = getState();
+  const tab = windowsOf(data[pc ?? ""]?.tmux).find((w) => w.panes.some((p) => p.id === c.pane));
+  if (tab?.panes.length === 1) void closeTab(tab.id);
+  else if (pc && c.id) forget(pc, c.id);
+}
+
+/** The PC does not know what is written here and not sent. It lets those chats sleep only after a while without this. */
+setInterval(() => {
+  const drafts = new Map<string, string[]>();
+  for (const [key, kept] of KEPT) {
+    const [pc = "", chat = ""] = key.split(" ");
+    if (kept.draft.trim()) drafts.set(pc, [...(drafts.get(pc) ?? []), chat]);
+  }
+  for (const [pc, chats] of drafts) if (getState().data[pc]?.chats?.some((c) => c.sleep)) hub.request(pc, { op: "sleep", do: "drafts", chats }).catch(() => {});
+}, 60_000);
 
 /** The list is drawn anew with each chat. */
 let lastQuery = "";
@@ -251,11 +270,16 @@ function List({ id }: { id: string | null }) {
   const order = useApp((s) => s.look.chatOrder);
   const activeOnly = useApp((s) => s.look.chatActive);
   const running = chatsInOrder(data);
-  const active = running.filter((c) => isActive(c, Date.now())).length;
+  const awake = running.filter((c) => !isAsleep(c));
+  const active = awake.filter((c) => isActive(c, Date.now())).length;
   // A search looks at all of them.
   const seats = useApp((s) => s.seats[s.pc ?? ""]);
-  const chats = pickChats(running, order, activeOnly && !text, id, Date.now(), seats).map((c) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 }));
-  const shown = chats.filter(({ c }) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text));
+  const numbered = (c: Live) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 });
+  const fits = (c: Live) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text);
+  const shown = pickChats(awake, order, activeOnly && !text, id, Date.now(), seats).filter(fits).map(numbered);
+  const naps = pickChats(running.filter(isAsleep), "used", false, null, 0).filter(fits).map(numbered);
+  const [open, setOpen] = useState(!activeOnly);
+  const idle = unused(awake, id, Date.now());
   const aside = useApp((s) => s.aside[s.pc ?? ""]) ?? NOBODY;
   const skipped = shown.filter(({ c }) => isAside(c, aside));
   // `null` is the line between the chats to swipe through and the others.
@@ -327,6 +351,19 @@ function List({ id }: { id: string | null }) {
           ))}
         </select>
       </div>
+      {!text && awake.length > 0 && awake.some((c) => c.sleep) && (
+        <div className="tlsec">
+          <b>Awake</b>
+          <span className="num">
+            {awake.length} · {bytes(held(awake))}
+          </span>
+          {idle.length > 0 && pc && (
+            <button className="btn" disabled={!pc.online} title={`Not used for 15 minutes: ${idle.map(chatName).join(", ")}. ${bytes(held(idle))}`} onClick={() => void letSleep(pc.id, idle)}>
+              Let {idle.length} sleep now
+            </button>
+          )}
+        </div>
+      )}
       <div className="tlrows" ref={carry.box}>
         {shown.length > 0 && rows.map((row, i) => {
           if (!row)
@@ -384,7 +421,39 @@ function List({ id }: { id: string | null }) {
           </div>
           );
         })}
-        {data.chats && !shown.length && <p className="mut">{text ? "No chats match." : running.length ? `No chat was active in the last ${ACTIVE_HOURS} hours. “All” shows the others.` : "No chats are running."}</p>}
+        {naps.length > 0 && (
+          <div className="tlnaps">
+            <button className="tlsec" aria-expanded={open || !!text} onClick={() => setOpen(!open)}>
+              <Icon name="chevr" />
+              <b>Asleep</b>
+              <span className="num">
+                {naps.length} · {bytes(freed(naps.map((x) => x.c)))} freed
+              </span>
+            </button>
+            {(open || !!text) &&
+              naps.map(({ c, n }) => (
+                <div className="tlrow asleep" key={c.pid}>
+                  <button data-key={!phone && n && n < 10 ? n : undefined} aria-current={c.id === id} title={n && n < 10 ? `Ctrl+${n}` : undefined} onClick={() => showChat(c)}>
+                    <span className="tlnum num">{n || ""}</span>
+                    <StateMark state="asleep" />
+                    <span className="two grow">
+                      <span className="tlname">
+                        <b className="ell">{chatName(c)}</b>
+                        <time>{lastUse(c)}</time>
+                      </span>
+                      <small className="ell">{shortPath(c.cwd)}</small>
+                    </span>
+                  </button>
+                  {phone && (
+                    <button className="btn ghost icon" aria-label={`Close the chat ${chatName(c)}`} disabled={!pc?.online} onClick={() => endChat(c)}>
+                      <Icon name="x" />
+                    </button>
+                  )}
+                </div>
+              ))}
+          </div>
+        )}
+        {data.chats && !shown.length && !(text && naps.length) && <p className="mut">{text ? "No chats match." : running.length ? `No chat was active in the last ${ACTIVE_HOURS} hours. “All” shows the others.` : "No chats are running."}</p>}
       </div>
       <footer>
         {pcs
@@ -428,10 +497,19 @@ const PHONE_PARTS: [PhonePart, string][] = [
 /** The chat, or the one of its agents that its terminal shows. */
 function Conversation(p: Chosen) {
   const key = `${p.pc} ${p.id}`;
-  const [screen, setScreen] = useState(() => SCREENS.get(key) ?? null);
-  const mark = useRef(screen?.mark ?? null);
+  const [last, setScreen] = useState(() => SCREENS.get(key) ?? null);
+  // What stood there before it was closed is no longer true.
+  const screen = isClosed(p.live) ? null : last;
+  const mark = useRef(last?.mark ?? null);
+  const starts = useRef(false);
+  starts.current = isAway(p.live);
   const shows = useCallback(
     (now: Screen) => {
+      // While Claude starts, whatever its terminal shows looks like a question. A real one has answers to choose from.
+      if (starts.current && now.ask.length && !hasAnswers(now.ask)) {
+        mark.current = now.mark;
+        return;
+      }
       const before = SCREENS.get(key)?.foot ?? [];
       // A question stands in the place of all that is below the input line.
       const s = { ...now, foot: now.ask.length && !now.foot.length ? before : uncovered(now.foot, before) };
@@ -445,7 +523,8 @@ function Conversation(p: Chosen) {
   );
   const talk = (p.live && screen?.viewing) || p.id;
   const { pc, live } = p;
-  const seat = useMemo<Seat | null>(() => (live?.pane ? { pane: live.pane, pid: live.pid } : null), [live?.pane, live?.pid]);
+  const closed = isClosed(live);
+  const seat = useMemo<Seat | null>(() => (live?.pane && !closed ? { pane: live.pane, pid: live.pid } : null), [live?.pane, live?.pid, closed]);
   const turn = useRef<Promise<unknown>>(Promise.resolve());
   const agent = useCallback(
     (act: AgentAct, row: number, label: string, total: number) => {
@@ -661,13 +740,17 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
 
   const say = useCallback(
     async (text: string, pictures: Picture[] = []) => {
-      if (!seat) return;
+      const asleep = isAway(live);
+      if (!seat && !asleep) return;
       const mine = { id: ++numbers, text, pictures };
       stuck.current = true;
       put({ sent: [...now.current.sent, mine] });
       const gone = () => put({ sent: now.current.sent.filter((s) => s.id !== mine.id) });
       try {
-        await hub.request(pc, { op: "talk", do: "say", at: seat, text, pictures: pictures.flatMap((p) => p.path ?? []) });
+        const files = pictures.flatMap((p) => p.path ?? []);
+        // Its PC keeps the message until Claude can take it, also when this page is closed by then.
+        if (asleep || !seat) await wake(pc, id, text, files);
+        else await hub.request(pc, { op: "talk", do: "say", at: seat, text, pictures: files });
         // A command such as /model answers on Claude's screen, not as a message.
         if (/^[/!#]/.test(text)) window.setTimeout(gone, 1500);
       } catch (e) {
@@ -677,7 +760,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
         toast(`Not sent: ${e instanceof Error ? e.message : "no answer"}`, "err");
       }
     },
-    [pc, id, seat, put, now],
+    [pc, id, seat, live, put, now],
   );
   const press = useCallback(
     (key: Key) => {
@@ -703,8 +786,26 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     }),
     [pc, from],
   );
+  const woken = useRef(0);
+  const unwoken = live?.sleep?.trouble;
+  /** With the first letter, so that Claude is mostly ready when the message is sent. */
+  const keepDraft = (draft: string) => {
+    put({ draft });
+    if (!draft || !isAsleep(live) || unwoken || Date.now() - woken.current < 5000) return;
+    woken.current = Date.now();
+    wake(pc, id).catch(() => {});
+  };
+  // It could not wake, so what waited for that was not sent.
+  useEffect(() => {
+    const { sent, draft } = now.current;
+    if (!unwoken || !sent.length) return;
+    giveBack(`${pc} ${id}`, sent.flatMap((s) => s.pictures));
+    put({ sent: [], draft: [...sent.map((s) => s.text), draft].filter(Boolean).join("\n") });
+    toast("Not sent: Claude did not wake", "err");
+  }, [unwoken]);
   const asks = !!screen?.ask.length && !!seat;
   const tasks = asks && screen?.stops ? taskView(screen.ask) : null;
+  const closed = isClosed(live);
   const status = live ? screen?.status : null;
   const name = known ? chatName(known) : "Earlier chat";
   const inAgent = talk === id ? null : below(screen?.foot ?? []).agents.find((a) => a.here);
@@ -712,7 +813,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     <section className="tconv" aria-label={`Chat ${name}`} ref={whole}>
       {pull && (
         <div className={`tpull ${pull.way > 0 ? "next" : "before"} ${pull.far ? "far" : ""}`} aria-hidden>
-          {beside && <StateMark state={beside.state} />}
+          {beside && <StateMark state={markOf(beside)} />}
           <b>{beside ? chatName(beside) : pull.way > 0 ? "From the top again" : "To the last one"}</b>
           <small>{pull.far ? "Let go to open" : pull.way > 0 ? "Next chat" : "Chat before"}</small>
         </div>
@@ -741,7 +842,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
             )}
           </small>
         </div>
-        {live && <StateMark state={live.state} />}
+        {live && <StateMark state={markOf(live)} />}
         {phone && others && (
           <button className="btn ghost tnext" aria-label={`Next chat at work. ${at < 0 ? "Swiping skips this one" : `This is ${at + 1} of ${steps.length}`}`} onClick={() => stepAtWork() || toast("No other chat is at work. Swipe to go through all of them")}>
             <span className="num">
@@ -756,8 +857,13 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
             <Icon name="term" />
           </button>
         )}
+        {live?.sleep?.keep && (
+          <button className="btn ghost icon" title="This chat stays awake. Click to let it sleep again" aria-label="Stays awake. Let it sleep again" onClick={() => keepAwake(pc, live, false)}>
+            <Icon name="pin" />
+          </button>
+        )}
         {live && !phone && (
-          <button className="btn ghost icon" data-end-chat title="End this chat" aria-label="End this chat" disabled={!p.online} onClick={() => endChat(live)}>
+          <button className="btn ghost icon" data-end-chat title={closed ? "Close this chat" : "End this chat"} aria-label={closed ? "Close this chat" : "End this chat"} disabled={!p.online} onClick={() => endChat(live)}>
             <Icon name="x" />
           </button>
         )}
@@ -816,8 +922,9 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
           />
         )}
         {seat && screen && !asks && live?.state === "waiting" && <Waits terminal={() => showPane(seat.pane)} />}
-        {seat ? (
-          <Composer key={talk} pc={pc} id={id} agent={talk === id ? null : (below(screen?.foot ?? []).agents.find((a) => a.here) ?? null)} cwd={known?.cwd ?? "/"} live={live} screen={screen} asks={asks || (!!screen && live?.state === "waiting" && !screen.foot.length)} side={p.side} draft={kept.draft} keep={(draft) => put({ draft })} say={say} press={press} />
+        {live && <NapStrip pc={pc} chat={live} />}
+        {seat || isAway(live) ? (
+          <Composer key={talk} pc={pc} id={id} agent={talk === id ? null : (below(screen?.foot ?? []).agents.find((a) => a.here) ?? null)} cwd={known?.cwd ?? "/"} live={live} screen={screen} asks={!isAway(live) && (asks || (!!screen && live?.state === "waiting" && !screen.foot.length))} side={p.side} draft={kept.draft} keep={keepDraft} say={say} press={press} />
         ) : (
           <div className="tended row wrap">
             <span className="grow">{live ? "This chat runs outside tmux, so it can only be read here." : "This chat is not running."}</span>
@@ -1319,7 +1426,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
         rows={1}
         value={text}
         aria-label="Message to Claude"
-        placeholder={p.agent ? `Message ${p.agent.name}: ${p.agent.what}` : asks ? "Answer above first" : phone ? "Message Claude" : "Message Claude. / for commands, Shift+Enter for a new line"}
+        placeholder={p.agent ? `Message ${p.agent.name}: ${p.agent.what}` : asks ? "Answer above first" : isAsleep(live) ? "Message Claude to wake it" : phone ? "Message Claude" : "Message Claude. / for commands, Shift+Enter for a new line"}
         onChange={(e) => (change(e.target.value), move(e.target.selectionStart))}
         onSelect={(e) => {
           const to = e.currentTarget.selectionStart;

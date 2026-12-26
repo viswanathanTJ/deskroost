@@ -17,18 +17,21 @@ export function Icon({ name, className = "" }: { name: string; className?: strin
   );
 }
 
-export type Mark = "background" | ChatState | "ok" | "off";
+export type Mark = "background" | "asleep" | "waking" | ChatState | "ok" | "off";
 export const MARK_TEXT: Record<Mark, string> = {
   running: "running",
   waiting: "waiting for you",
   idle: "idle",
   background: "finished, background commands still run",
+  asleep: "asleep",
+  waking: "waking up",
   unknown: "status unknown",
   ok: "online",
   off: "offline",
 };
 /** What is drawn for a chat. */
-export const markOf = (c: { state: ChatState; background?: boolean }): Mark => (c.state === "idle" && c.background ? "background" : c.state);
+export const markOf = (c: Pick<Chat, "state" | "background" | "sleep">): Mark =>
+  c.sleep && c.sleep.state !== "awake" ? c.sleep.state : c.state === "idle" && c.background ? "background" : c.state;
 /** State as shape and colour, with hidden text. */
 export function StateMark({ state, label = true }: { state: Mark; label?: boolean }) {
   return (
@@ -45,6 +48,13 @@ export function StateMark({ state, label = true }: { state: Mark; label?: boolea
           <>
             <circle cx="8" cy="8" r="5.5" className="trk" />
             <circle cx="8" cy="8" r="2.5" className="dot" />
+          </>
+        )}
+        {state === "asleep" && <path d="M13.4 9.8A5.8 5.8 0 016.2 2.6a5.8 5.8 0 107.2 7.2z" />}
+        {state === "waking" && (
+          <>
+            <circle cx="8" cy="8" r="2.6" />
+            <path d="M8 1.6v1.7M8 12.7v1.7M1.6 8h1.7M12.7 8h1.7M3.5 3.5l1.2 1.2M11.3 11.3l1.2 1.2M12.5 3.5l-1.2 1.2M4.7 11.3l-1.2 1.2" />
           </>
         )}
         {state === "idle" && <circle cx="8" cy="8" r="5" />}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { below, notices, question, taskView, working, uncovered } from "./claude-view";
+import { below, hasAnswers, notices, question, taskView, working, uncovered } from "./claude-view";
 
 test("what Claude is doing", () => {
   expect(working(["\x1b[31m✻\x1b[0m Reticulating… (24s · ↓ 1.1k tokens · thinking)", "  ⎿  Tip: one"])).toEqual({ what: "Reticulating…", facts: ["24s", "↓ 1.1k tokens", "thinking"], tasks: [], state: "works" });
@@ -124,4 +124,9 @@ test("Claude's list of background commands", () => {
   expect(view("tasks-one")).toEqual({ rows: [{ name: "sleep 911", at: true }], list: false, at: 0 });
   expect(view("tasks-described")).toEqual({ rows: [{ name: "Wait for the second server", at: true }], list: false, at: 0 });
   for (const other of ["bash", "model", "resume", "config", "plan", "perms"]) expect(view(other)).toBeNull();
+});
+
+test("a Claude that starts does not ask", () => {
+  expect(hasAnswers(["sam@lark:~$ claude --resume a", "Opening the chat…"])).toBe(false);
+  expect(hasAnswers(["Resume from a summary?", "", "❯ 1. Resume from summary", "  2. Resume full session as-is"])).toBe(true);
 });

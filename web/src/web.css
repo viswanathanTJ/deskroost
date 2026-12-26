@@ -214,3 +214,9 @@ html.phone .tabrow .tools>.btn.swap{width:auto;padding:0 8px;height:36px;backgro
 .appname{display:grid;gap:6px} .appname .inp{width:100%}
 .ptabs.carrying .ptab{transition:transform var(--t1,120ms);cursor:grabbing} .ptabs.carrying .ptab.carried{transition:none;z-index:2;box-shadow:0 4px 14px #0007} .ptabs.carrying .ptab.carried:not([aria-selected=true]){background:var(--s3)}
 .ptab{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+/* Chats whose Claude is closed. */
+.nap{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border:1px solid color-mix(in srgb,var(--purple) 40%,transparent);border-radius:var(--r2);background:color-mix(in srgb,var(--purple) 9%,transparent);color:var(--fg2)} .nap b{color:var(--fg)} .nap.bad{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 9%,transparent)}
+.pane>.nap{border-width:0 0 1px;border-radius:0;flex:none}
+.tabrow .napfold{flex:none;width:auto;white-space:nowrap;gap:6px;color:var(--fg2);background:var(--s1);border-radius:9px;padding:0 10px}
+.naplist{width:min(400px,calc(100vw - 16px))} .naplist .li>small{color:var(--mut)} .napask{width:min(380px,calc(100vw - 16px))} .napask p{padding:4px 14px 12px} .napask .row{padding:0 14px 14px;gap:8px}
+.btn.shortmem{color:var(--amber)}

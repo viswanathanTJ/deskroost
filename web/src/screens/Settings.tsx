@@ -5,6 +5,7 @@ import { fontsHere, fontStack, hasFont } from "../fonts";
 import { recordKey } from "../keys";
 import { chordName } from "../chords";
 import { checkSession, currentText, type Look, type Prefs, setLook, setState, setOwnText, setText, useApp, useCurrentPc, TERM_MAX, TERM_MIN } from "../state";
+import { SleepSettings } from "../naps";
 import { BarSettings } from "./BarSettings";
 import { THEMES } from "../themes";
 import { Avatar, Dialog, DialogHead, duration, Icon, Segments, Switch, toast, focusFirst } from "../ui";
@@ -12,6 +13,7 @@ import { Avatar, Dialog, DialogHead, duration, Icon, Segments, Switch, toast, fo
 const PARTS: [Prefs, string][] = [
   ["look", "Look"],
   ["bar", "Top bar"],
+  ["sleep", "Sleep"],
   ["pcs", "PCs"],
   ["login", "Login"],
 ];
@@ -27,7 +29,7 @@ export function Settings() {
         <div className="sec parts">
           <Segments label="Part of the settings" value={prefs} options={PARTS} onChange={(p) => setState({ prefs: p })} />
         </div>
-        {prefs === "look" ? <Appearance /> : prefs === "bar" ? <BarSettings /> : prefs === "pcs" ? <Pcs /> : <Account />}
+        {prefs === "look" ? <Appearance /> : prefs === "bar" ? <BarSettings /> : prefs === "sleep" ? <SleepSettings /> : prefs === "pcs" ? <Pcs /> : <Account />}
       </div>
     </div>
   );

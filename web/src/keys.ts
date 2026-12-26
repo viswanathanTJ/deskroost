@@ -30,6 +30,7 @@ import {
   chatTabs,
   setLeft,
   tabsArranged,
+  terminalTabs,
   showPane,
   stepChat,
   stepPane,
@@ -200,7 +201,7 @@ export function textBy(px: number) {
 }
 export function goTab(n: number) {
   const s = getState();
-  const w = windowsOf(s.data[s.pc ?? ""]?.tmux)[n - 1];
+  const w = terminalTabs()[n - 1];
   if (!w) return toast(`There is no tab ${n}`);
   selectWindow(w.id);
   go("terminal");

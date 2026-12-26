@@ -80,6 +80,27 @@ you choose is put at the cursor, and the rest of the message stays. The **/** bu
 Paste, drop or add a picture (PNG, JPEG, GIF, WebP) in the message box to send it along. It stays in `~/.cache/deskroost/pictures` for a week.
 All keys: [Shortcuts](Shortcuts.md).
 
+## Sleeping chats
+
+A Claude that waits for nothing still holds its memory, and so do its helper programs. DeskRoost closes it when you have not used
+the chat for an hour, like a browser does with old tabs. The tab, its terminal and all messages stay, and you can read them without
+waking it.
+
+- **Waking**: write. With the first letter Claude starts again in the same terminal, with the same model and permission mode, and
+  your message goes out as soon as it can take it. **Wake** does it without a message.
+- **Where they are**: behind **5 asleep** at the end of the tabs, and under **Asleep** in the list of chats. The keys and swiping pass
+  over them. To have them in the row of tabs instead, turn off **Fold sleeping tabs into one button** in the settings.
+- **By hand**: right-click a tab (with a finger, hold it) for **Sleep now** and **Keep awake**. **Let 3 sleep now** above the list takes
+  all that were not used for 15 minutes.
+- **When memory is short** (over 85%), the longest unused go first, after 15 minutes already. The top bar tells you, too.
+- **After a restart of the PC**, chats that a tmux plugin opens again go back to sleep after a minute, if you do not use them.
+
+These never fall asleep by themselves: chats that work, wait for you, have background commands or agents, planned something for later
+(such as `/loop`), have unsent text, are open in front of you, or have **Keep awake**. Also not those where Claude was started
+as the tab's own program instead of in a shell, as the tab would close with it, and those outside tmux.
+
+**Settings › Sleep** turns it off or changes the time. Each PC has its own choice, and an older DeskRoost there has to be updated first.
+
 ## Speaking
 
 On a computer, the microphone in the message box (`Alt+V`) writes what you say at the cursor, while you speak. Press it again to stop, `Enter`

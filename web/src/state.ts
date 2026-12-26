@@ -9,6 +9,7 @@ import type { Docs } from "./docs";
 import type * as files from "./files";
 import { BAR, type Bar, readBar } from "./bar";
 import type * as power from "./power";
+import { isAsleep } from "./sleep";
 import type * as space from "./space";
 import { tabsAsChats, tabsWithChat } from "./tab-order";
 import type {
@@ -55,7 +56,7 @@ const NOTHING: PcData = { tmux: null, chats: null, limits: null, sample: null, r
 const RECENT = 150;
 const RECENT_MS = 5 * 60_000;
 
-export type Prefs = "look" | "bar" | "pcs" | "login";
+export type Prefs = "look" | "bar" | "sleep" | "pcs" | "login";
 
 export interface Look extends TermLook {
   /** A theme name, or `system`. */
@@ -73,6 +74,8 @@ export interface Look extends TermLook {
   chatOrder: ChatOrder;
   /** Chats that were quiet for hours are left out. */
   chatActive: boolean;
+  /** Tabs of sleeping chats stand behind one button instead of in the row. */
+  foldAsleep: boolean;
   /** Keys that show the labels, as [`chordOf`](./chords.ts) writes them. Never empty. */
   labels: string[];
   /** Keys that start the tmux keys in a terminal. */
@@ -99,6 +102,7 @@ const LOOK: Look = {
   // A phone shows one chat at a time, so there the ones that need an answer come first.
   chatOrder: isPhone() ? "needs" : "tabs",
   chatActive: isPhone(),
+  foldAsleep: true,
   bar: BAR,
 };
 
@@ -498,7 +502,7 @@ export function showPane(pane: PaneId) {
   go("terminal");
 }
 export function stepWindow(by: number) {
-  const all = windowsOf(state.data[state.pc ?? ""]?.tmux);
+  const all = terminalRow().row;
   const at = all.findIndex((w) => w.id === currentWindow()?.id);
   const next = all[(at + by + all.length) % all.length];
   if (next) selectWindow(next.id);
@@ -533,12 +537,31 @@ export function chatHere(s: State = state): Chat | null {
   const pane = currentPane(s);
   return chats.find((c) => c.pane === pane) ?? chats.find((c) => currentWindow(s)?.panes.some((p) => p.id === c.pane)) ?? null;
 }
-/** The tabs above a chat. */
-export function chatTabs(s: State = state): TmuxWindow[] {
+/** The tabs of a view: those in its row, then the sleeping ones that are folded away. A tab has the number of its place in both together. */
+export interface Row {
+  row: TmuxWindow[];
+  folded: TmuxWindow[];
+}
+function foldAsleep(tabs: TmuxWindow[], s: State): Row {
+  if (!s.look.foldAsleep) return { row: tabs, folded: [] };
+  const chats = s.data[s.pc ?? ""]?.chats ?? [];
+  // Beside another terminal it stays: that one is not asleep.
+  const naps = tabs.filter((w) => w.panes.every((p) => isAsleep(chats.find((c) => c.pane === p.id))));
+  const here = s.screen === "chats" ? chats.find((c) => c.id && c.id === s.chat)?.pane : currentPane(s);
+  // The one in view is in the row too, behind the others, so that these keep their numbers.
+  const open = naps.filter((w) => w.panes.some((p) => p.id === here));
+  return { row: [...tabs.filter((w) => !naps.includes(w)), ...open], folded: naps.filter((w) => !open.includes(w)) };
+}
+export const terminalRow = (s: State = state): Row => foldAsleep(windowsOf(s.data[s.pc ?? ""]?.tmux), s);
+export function chatRow(s: State = state): Row {
   const data = s.data[s.pc ?? ""];
   const tabs = tabsWithChat(windowsOf(data?.tmux), data?.chats);
-  return tabsArranged(s) ? tabsAsChats(tabs, pickChats(chatsInOrder(data), "used", false, null, Date.now())) : tabs;
+  return foldAsleep(tabsArranged(s) ? tabsAsChats(tabs, pickChats(chatsInOrder(data), "used", false, null, Date.now())) : tabs, s);
 }
+const both = ({ row, folded }: Row) => [...row, ...folded];
+/** The tabs above a terminal and above a chat, in the order of their numbers. */
+export const terminalTabs = (s: State = state) => both(terminalRow(s));
+export const chatTabs = (s: State = state) => both(chatRow(s));
 /** They arrange themselves, here only: in tmux and on the terminal screen every tab keeps its place. */
 export const tabsArranged = (s: State = state) => s.look.chatOrder === "used";
 
@@ -560,7 +583,7 @@ export function holdRound() {
 /** The chats that a swipe or key goes through. */
 export function chatsToStep(): Chat[] {
   const { chatOrder, chatActive } = state.look;
-  const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && !isAside(c, state.aside[state.pc ?? ""] ?? []));
+  const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && !isAside(c, state.aside[state.pc ?? ""] ?? []) && (!isAsleep(c) || c.id === state.chat));
   const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now(), state.seats[state.pc ?? ""]);
   // Tabs and an own order do not move by themselves.
   return round && round.pc === state.pc && chatOrder !== "tabs" && chatOrder !== "mine" ? inRound(round.ids, all, now) : now;
@@ -586,7 +609,7 @@ export function seatChats(chats: Chat[]) {
 export function stepChat(by: 1 | -1, instead = false) {
   if (!state.phone) {
     // As the tabs above stand right now. A tab with two chats has both.
-    const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id);
+    const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && (!isAsleep(c) || c.id === state.chat));
     const row = chatTabs().flatMap((w) => all.filter((c) => w.panes.some((p) => p.id === c.pane)));
     const next = beside(row, state.chat, by, state.aside[state.pc ?? ""] ?? []);
     if (next?.id) openChat(next.id, instead);

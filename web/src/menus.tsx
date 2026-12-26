@@ -31,7 +31,7 @@ import {
   useCurrentPc,
   usePcData,
   waitingIn,
-  windowsOf,
+  terminalTabs,
 } from "./state";
 import { THEMES } from "./themes";
 import { markOf, Avatar, bytes, chatName, Dialog, DialogHead, duration, folderName, Icon, level, MARK_TEXT, mbits, percent, focusFirst } from "./ui";
@@ -334,7 +334,7 @@ interface Command {
 function commands(): Command[] {
   const s = getState();
   const data = s.data[s.pc ?? ""];
-  const tabs = windowsOf(data?.tmux).map((w, i): Command => {
+  const tabs = terminalTabs().map((w, i): Command => {
     const pane = w.panes.find((p) => p.active) ?? w.panes[0];
     const chat = data?.chats?.find((c) => w.panes.some((p) => p.id === c.pane));
     return {

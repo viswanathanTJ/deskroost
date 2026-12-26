@@ -29,7 +29,9 @@ up)
   mkdir -p "$D/bin"; touch "$D/this-is-the-demo"
   echo "sam:x:$(id -u):$(id -g):Sam:/home/sam:/bin/bash" > "$D/passwd"; echo "sam:x:$(id -g):" > "$D/group"
   # Programs are recognised by the name of their file.
-  for p in claude node postgres rust-analyzer esbuild redis-server; do cp "$(readlink -f /bin/bash)" "$D/bin/$p"; done
+  mkdir "$D/bin/lib"; cp "$(readlink -f /bin/bash)" "$D/bin/lib/claude"
+  printf '#!/bin/bash\nexec -a claude /opt/app/bin/lib/claude /opt/app/bin/chat.sh "$@"\n' > "$D/bin/claude"; chmod +x "$D/bin/claude"
+  for p in node postgres rust-analyzer esbuild redis-server; do cp "$(readlink -f /bin/bash)" "$D/bin/$p"; done
   for c in systemctl loginctl systemd-inhibit rtcwake shutdown poweroff reboot; do printf '#!/bin/bash\n[ "$1" = "--version" ] || sleep 0\n' > "$D/bin/$c"; chmod +x "$D/bin/$c"; done
   cp "$ROOT/demo/"{chat,work,start}.sh "$D/bin/"
   for n in lark heron; do mkdir -p "$D/$n"/{home,run}; chmod 700 "$D/$n/run"; python3 -I "$ROOT/demo/seed.py" "$n" "$D/$n" "$PORT"; done

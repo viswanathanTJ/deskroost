@@ -1,0 +1,127 @@
+<!doctype html><html lang="en" data-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock: unused chats sleep</title>
+<style>
+:root{--bg:#1a1b26;--bar:#16161e;--s1:#1f2133;--s2:#262a40;--s3:#30364f;--bd:#262a3d;--bd2:#3b4261;--ctl:#69739c;--fg:#c8d0f5;--fg2:#b0b9df;--mut:#a1abd2;--blue:#7aa2f7;--purple:#bb9af7;--cyan:#7dcfff;--green:#9ece6a;--amber:#e0af68;--red:#f98499;--on:#16161e;color-scheme:dark}
+[data-theme=day]{--bg:#f6f7fb;--bar:#eceef5;--s1:#eef0f7;--s2:#e4e7f1;--s3:#d6dbea;--bd:#dde1ec;--bd2:#b9c0d6;--ctl:#737c9c;--fg:#1f2540;--fg2:#3a4365;--mut:#4d5678;--blue:#184bb0;--purple:#6f38c5;--cyan:#005f78;--green:#2b6419;--amber:#7c4f00;--red:#b3203f;--on:#fff;color-scheme:light}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}html,body{margin:0;height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;background:#0d0e14;color:var(--fg);font:14px/1.5 Ubuntu,system-ui,"Noto Sans",sans-serif}[data-theme=day] body{background:#cfd4e2}
+button,textarea,select{font:inherit;color:inherit;background:none;border:0;padding:0}button{cursor:pointer}:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:9px 14px;background:var(--bar);border-bottom:1px solid var(--bd2);flex:none}.ctl b{color:var(--mut);font-weight:500;margin-right:6px}.ctl span{display:flex;align-items:center}
+.seg{display:inline-flex;background:var(--s2);border-radius:9px;padding:3px}.seg button{padding:4px 12px;border-radius:7px;white-space:nowrap}.seg [aria-pressed=true]{background:var(--blue);color:var(--on);font-weight:600}
+.try{gap:6px;flex-wrap:wrap}.try button,.btn{padding:5px 12px;border:1px solid var(--bd2);border-radius:8px;white-space:nowrap}.try button:hover,.btn:hover{background:var(--s2)}.btn.pri{background:var(--blue);border-color:var(--blue);color:var(--on);font-weight:600}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden}
+#win{position:absolute;left:50%;top:50%;background:var(--bg);display:grid;overflow:hidden;border-radius:10px;flex:none;box-shadow:0 0 0 1px var(--bd2)}
+#win.pc{width:1360px;height:780px;grid-template:46px 48px minmax(0,1fr)/56px minmax(0,1fr) 330px;grid-template-areas:"top top top" "rail tabs tabs" "rail chat list"}
+#win.phone{width:392px;height:780px;border-radius:22px;grid-template:minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"one"}
+#win.phone :is(.top,.rail,.tabs){display:none}#win.phone :is(.chat,.list){grid-area:one;border:0}#win.phone.reads .list,#win.phone:not(.reads) .chat{display:none}
+.top{grid-area:top;display:flex;align-items:center;gap:22px;padding:0 16px 0 72px;background:var(--bar);color:var(--fg2)}.top b{color:var(--fg)}.top .hot,.top .hot b{color:var(--red)}
+.warn{margin-left:auto;display:flex;gap:8px;align-items:center;padding:5px 12px;border:1px solid var(--red);border-radius:8px;color:var(--red);background:color-mix(in srgb,var(--red) 12%,transparent)}.warn[hidden]{display:none}
+.rail{grid-area:rail;background:var(--bar);display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0}.rail>*{width:42px;height:38px;display:grid;place-items:center;border-radius:9px;color:var(--fg2)}.rail .on{background:var(--s3);color:var(--fg)}.rail button{margin-top:auto}.rail button:hover{background:var(--s2)}
+.tabs{grid-area:tabs;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--bar);border-bottom:1px solid var(--bd);min-width:0}
+.strip{display:flex;gap:2px;padding:2px 3px;border-radius:10px;background:var(--s1);min-width:0;overflow-x:auto;scrollbar-width:none}
+.tab{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 10px;border-radius:7px;white-space:nowrap;flex:none;color:var(--fg2);font-size:13px;transition:color .4s,background .2s}.tab:hover{background:var(--s3)}.tab .ix{font:12px ui-monospace,monospace;opacity:.85}.tab[aria-selected=true]{background:var(--blue);color:var(--on);font-weight:650}
+.tab.waiting:not([aria-selected=true]){color:var(--amber)}
+.tab.asleep:not([aria-selected=true]){color:color-mix(in srgb,var(--mut) 78%,var(--bar))}.tab.asleep span:last-child{font-style:normal}
+.fold{display:flex;align-items:center;gap:7px;height:36px;padding:0 12px;border-radius:10px;background:var(--s1);color:var(--mut);white-space:nowrap;flex:none}.fold:hover,.fold[aria-expanded=true]{background:var(--s3);color:var(--fg)}
+.m{width:14px;height:14px;display:grid;place-items:center;flex:none}.m svg{width:15px;height:15px}.m.idle svg,.m.background svg{color:var(--fg2)}.m.waiting svg{fill:var(--amber);stroke:none}.m.running svg{color:var(--cyan);animation:turn 1s linear infinite}.m.background svg{color:var(--cyan)}.m.asleep svg{color:var(--purple);fill:color-mix(in srgb,var(--purple) 30%,transparent)}.m.waking svg{color:var(--amber);animation:turn 1.6s linear infinite}[aria-selected=true] .m svg{color:var(--on)!important}[aria-selected=true] .m.waiting svg{fill:var(--on)}
+@keyframes turn{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.m svg{animation:none!important}}
+.chat{grid-area:chat;display:flex;flex-direction:column;min-width:0;min-height:0}.head{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid var(--bd)}.head h1{font-size:16px;margin:0;line-height:1.3}.head small,.row small{color:var(--mut);font-size:12.5px}.head .grow{flex:1;min-width:0}.state{display:flex;gap:7px;align-items:center;color:var(--mut);font-size:13px;white-space:nowrap}
+.icon{width:36px;height:36px;display:grid;place-items:center;border-radius:8px}.back{display:none}.phone .back{display:grid}.icon:hover{background:var(--s2)}
+.talk{flex:1;min-height:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:12px}.talk>:first-child{margin-top:auto}
+.me{background:var(--s2);border-radius:9px;padding:9px 12px 9px 32px;position:relative}.me:before{content:"❯";position:absolute;left:12px;color:var(--blue);font-weight:700}.me.waits{background:none;border:1px solid var(--bd2)}.me small{float:right;color:var(--mut);margin-left:12px}
+.it{padding-left:20px;position:relative}.it:before{content:"";position:absolute;left:3px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--fg2)}.it.done:before{background:var(--green)}.it.now:before{background:none;border:2px solid var(--cyan)}
+.line{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13px}.line:before,.line:after{content:"";flex:1;border-top:1px solid var(--bd2)}
+.foot{padding:0 18px 16px;display:grid;gap:8px}.nap{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;border-radius:9px;background:color-mix(in srgb,var(--purple) 11%,var(--bg));color:var(--fg2)}.nap[hidden]{display:none}.nap .grow{flex:1}.nap b{color:var(--fg)}
+.box{border:1px solid var(--ctl);border-radius:12px;background:var(--s1);padding:10px 12px;display:grid;gap:8px}.box:focus-within{border-color:var(--blue)}.box textarea{resize:none;outline:0;width:100%;height:24px}.box textarea::placeholder{color:var(--mut)}.box div{display:flex;align-items:center;gap:14px;color:var(--fg2);font-size:13px}.send{margin-left:auto;width:38px;height:36px;border-radius:9px;background:var(--blue);color:var(--on);display:grid;place-items:center}
+.list{grid-area:list;border-left:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}.list h2{font-size:14px;margin:0;padding:12px 16px 8px}.rows{overflow:auto;padding:0 8px 12px;flex:1}
+.sec{display:flex;align-items:center;gap:8px;padding:12px 8px 6px;color:var(--mut);font-size:13px}.sec b{color:var(--fg2);font-weight:600}.sec button{margin-left:auto;color:var(--blue)}.sec button:hover{text-decoration:underline}
+.row{display:grid;grid-template-columns:18px 18px minmax(0,1fr) auto;gap:2px 6px;align-items:center;width:100%;text-align:left;padding:8px;border-radius:9px}.row:hover{background:var(--s2)}.row[aria-current=true]{background:var(--s2)}.row .ix{font:12px ui-monospace,monospace;color:var(--mut)}.row .sub{grid-column:3/5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row.asleep .nm{color:var(--mut)}.pin{color:var(--amber)}.pin svg{width:13px;height:13px;display:inline-block;vertical-align:-2px}
+.phone .row{padding:11px 8px}.phone .list h2{padding-top:18px;font-size:18px}.phone .foot{padding:0 10px 14px}.phone .nap{align-items:center}
+.pop{position:absolute;z-index:5;background:var(--s1);border:1px solid var(--bd2);border-radius:12px;box-shadow:0 14px 40px #0008;padding:8px}.pop[hidden]{display:none}.menu{display:grid;min-width:240px}.menu button{display:flex;align-items:center;gap:10px;text-align:left;padding:8px 10px;border-radius:8px}.menu button:hover:not(:disabled){background:var(--s3)}.menu button:disabled{color:var(--mut);cursor:default}.menu small{color:var(--mut);margin-left:auto;padding-left:14px}
+.set{padding:18px 20px;width:480px;max-width:calc(100% - 20px)}.set h2{margin:0 0 2px;font-size:17px}.set p{margin:0 0 12px;color:var(--mut)}.opt{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--bd)}.opt .grow{flex:1}.opt small{display:block;color:var(--mut)}.opt input{width:20px;height:20px;accent-color:var(--blue);flex:none}.never{margin:0;padding:11px 0 0;border-top:1px solid var(--bd);color:var(--fg2)}.never b{display:block}.off .dep{opacity:.45;pointer-events:none}
+.save{padding:14px 16px;width:330px}.save p{margin:0 0 12px;color:var(--fg2)}.save b{color:var(--fg)}
+.sl{width:330px;max-height:420px;overflow:auto}
+#say{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--s3);border:1px solid var(--bd2);border-radius:10px;padding:9px 16px;box-shadow:0 8px 24px #0006;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;white-space:nowrap}#say.on{opacity:1}.phone #say{white-space:normal;width:86%;text-align:center;bottom:150px}
+</style></head><body>
+<div class="ctl">
+  <span><b>View</b><span class="seg" data-set="view"><button data-v="pc" aria-pressed="true">Laptop</button><button data-v="phone" aria-pressed="false">Phone</button></span></span>
+  <span id="how"><b>Sleeping tabs</b><span class="seg" data-set="fold"><button data-v="no" aria-pressed="true">A · stay in the row</button><button data-v="yes" aria-pressed="false">B · folded into one</button></span></span>
+  <span class="try"><b>Try</b><button id="hour">1 hour passes</button><button id="full">All awake, memory short</button><button id="gear">Settings</button></span>
+  <span class="seg" data-set="theme"><button data-v="night" aria-pressed="true">Night</button><button data-v="day" aria-pressed="false">Day</button></span>
+</div>
+<div id="stage"><div id="win" class="pc">
+  <div class="top"><span>CPU <b>21%</b></span><span id="ram"></span><span id="swap"></span><span>5h <b>32%</b></span><button class="warn" id="warn" hidden></button></div>
+  <div class="rail" id="rail"></div>
+  <div class="tabs"><div class="strip" role="tablist" aria-label="Tabs" id="strip"></div><button class="fold" id="fold" aria-expanded="false"></button></div>
+  <section class="chat" aria-label="Chat"><div class="head" id="head"></div><div class="talk" id="talk"></div>
+    <div class="foot"><div class="nap" id="nap"></div><div class="box"><textarea id="text" aria-label="Message" rows="1"></textarea><div><span>Auto</span><span>Opus 5.6</span><button class="send" id="send" aria-label="Send"></button></div></div></div></section>
+  <aside class="list" aria-label="Chats"><h2>Chats</h2><div class="rows" id="rows"></div></aside>
+  <div class="pop menu" id="menu" hidden></div><div class="pop sl" id="sl" hidden></div><div class="pop save" id="save" hidden></div><div class="pop set" id="set" hidden role="dialog" aria-label="Sleep"></div>
+  <div id="say" role="status"></div>
+</div></div>
+<script>
+const I={moon:'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>',idle:'<circle cx="12" cy="12" r="7"/>',run:'<circle cx="12" cy="12" r="8" stroke-opacity=".3"/><path d="M12 4a8 8 0 0 1 8 8" stroke-width="2.500"/>',wait:'<path d="M12 2l10 10-10 10L2 12z"/>',bg:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/>',pin:'<path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v6"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',back:'<path d="M15 5l-7 7 7 7"/>',up:'<path d="M12 19V6M6 11l6-6 6 6"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',term:'<path d="M5 7l5 5-5 5M12 18h7"/>',disk:'<rect x="3" y="13" width="18" height="6" rx="1.500"/><path d="M5 13l2-8h10l2 8"/>',warn:'<path d="M12 4l9 16H3zM12 10v4M12 17h.01"/>'};
+const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`,$=s=>document.querySelector(s);
+// Minutes since the last use, and memory with the helper programs, as measured on a real PC.
+const START=[["orders","running",0,883,"~/code/shop-api"],["poster","idle",4,788,"~/video/editor"],["checkout","waiting",6,512,"~/code/shop-web"],["parser","background",12,803,"~/code/csv-parser"],["docs","idle",49,677,"~/code/handbook"],["billing","idle",95,296,"~/code/billing"],["search","idle",118,295,"~/code/shop-api"],["invest","idle",235,292,"~/code/money"],["site-new","idle",243,286,"~/code/site"],["launch","idle",260,277,"~/code/launch"],["kiosk","idle",300,272,"~/code/kiosk"],["vps","idle",410,270,"~/ops"],["audit","idle",560,268,"~/code/exam"],["old-site","idle",1500,201,"~/code/site-old"]];
+const MARK={running:["run","at work"],waiting:["wait","waits for you"],background:["bg","background commands run"],idle:["idle","ready"],asleep:["moon","asleep"],waking:["sun","waking up"]};
+let chats,at,view="pc",fold=false,reads=false,limit=60,on=true,short=true,boot=true,timers={};
+const by=n=>chats.find(c=>c.n===n),nap=c=>c.s==="asleep",may=c=>c.s==="idle"&&!c.keep&&!c.draft&&c.n!==at;
+const size=mb=>mb>=1000?`${(mb/1000).toFixed(1)} GB`:`${mb} MB`,ago=m=>m<1?"now":m<60?`${m} min`:m<1440?`${Math.floor(m/60)} h`:`${Math.floor(m/1440)} d`,sum=l=>l.reduce((n,c)=>n+c.mb,0);
+const reset=asleep=>{chats=START.map(([n,s,idle,mb,dir])=>({n,s,idle,mb,dir,keep:n==="billing",draft:"",more:[]}));at="poster";if(asleep)for(const c of chats)if(may(c)&&c.idle>=limit)c.s="asleep"};
+const mark=c=>`<span class="m ${c.s}">${svg(MARK[c.s][0])}</span>`;
+function tell(t){const e=$("#say");e.textContent=t;e.classList.add("on");clearTimeout(timers.say);timers.say=setTimeout(()=>e.classList.remove("on"),3200)}
+function draw(){
+  const c=by(at),z=chats.filter(nap),up=chats.filter(c=>!nap(c)),used=15.2+sum(up)/1000,sw=Math.min(98,Math.max(9,Math.round((used-17.5)*20)));
+  const ram=Math.min(97,Math.round(used/24*100)),hot=ram>85;
+  $("#ram").innerHTML=`RAM <b>${ram}%${hot?" !":""}</b>`;$("#ram").className=hot?"hot":"";$("#swap").innerHTML=`Swap <b>${sw}%${sw>90?" !":""}</b>`;$("#swap").className=sw>90?"hot":"";
+  const w=$("#warn");w.hidden=!hot;w.innerHTML=svg("warn")+"Memory is short";
+  const inRow=fold?chats.filter(x=>!nap(x)||x.n===at):chats;
+  $("#strip").innerHTML=inRow.map(x=>`<button class="tab ${x.s}" role="tab" data-n="${x.n}" aria-selected="${x.n===at}" title="${x.n} · ${MARK[x.s][1]}"><span class="ix">${chats.indexOf(x)+1}</span>${mark(x)}<span>${x.n}</span></button>`).join("");
+  const sel=$("#strip [aria-selected=true]"),st=$("#strip");if(sel)st.scrollLeft=Math.max(0,sel.offsetLeft+sel.offsetWidth-st.offsetLeft-st.clientWidth+8);
+  const f=$("#fold");f.style.display=fold&&z.length?"":"none";f.innerHTML=`<span class="m asleep">${svg("moon")}</span>${z.length} asleep`;
+  const row=x=>`<button class="row ${x.s}" data-n="${x.n}" aria-current="${x.n===at&&view==="pc"}"><span class="ix">${chats.indexOf(x)+1}</span>${mark(x)}<span class="nm">${x.n}${x.keep?` <span class="pin" title="Stays awake">${svg("pin")}</span>`:""}</span><small>${ago(x.idle)}</small><small class="sub">${x.s==="idle"?"":`${MARK[x.s][1][0].toUpperCase()+MARK[x.s][1].slice(1)} · `}${x.dir}</small></button>`;
+  const can=up.filter(x=>may(x)&&x.idle>=15);
+  $("#rows").innerHTML=`<div class="sec"><b>Awake</b> ${up.length} · ${size(sum(up))}${can.length?`<button id="now" title="Those not used for 15 minutes">Let ${can.length} sleep now</button>`:""}</div>${up.map(row).join("")}${z.length?`<div class="sec"><b>Asleep</b> ${z.length} · ${size(sum(z))} freed</div>${z.map(row).join("")}`:""}`;
+  $("#head").innerHTML=`<button class="icon back" aria-label="All chats" id="back">${svg("back")}</button><div class="grow"><h1>${c.n}</h1><small>${c.dir} · main</small></div><span class="state">${mark(c)}${MARK[c.s][1]}</span>`;
+  $("#talk").innerHTML=`<div class="me">make the poster text larger and export it again</div><div class="it done">Read the layout and the two templates</div><div class="it done">Export with the larger text</div><div class="it">Done. The title is 20% larger and nothing is cut off. Both files are in <b>exports/</b>.</div>${c.more.map(m=>m.me?`<div class="me ${m.waits?"waits":""}">${m.waits?"<small>waits</small>":""}${m.me}</div>`:m.line?`<div class="line">${m.line}</div>`:`<div class="it ${m.now?"now":""}">${m.it}</div>`).join("")}`;
+  $("#talk").scrollTop=1e6;
+  const n=$("#nap");n.hidden=!nap(c)&&c.s!=="waking";n.innerHTML=nap(c)?`${mark(c)}<span class="grow"><b>Asleep.</b> Write, and it goes on where it was.</span><button class="btn" id="wake">Wake</button>`:`${mark(c)}<span class="grow"><b>Waking up…</b> You can go on writing.</span>`;
+  const t=$("#text");t.placeholder=nap(c)?"Message Claude to wake it":"Message Claude. / for commands";if(t.value!==c.draft)t.value=c.draft;
+}
+const close=()=>{for(const p of document.querySelectorAll(".pop"))p.hidden=true;$("#fold").setAttribute("aria-expanded",false)};
+function put(p,el,right){const w=$("#win").getBoundingClientRect(),k=w.width/$("#win").offsetWidth,r=el.getBoundingClientRect();p.hidden=false;const x=(r.left-w.left)/k;p.style.left=`${Math.max(8,Math.min(right?(r.right-w.left)/k-p.offsetWidth:x,$("#win").offsetWidth-p.offsetWidth-8))}px`;p.style.top=`${Math.min((r.bottom-w.top)/k+6,$("#win").offsetHeight-p.offsetHeight-8)}px`}
+function open(n){by(at).draft=$("#text").value;at=n;reads=true;$("#win").classList.toggle("reads",reads);close();draw()}
+function sleep(l,why){if(!l.length)return tell("Nothing to put to sleep: the others are in use");for(const c of l)c.s="asleep";draw();tell(`${l.length} ${l.length===1?"chat sleeps":"chats sleep"}${why||""}. ${size(sum(l))} of memory freed`)}
+function wake(c){if(!nap(c))return;c.s="waking";c.idle=0;draw();setTimeout(()=>{if(c.s!=="waking")return;c.s="idle";const m=c.more.find(m=>m.waits);if(m)work(c,m);draw()},2600)}
+function work(c,m){m.waits=false;c.s="running";c.more.push({it:"Reading the files again…",now:true});draw();setTimeout(()=>{c.more.pop();c.more.push({it:"Done. It remembered everything from before."});c.s="idle";c.idle=0;draw()},3000)}
+function send(){const c=by(at),t=$("#text").value.trim();if(!t)return;c.draft="";$("#text").value="";c.idle=0;const m={me:t.replace(/</g,"&lt;"),waits:true};c.more.push(m);if(nap(c))wake(c);else if(c.s==="waking")draw();else work(c,m)}
+function settings(){close();const s=$("#set");s.hidden=false;s.className=`pop set ${on?"":"off"}`;s.innerHTML=`<h2>Sleep</h2><p>Closes the Claude of chats you do not use. Their tabs and texts stay.</p>
+<label class="opt"><span class="grow">Let unused chats sleep</span><input type="checkbox" id="s-on" ${on?"checked":""}></label>
+<div class="opt dep"><span class="grow">After</span><span class="seg" id="s-after">${[[30,"30 min"],[60,"1 h"],[180,"3 h"],[480,"8 h"]].map(([v,t])=>`<button data-m="${v}" aria-pressed="${v===limit}">${t}</button>`).join("")}</span></div>
+<label class="opt dep"><span class="grow">Sooner when memory is short<small>Over 85%: the longest unused first, not before 15 minutes</small></span><input type="checkbox" id="s-short" ${short?"checked":""}></label>
+<label class="opt dep"><span class="grow">After a restart of the PC, chats come back asleep<small>Else all of them start at once</small></span><input type="checkbox" id="s-boot" ${boot?"checked":""}></label>
+<p class="never"><b>These never fall asleep by themselves</b>At work · waiting for you · background commands still run · unsent text · the chat you look at · chats with “Keep awake”</p>
+<p style="margin:14px 0 0;text-align:right"><button class="btn pri" id="s-ok">Done</button></p>`;s.style.left=`${($("#win").offsetWidth-s.offsetWidth)/2}px`;s.style.top=`${Math.max(10,($("#win").offsetHeight-s.offsetHeight)/2)}px`}
+function menu(n,el){close();const c=by(n),p=$("#menu"),busy={running:"it is at work",waiting:"it waits for you",background:"commands still run"}[c.s];p.innerHTML=`${nap(c)||c.s==="waking"?`<button data-do="wake">${svg("sun")}Wake</button>`:`<button data-do="sleep" ${busy?"disabled":""}>${svg("moon")}Sleep now${busy?`<small>${busy}</small>`:`<small>${size(c.mb)}</small>`}</button>`}<button data-do="keep">${svg("pin")}${c.keep?"May sleep again":"Keep awake"}</button><button data-do="close">${svg("x")}Close the tab</button>`;p.dataset.n=n;put(p,el)}
+document.addEventListener("click",e=>{const q=s=>e.target.closest(s);let b;
+  if(b=q("[data-set] button")){const g=b.parentElement;for(const x of g.children)x.setAttribute("aria-pressed",x===b);const v=b.dataset.v;if(g.dataset.set==="view"){view=v;reads=false;$("#win").className=v;$("#how").style.display=v==="pc"?"":"none";fit()}if(g.dataset.set==="fold")fold=v==="yes";if(g.dataset.set==="theme")document.documentElement.dataset.theme=v;close();return draw()}
+  if(q("#hour")){for(const c of chats)if(c.n!==at&&(c.s==="idle"||nap(c)))c.idle+=60;return on?sleep(chats.filter(c=>may(c)&&c.idle>=limit),", not used for a while"):(draw(),tell("Sleep is off in the settings"))}
+  if(q("#full")){reset(false);close();return draw()}
+  if(q("#gear")||q("#rail button"))return settings();
+  if(b=q("#s-after button")){limit=+b.dataset.m;return settings()}if(q("#s-on")){on=$("#s-on").checked;return setTimeout(settings)}if(q("#s-short")){short=$("#s-short").checked;return}if(q("#s-boot")){boot=$("#s-boot").checked;return}if(q("#s-ok"))return close();if(q("#set"))return;
+  if(b=q("#menu button")){const c=by($("#menu").dataset.n);close();const d=b.dataset.do;if(d==="wake")wake(c);if(d==="sleep"){c.n===at&&(c.draft="");sleep([c])}if(d==="keep"){c.keep=!c.keep;if(c.keep)wake(c);draw();tell(c.keep?`${c.n} stays awake`:`${c.n} may sleep again`)}if(d==="close"&&chats.length>1){chats=chats.filter(x=>x!==c);if(at===c.n)at=chats[0].n;draw()}return}
+  if(q("#warn")){const l=chats.filter(c=>may(c)&&c.idle>=15),p=$("#save");close();p.innerHTML=`<p><b>${l.length} chats you have not used for a while hold ${size(sum(l))}.</b> They keep their tab and their text, and wake when you write.</p><button class="btn pri" id="free">Let them sleep</button> <button class="btn" id="no">Not now</button>`;return put(p,$("#warn"),true)}
+  if(q("#free")||q("#now")){close();return sleep(chats.filter(c=>may(c)&&c.idle>=15))}if(q("#no"))return close();
+  if(q("#fold")){const p=$("#sl"),was=!p.hidden;close();if(was)return;p.innerHTML=chats.filter(nap).map(x=>`<button class="row asleep" data-n="${x.n}"><span class="ix">${chats.indexOf(x)+1}</span>${mark(x)}<span class="nm">${x.n}</span><small>${ago(x.idle)}</small><small class="sub">${x.dir}</small></button>`).join("");$("#fold").setAttribute("aria-expanded",true);return put(p,$("#fold"),true)}
+  if(b=q("[data-n]:is(.tab,.row)"))return open(b.dataset.n);
+  if(q("#wake"))return wake(by(at));if(q("#send"))return send();if(q("#back")){reads=false;$("#win").classList.remove("reads");return draw()}
+  if(!q(".pop"))close()});
+document.addEventListener("contextmenu",e=>{const b=e.target.closest("[data-n]:is(.tab,.row)");if(b){e.preventDefault();menu(b.dataset.n,b)}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")close();if(e.key==="Enter"&&e.target.id==="text"&&!e.shiftKey){e.preventDefault();send()}});
+// It starts to wake with the first letter, so it is mostly ready when the message is sent.
+$("#text").addEventListener("input",()=>{const c=by(at);c.draft=$("#text").value;if(c.draft)wake(c)});
+const fit=()=>{const s=$("#stage"),w=$("#win");w.style.transform="none";const k=Math.min(1.25,(s.clientWidth-20)/w.offsetWidth,(s.clientHeight-20)/w.offsetHeight);w.style.transform=`translate(-50%,-50%) scale(${k})`};
+$("#rail").innerHTML=`<span class="on">${svg("list")}</span><span>${svg("term")}</span><span>${svg("disk")}</span><button aria-label="Settings" title="Settings">${svg("gear")}</button>`;$("#send").innerHTML=svg("up");
+addEventListener("resize",fit);reset(true);draw();fit();
+</script></body></html>

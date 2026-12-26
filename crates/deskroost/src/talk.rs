@@ -11,7 +11,7 @@ use deskroost_claude::talk::{
     TaskView, agents, at_work, commands, more, page, screen, task_view, typed,
 };
 use deskroost_proto::talk::{AgentAct, Key, More, Page, Place, Reply, Req, Seat};
-use deskroost_proto::{ApiError, Chat, ChatId, PaneInput, ProfileId};
+use deskroost_proto::{ApiError, Chat, ChatId, PaneId, PaneInput, ProfileId};
 use deskroost_tmux::TmuxServer;
 use futures_util::future::join_all;
 use tokio::task::spawn_blocking;
@@ -116,7 +116,7 @@ pub async fn answer(
             }
             let enter = PaneInput::Bytes(Bytes::from_static(b"\r"));
             inputs.push((enter, false));
-            send(tmux, &at, inputs).await
+            send(tmux, &at.pane, inputs).await
         }
         Req::Press { at, key } => {
             here(tmux, claude, &at).await?;
@@ -140,7 +140,7 @@ pub async fn answer(
             if matches!(key, Key::Escape | Key::ShiftTab) {
                 leave_list(tmux, &at).await?;
             }
-            send(tmux, &at, vec![(typed_key(bytes), false)]).await
+            send(tmux, &at.pane, vec![(typed_key(bytes), false)]).await
         }
         Req::Agent {
             at,
@@ -223,7 +223,12 @@ async fn stop_task(
             data: "/tasks".into(),
             last: true,
         };
-        send(tmux, at, vec![(open, false), (typed_key(b"\r"), false)]).await?;
+        send(
+            tmux,
+            &at.pane,
+            vec![(open, false), (typed_key(b"\r"), false)],
+        )
+        .await?;
     }
     let end = Instant::now() + TASKS_WITHIN;
     let left = loop {
@@ -260,7 +265,7 @@ async fn stop_task(
                 }
             }
         };
-        send(tmux, at, vec![(typed_key(key), false)]).await?;
+        send(tmux, &at.pane, vec![(typed_key(key), false)]).await?;
         sleep(DRAWN).await;
         if key == b"x" {
             break of - 1;
@@ -274,7 +279,7 @@ async fn stop_task(
         };
         if matches!(view, TaskView::List { .. }) && view.named(name).len() <= left {
             if opened {
-                send(tmux, at, vec![(typed_key(b"\x1b"), false)]).await?;
+                send(tmux, &at.pane, vec![(typed_key(b"\x1b"), false)]).await?;
             }
             return Ok(());
         }
@@ -316,14 +321,14 @@ async fn go_to_agent(
             Some(_) if act == AgentAct::Mark => return Ok(()),
             Some(_) if act == AgentAct::View => b"\r".to_vec(),
             Some(_) if list.stoppable => {
-                send(tmux, at, vec![(typed_key(b"x"), false)]).await?;
+                send(tmux, &at.pane, vec![(typed_key(b"x"), false)]).await?;
                 sleep(DRAWN).await;
                 return leave_list(tmux, at).await;
             }
             // The one in view is stopped with Escape, once the list has let go of the keys.
             Some(_) if there => {
                 leave_list(tmux, at).await?;
-                send(tmux, at, vec![(typed_key(b"\x1b"), false)]).await?;
+                send(tmux, &at.pane, vec![(typed_key(b"\x1b"), false)]).await?;
                 return Ok(());
             }
             Some(_) => return Err(ApiError::Unavailable("this agent has ended".into())),
@@ -331,7 +336,7 @@ async fn go_to_agent(
         };
         let opens = key == b"\r";
         // This waits a moment, which is enough for an arrow.
-        send(tmux, at, vec![(PaneInput::Bytes(key.into()), false)]).await?;
+        send(tmux, &at.pane, vec![(PaneInput::Bytes(key.into()), false)]).await?;
         if opens {
             sleep(DRAWN).await;
         }
@@ -347,7 +352,7 @@ async fn leave_list(tmux: &TmuxServer, at: &Seat) -> Result<(), ApiError> {
         if !agents(&screen(&tmux.screen(&at.pane).await?, None).foot).focused {
             return Ok(());
         }
-        send(tmux, at, vec![(typed_key(b"\x1b"), false)]).await?;
+        send(tmux, &at.pane, vec![(typed_key(b"\x1b"), false)]).await?;
         sleep(DRAWN).await;
     }
     Err(ApiError::Unavailable(
@@ -453,7 +458,7 @@ async fn here(
 }
 
 /// False for a program that was sent to the background with Ctrl+Z.
-fn in_front(pid: u32) -> bool {
+pub fn in_front(pid: u32) -> bool {
     let fields = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok();
     let after = fields.as_deref().and_then(|s| s.rsplit_once(") "));
     let f: Vec<&str> = after.map_or(vec![], |(_, f)| f.split(' ').collect());
@@ -498,16 +503,16 @@ fn own_pictures(paths: Vec<String>) -> Result<Vec<String>, ApiError> {
 }
 
 /// `true` goes with a picture: the next input waits until Claude Code has taken it.
-async fn send(
+pub async fn send(
     tmux: &TmuxServer,
-    at: &Seat,
+    pane: &PaneId,
     inputs: Vec<(PaneInput, bool)>,
 ) -> Result<Reply, ApiError> {
-    let mut stream = tmux.open_pane(at.pane.clone()).await?;
+    let mut stream = tmux.open_pane(pane.clone()).await?;
     let drain = async { while stream.events.recv().await.is_some() {} };
     let typing = async {
         let shown = async || {
-            let text = tmux.screen(&at.pane).await.unwrap_or_default();
+            let text = tmux.screen(pane).await.unwrap_or_default();
             text.matches(PICTURE).count()
         };
         for (input, picture) in inputs {

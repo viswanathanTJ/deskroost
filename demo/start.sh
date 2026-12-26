@@ -1,19 +1,19 @@
 # Runs inside the box: the tabs, some programs, then the app itself.
-n=$1; T="tmux -f /home/sam/.tmux.conf"; W=/opt/app/bin/work.sh; C=/opt/app/bin/chat.sh
+n=$1; T="tmux -f /home/sam/.tmux.conf"; W=/opt/app/bin/work.sh
 tab() { $T new-window -d -t work: -n "$1" -c "/home/sam/$2" "${@:3}"; }
 if [ "$n" = lark ]; then
-  $T new-session -d -s work -n api -x 180 -y 44 -c /home/sam/code/shop-api claude $C orders running
+  $T new-session -d -s work -n api -x 180 -y 44 -c /home/sam/code/shop-api claude orders running
   $T split-window -d -h -l 44% -t work:api -c /home/sam/code/shop-api bash --rcfile /home/sam/.demorc
   $T split-window -d -v -l 45% -t work:api.1 -c /home/sam/code/shop-api node $W dev-server 90 3
-  tab checkout code/shop-web claude $C checkout waiting
-  tab docs code/handbook claude $C docs idle
-  tab parser code/csv-parser claude $C parser running
+  tab checkout code/shop-web claude checkout waiting
+  tab docs code/handbook claude docs idle
+  tab parser code/csv-parser claude parser running
   tab db code/shop-api postgres $W database 160 2
   tab shell code bash --rcfile /home/sam/.demorc
   $T send-keys -t work:api.1 'git log --oneline -5' Enter
   (rust-analyzer $W quiet 420 6 & esbuild $W quiet 60 1 & redis-server $W quiet 40 1 &) > /dev/null 2>&1
 else
-  $T new-session -d -s train -n nightly -x 180 -y 44 -c /home/sam/code/recommender claude $C nightly running
+  $T new-session -d -s train -n nightly -x 180 -y 44 -c /home/sam/code/recommender claude nightly running
   $T new-window -d -t train: -n shell -c /home/sam/code bash --rcfile /home/sam/.demorc
   (node $W quiet 240 4 &) > /dev/null 2>&1
 fi
