@@ -38,6 +38,10 @@
 | `Ctrl+F` | Find, history included |
 | `Ctrl+Shift+=`, `-`, `0` | Text larger, smaller, normal |
 
+**Copying in a terminal on a phone:** hold a word until it is marked, then slide on or drag its two ends, and press **Copy**. **Line** takes
+the whole line and **Screen** all that is in view. The button with two sheets beside the keyboard button marks the screen at once. New
+output waits until you are done, and a tap elsewhere lets go.
+
 Other keys than `Ctrl+;`: **Settings → Prefix for all shortcuts**. If a key remapper such as Toshy changes keys in browsers, press them there as well: DeskRoost takes what arrives.
 
 DeskRoost does not read key bindings from your tmux config. `Ctrl+A` goes to the program.

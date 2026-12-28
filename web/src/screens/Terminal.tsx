@@ -24,11 +24,13 @@ import {
   usePcData,
   windowsOf,
 } from "../state";
+import { copied } from "../CopyBox";
 import { NapStrip } from "../naps";
 import { markOf, duration, Icon, shortPath, StateMark, toast } from "../ui";
 import { Tabs } from "../Tabs";
 import { closeSplit, Ending } from "./ending";
 import { find } from "./find";
+import { picking } from "./pick";
 import { neighbour } from "./programs";
 import { cellSize, createTerm, fitText, keyBytes, type Mod, type PaneTerm, themeFromPage, trustKeys, waitForPause } from "./term";
 
@@ -43,6 +45,8 @@ const SETTLE = 900;
 /** Text does not shrink below this by itself on a phone, the pane scrolls sideways instead. */
 const MIN_PHONE = 9;
 const MIN_DESK = 6;
+/** A finger that rests this long selects the word under it. */
+const HOLD = 420;
 
 /**
  * The tab in view, kept in view. tmux moves its own active window and pane whenever another terminal
@@ -318,7 +322,7 @@ export function DockedPane({ pc, w, pane, own }: { pc: string; w: TmuxWindow; pa
 }
 
 // The key row acts on the terminal that has focus.
-let active: { term: Xterm; type(s: string): void } | null = null;
+let active: { term: Xterm; type(s: string): void; select(): void } | null = null;
 let mods = new Map<Mod, 1 | 2>();
 let modsChanged: () => void = () => {};
 function useMods(): Set<Mod> {
@@ -356,11 +360,12 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
     made.current = t;
     link = hub.openPane(pc, id, {
       snapshot(cols, rows, data) {
+        t.fresh();
         t.term.reset();
         t.term.resize(cols, rows);
         t.replay(data);
       },
-      output: (data) => t.term.write(data),
+      output: (data) => t.write(data),
       live: setLive,
       closed: () => setGone(true),
     });
@@ -368,6 +373,7 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
     return () => {
       link?.close();
       linked.current = null;
+      t.fresh();
       t.dispose();
       if (active?.term === t.term) active = null;
       made.current = null;
@@ -407,7 +413,7 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
   useEffect(() => {
     const t = made.current?.term;
     if (!focused || !t) return;
-    active = { term: t, type: (s) => t.input(s) };
+    active = { term: t, type: (s) => t.input(s), select: () => made.current?.pick?.all() };
     // On a phone focus would open the keyboard.
     if (!phone && !document.querySelector("dialog[open]")) t.focus();
   }, [focused, phone, id, pc]);
@@ -557,19 +563,23 @@ function usePinch(host: React.RefObject<HTMLDivElement | null>, made: React.RefO
 
 /**
  * Phone: the pane keeps its own size, which is larger than the screen. The view follows the cursor.
- * A drag moves the view, then the scrollback; a drag sideways from the edge goes to the next tab.
+ * A drag moves the view, then the scrollback; a drag sideways from the edge goes to the next tab. A finger that rests selects.
  */
 function useTouch(host: React.RefObject<HTMLDivElement | null>, made: React.RefObject<PaneTerm | null>, on: boolean, id: string, /** A drag to the side goes to the next tab. */ steps: boolean) {
   useEffect(() => {
     const el = host.current;
-    const term = made.current?.term;
-    if (!el || !term || !on) return;
+    const pane = made.current;
+    if (!el || !pane || !on) return;
+    const { term } = pane;
+    const pick = picking(el, term, pane.still, (text) => void copied(text));
+    pane.pick = pick;
+    let rests = 0;
     /** Speed of the finger in px per ms, and the glide after it. */
     let speed = 0;
     let last = 0;
     let glide = 0;
     let follow = true;
-    let from: { x: number; y: number; left: number; way: "" | "x" | "y"; rest: number } | null = null;
+    let from: { x: number; y: number; left: number; way: "" | "x" | "y" | "pick"; rest: number } | null = null;
     const cell = () => {
       const s = term.element?.querySelector(".xterm-screen")?.getBoundingClientRect();
       return { w: (s?.width ?? 0) / term.cols || 8, h: (s?.height ?? 0) / term.rows || 16 };
@@ -598,16 +608,28 @@ function useTouch(host: React.RefObject<HTMLDivElement | null>, made: React.RefO
     const start = (e: TouchEvent) => {
       const t = e.touches[0];
       cancelAnimationFrame(glide);
+      clearTimeout(rests);
       speed = 0;
       last = e.timeStamp;
-      from = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, left: el.scrollLeft, way: "", rest: 0 } : null;
+      from = null;
+      // Two fingers change the size of the text, and what is selected would be elsewhere.
+      if (e.touches.length > 1) return pick.stop();
+      if (!t || (e.target as Element).closest(".pickend")) return;
+      const now = { x: t.clientX, y: t.clientY, left: el.scrollLeft, way: "" as const, rest: 0 };
+      from = now;
+      rests = window.setTimeout(() => {
+        if (from !== now || !pick.start(now.x, now.y)) return;
+        from.way = "pick";
+        navigator.vibrate?.(12);
+      }, HOLD);
     };
     const lines = (n: number, t: Touch) => {
       if (term.buffer.active.type === "normal" && term.modes.mouseTrackingMode === "none") {
         term.scrollLines(n);
         return;
       }
-      // A full-screen program scrolls by itself: hand it a turn of the wheel.
+      // A full-screen program scrolls by itself: hand it a turn of the wheel. Nothing is drawn while text is selected.
+      pick.stop();
       term.element?.querySelector(".xterm-screen")?.dispatchEvent(
         new WheelEvent("wheel", { deltaY: n, deltaMode: 1, clientX: t.clientX, clientY: t.clientY, bubbles: true, cancelable: true }),
       );
@@ -619,10 +641,12 @@ function useTouch(host: React.RefObject<HTMLDivElement | null>, made: React.RefO
       if (!from.way && Math.hypot(dx, t.clientY - from.y) > 8) {
         from.way = Math.abs(dx) > Math.abs(t.clientY - from.y) ? "x" : "y";
         from.y = t.clientY;
+        clearTimeout(rests);
       }
       if (!from.way) return;
       e.preventDefault();
       e.stopPropagation();
+      if (from.way === "pick") return pick.extend(t.clientX, t.clientY);
       if (from.way === "x") {
         el.scrollLeft = from.left - dx;
         return;
@@ -666,6 +690,11 @@ function useTouch(host: React.RefObject<HTMLDivElement | null>, made: React.RefO
     };
     const end = (e: TouchEvent) => {
       const t = e.changedTouches[0];
+      clearTimeout(rests);
+      // Else it counts as a click, which opens the keyboard and presses what is there.
+      if (from && (from.way === "pick" || (!from.way && pick.on))) e.preventDefault();
+      if (from?.way === "pick") pick.rest();
+      else if (from && !from.way) pick.stop();
       if (from?.way === "x" && t && steps) {
         const dx = t.clientX - from.x;
         const most = el.scrollWidth - el.clientWidth;
@@ -679,9 +708,23 @@ function useTouch(host: React.RefObject<HTMLDivElement | null>, made: React.RefO
     };
     el.addEventListener("touchstart", start, { capture: true, passive: true });
     el.addEventListener("touchmove", move, { capture: true, passive: false });
-    el.addEventListener("touchend", end, true);
+    el.addEventListener("touchend", end, { capture: true, passive: false });
+    const cancelled = () => {
+      clearTimeout(rests);
+      if (from?.way === "pick") pick.rest();
+      from = null;
+    };
+    el.addEventListener("touchcancel", cancelled, true);
+    // The phone's own menu for a held finger.
+    const menu = (e: Event) => (e.preventDefault(), e.stopPropagation());
+    el.addEventListener("contextmenu", menu, true);
     return () => {
       cancelAnimationFrame(glide);
+      clearTimeout(rests);
+      pick.dispose();
+      pane.pick = null;
+      el.removeEventListener("touchcancel", cancelled, true);
+      el.removeEventListener("contextmenu", menu, true);
       written.dispose();
       typed.dispose();
       size.disconnect();
@@ -754,6 +797,9 @@ function KeyRow() {
         onClick={() => (open ? active?.term.blur() : active?.term.focus())}
       >
         <Icon name="kbd" />
+      </button>
+      <button className="key" aria-label="Select text to copy" title="Select text. You can also hold a word" onClick={() => active?.select()}>
+        <Icon name="copy" />
       </button>
       {ROW.map(([label, key]) => (
         <button

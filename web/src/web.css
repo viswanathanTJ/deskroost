@@ -22,6 +22,10 @@ html.phone .xt{padding-left:5px}
 html.phone .xt{overflow:auto;scrollbar-width:none;touch-action:none}
 .xt .xterm{width:max-content;height:max-content}
 .stale{position:absolute;right:12px;bottom:10px;background:var(--s2);color:var(--fg2);border:1px solid var(--bd2);border-radius:var(--r);padding:4px 10px;font-size:var(--fs2);animation:late 0s .4s both}
+html.phone .xt{position:relative;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.pickend{position:absolute;z-index:2;width:48px;height:44px;margin-left:-24px;touch-action:none} .pickend::before{content:"";position:absolute;top:0;width:20px;height:20px;background:var(--blue)}
+.pickend.from::before{right:24px;border-radius:50% 0 50% 50%} .pickend.to::before{left:24px;border-radius:0 50% 50% 50%} .pickend.flip{transform:scaleX(-1)}
+.pickbar{position:absolute;z-index:4;display:flex;gap:2px;padding:4px;border-radius:99px;background:var(--s3);color:var(--fg);box-shadow:var(--shadow);touch-action:none} .pickbar .btn{height:40px;min-width:44px;padding:0 13px;border-radius:99px;background:none;border-color:transparent;font-size:var(--fs2)} .pickbar .btn:first-child{background:var(--blue);color:var(--on)}
 html.phone .pinch{top:50%;bottom:auto;right:50%;transform:translate(50%,-50%);animation:none;z-index:3}
 @keyframes late{from{visibility:hidden}}
 

@@ -6,6 +6,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { type ITheme, Terminal } from "@xterm/xterm";
 import type { PaneLink } from "../hub";
 import { linkProvider, openLink } from "./links";
+import type { Picking } from "./pick";
 
 export const SCROLLBACK = 10_000;
 export const LINE_HEIGHT = 1.15;
@@ -148,10 +149,20 @@ function mayType(data: string): boolean {
 
 // ------------------------------------------------------------ one terminal
 
+/** Bytes of output that wait while somebody selects text. */
+const MOST_HELD = 4 << 20;
+
 export interface PaneTerm {
   term: Terminal;
+  write(data: Uint8Array): void;
   /** Old output: its questions were answered long ago. */
   replay(data: Uint8Array): void;
+  /** While it is on, new output waits. */
+  still(on: boolean): void;
+  /** All of it is drawn anew. */
+  fresh(): void;
+  /** Selecting with a finger, on a phone. */
+  pick: Picking | null;
   dispose(): void;
 }
 
@@ -264,8 +275,29 @@ export function createTerm(host: HTMLElement, px: number, font: string, link: ()
   host.addEventListener("paste", onPaste, true);
   host.addEventListener("drop", onDrop, true);
   host.addEventListener("beforeinput", onInput, true);
+  let held: Uint8Array[] | null = null;
+  let size = 0;
   return {
     term,
+    pick: null,
+    write(data) {
+      if (!held) return term.write(data);
+      held.push(data);
+      size += data.length;
+      if (size > MOST_HELD) this.pick?.stop();
+    },
+    still(on) {
+      const waiting = held ?? [];
+      held = on ? waiting : null;
+      if (on) return;
+      size = 0;
+      for (const data of waiting) term.write(data);
+    },
+    fresh() {
+      held = null;
+      size = 0;
+      this.pick?.stop();
+    },
     replay(data) {
       replaying++;
       term.write(data, () => {
