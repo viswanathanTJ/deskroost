@@ -343,7 +343,15 @@ impl AgentBackend for LocalPc {
                 let tree = self.tree();
                 let windows = tree.sessions.iter().flat_map(|s| &s.windows);
                 let shells: Vec<u32> = windows.flat_map(|w| &w.panes).map(|p| p.pid).collect();
-                spawn_blocking(move || end_process(pid, start_ticks, force, &shells))
+                self.naps.ends(pid);
+                let claude = self.claude.clone();
+                let end = move || {
+                    if !force && claude.stop_in_service(pid, start_ticks) {
+                        return Ok(());
+                    }
+                    end_process(pid, start_ticks, force, &shells)
+                };
+                spawn_blocking(end)
                     .await
                     .map_err(|_| ApiError::Internal)??;
                 return Ok(AgentReply::Done);
@@ -392,6 +400,8 @@ impl AgentBackend for LocalPc {
         if let AgentReply::Chats(chats) = &mut reply {
             talk::count_running(&self.tmux, &self.claude, chats).await;
             self.naps.follow_terminals().await;
+            self.naps.follow_copies(chats).await;
+            self.naps.follow_service(chats).await;
             self.naps.add_to(chats, &self.tmux.tree());
         }
         Ok(reply)

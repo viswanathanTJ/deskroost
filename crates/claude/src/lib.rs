@@ -27,9 +27,10 @@ use deskroost_proto::{Chat, ChatId, ChatState, Limits, Millis, PaneId, TmuxTree,
 use rusqlite::Connection;
 use tokio::sync::broadcast;
 
+pub use proc::in_front;
 use proc::{Claude, Scan};
 use report::{HOOKS, HookReport, STATUS, StatusReport};
-use session::Session;
+use session::{Job, Session};
 use usage::{Pass, Scanner};
 
 /// How quickly a hook report is noticed.
@@ -76,6 +77,15 @@ pub struct Launch {
     pub after_boot: Duration,
     /// It went on with an earlier chat.
     pub reopened: bool,
+}
+
+/// How a chat came out of another one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Copied {
+    /// With `/branch`: the same program, `by`, went on with the copy and left this chat.
+    Branch { of: ChatId, by: u32 },
+    /// With `/fork`: the copy runs in the background, and this chat goes on.
+    Fork(ChatId),
 }
 
 struct Inner {
@@ -189,8 +199,88 @@ impl ClaudeMonitor {
     /// The file of the chat that this running one is a copy of. Claude Code writes the copy down with
     /// its first message.
     pub fn copied_from(&self, chat: &ChatId) -> Option<PathBuf> {
-        let args = fs::read(format!("/proc/{}/cmdline", self.running(chat)?.pid)).ok()?;
-        self.chat_file(&talk::origin(&args)?)
+        let pid = self.running(chat)?.pid;
+        let args = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+        let fork_of = || self.inner.job(pid)?.fork_of.map(ChatId);
+        self.chat_file(&talk::origin(&args).or_else(fork_of)?)
+    }
+
+    /// Whether a running chat is a copy of another one. `None` while that cannot be told yet.
+    pub fn copied(&self, chat: &Chat) -> Option<Option<Copied>> {
+        let id = chat.id.as_ref()?;
+        let (dir, mut session) = self.inner.session(chat.pid)?;
+        if session.session_id != id.0 {
+            return None;
+        }
+        let mut by = chat.pid;
+        if session.in_service() {
+            let job = session.job(&dir)?;
+            if let Some(of) = job.fork_of {
+                return Some(Some(Copied::Fork(ChatId(of))));
+            }
+            // It may have been a branch before it went to the background.
+            let scan = self.inner.live().ok()?;
+            let mut all = scan.chats.iter();
+            let left = all.find_map(|c| {
+                let s = Session::read(&dir, &c.stat)?;
+                (s.parked.as_ref() == Some(&job.id)).then_some((c.stat.pid, s))
+            });
+            let Some(left) = left else { return Some(None) };
+            (by, session) = left;
+        }
+        let file = self.chat_file(&ChatId(session.session_id.clone()))?;
+        let of = session.began(&file).then(|| talk::branch_of(&file));
+        Some(of.flatten().map(|of| Copied::Branch { of, by }))
+    }
+
+    /// The chat that `branch` was made of, as it was left.
+    pub fn left_for(&self, branch: &Chat, of: &ChatId) -> Option<Chat> {
+        let file = self.chat_file(of)?;
+        Some(Chat {
+            id: Some(of.clone()),
+            name: talk::name(&file),
+            state: ChatState::Idle,
+            state_since: Some(report::now()),
+            prompted_at: self.inner.prompt_in_file(file.ancestors().nth(3)?, &of.0),
+            background: false,
+            running: 0,
+            rss_bytes: 0,
+            was: None,
+            sleep: None,
+            ..branch.clone()
+        })
+    }
+
+    /// The line that shows a chat in a terminal, when it runs in the background.
+    pub fn attach(&self, pid: u32) -> Option<String> {
+        launch::attach(&[], &self.inner.job(pid)?.id).ok()
+    }
+
+    /// Whether Claude Code still has the chat in the background that a line from `attach` opens.
+    pub fn is_kept(&self, line: &str) -> bool {
+        let job = line.rsplit(' ').next().unwrap_or_default();
+        let dirs = store::profiles(&self.inner.db()).unwrap_or_default();
+        let mut files = dirs.iter().map(|(_, dir)| dir.join("jobs").join(job));
+        !job.is_empty() && files.any(|f| f.join("state.json").exists())
+    }
+
+    /// Ends a chat in the background. Its service would start it again when it only ended. False when it is none, or that did
+    /// not work.
+    pub fn stop_in_service(&self, pid: u32, ticks: u64) -> bool {
+        let done = || {
+            proc::stat(pid).filter(|s| s.start == ticks)?;
+            let job = self.inner.job(pid)?;
+            let program = fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+            let mut stop = std::process::Command::new(program);
+            let scan = self.inner.live().ok()?;
+            let config_dir = scan.chats.iter().find(|c| c.stat.pid == pid);
+            if let Some(dir) = config_dir.and_then(|c| c.config_dir.as_ref()) {
+                stop.env("CLAUDE_CONFIG_DIR", dir);
+            }
+            let out = stop.args(["stop", &job.id]).output().ok()?;
+            Some(out.status.success())
+        };
+        done().unwrap_or(false)
     }
 
     /// Where the Claude Code of this chat keeps its files. A new chat has no file yet.
@@ -243,12 +333,25 @@ impl ClaudeMonitor {
         shell: u32,
         mode: &str,
     ) -> Result<Launch, &'static str> {
-        if pid == shell {
-            return Err("its tab would close with it");
-        }
         let scan = self.inner.live().map_err(|_| "it cannot be found")?;
         let c = scan.chats.iter().find(|c| c.stat.pid == pid);
         let c = c.ok_or("it cannot be found")?;
+        let started = tasks::started(pid).ok_or("it cannot be found")?;
+        // In hundredths, as in `started`.
+        let after_boot = Duration::from_millis(c.stat.start * 10);
+        if let Some(job) = self.inner.job(pid) {
+            let viewer = scan.viewer(&job.id, None);
+            let viewer = viewer.filter(|v| scan.line(v.stat.pid).contains(&shell));
+            let viewer = viewer.ok_or("it is open in Claude's own list of chats")?;
+            // It keeps its mode and all else by itself.
+            return Ok(Launch {
+                command: launch::attach(&viewer.args, &job.id)?,
+                ticks: c.stat.start,
+                started,
+                after_boot,
+                reopened: false,
+            });
+        }
         if !scan.line(pid).contains(&shell) {
             return Err("its terminal cannot be found");
         }
@@ -260,9 +363,8 @@ impl ClaudeMonitor {
         Ok(Launch {
             command: launch::command(&c.args, chat, Some(mode))?,
             ticks: c.stat.start,
-            started: tasks::started(pid).ok_or("it cannot be found")?,
-            // In hundredths, as in `started`.
-            after_boot: Duration::from_millis(c.stat.start * 10),
+            started,
+            after_boot,
             reopened: c.args.iter().skip(1).any(reopened),
         })
     }
@@ -374,74 +476,109 @@ impl Inner {
         last
     }
 
+    /// What Claude Code notes about the process `pid`, and the profile that it belongs to.
+    fn session(&self, pid: u32) -> Option<(PathBuf, Session)> {
+        let scan = self.live().ok()?;
+        let c = scan.chats.iter().find(|c| c.stat.pid == pid)?;
+        let dir = self.profile_dir(c.config_dir.as_deref());
+        let session = Session::read(&dir, &c.stat)?;
+        Some((dir, session))
+    }
+
+    /// `None` when it does not run in the background.
+    fn job(&self, pid: u32) -> Option<Job> {
+        let (dir, session) = self.session(pid)?;
+        session.job(&dir)
+    }
+
     /// Everything but memory, which costs more to read.
     fn describe(&self, scan: &Scan, tree: &TmuxTree) -> Result<Vec<Chat>> {
-        let mut db = self.db();
-        scan.chats
-            .iter()
-            .map(|c| {
-                let dir = self.profile_dir(c.config_dir.as_deref());
-                let (_, profile) = store::profile(&mut db, &dir, &self.cfg.home)?;
-                let hook: Option<HookReport> = report::read(&self.report_path(HOOKS, &c.key()));
-                let status: StatusReport =
-                    report::read(&self.report_path(STATUS, &c.key())).unwrap_or_default();
-                let session = Session::read(&dir, &c.stat);
-                // Hooks know more: Claude Code's own note does not tell what it waits for.
-                let (state, since) = match (&hook, &session) {
-                    (Some(h), _) => (h.state(), Some(h.since)),
-                    (None, Some(s)) => (s.state(), s.since()),
-                    (None, None) => (ChatState::Unknown, None),
-                };
-                let background = state == ChatState::Idle
-                    && session.as_ref().is_some_and(Session::in_background);
-                let prompted_at = session.as_ref().and_then(|s| {
-                    let before = || self.prompt_in_file(&dir, &s.session_id);
-                    s.prompted_at.or_else(before).or(s.started_at)
-                });
-                let hook_model = hook.as_ref().map_or(0, |h| h.model_at);
-                let pane = pane_of(c, scan, tree, hook.as_ref().and_then(|h| h.pane.as_deref()));
-                let (id, cwd, model) = match hook {
-                    Some(h) => (h.session, h.cwd, h.model),
-                    None => match &session {
-                        Some(s) => (
-                            Some(s.session_id.clone()),
-                            Some(s.cwd.clone()),
-                            s.model(&dir),
-                        ),
-                        None => (status.session, None, None),
-                    },
-                };
-                let title = |id: &PaneId| {
-                    let panes = tree.sessions.iter().flat_map(|s| &s.windows);
-                    let pane = panes.flat_map(|w| &w.panes).find(|p| p.id == *id)?;
-                    session::name_in_title(&pane.title)
-                };
-                let name = session
-                    .and_then(|s| s.name())
-                    .or_else(|| pane.as_ref().and_then(title));
-                Ok(Chat {
-                    id: id.map(ChatId),
-                    name,
-                    profile,
-                    pid: c.stat.pid,
-                    pane,
-                    cwd: cwd.or_else(|| c.cwd()).unwrap_or_default(),
-                    state,
-                    background,
-                    // On its screen, which only the terminal side sees.
-                    running: 0,
-                    state_since: since.filter(|_| state != ChatState::Unknown),
-                    prompted_at,
-                    model: if status.model_at >= hook_model {
-                        status.model.or(model)
-                    } else {
-                        model
-                    },
-                    rss_bytes: 0,
-                    sleep: None,
-                })
-            })
-            .collect()
+        let mut found = Vec::new();
+        for c in &scan.chats {
+            let dir = self.profile_dir(c.config_dir.as_deref());
+            let session = Session::read(&dir, &c.stat);
+            let in_service = c.is_spare() || session.as_ref().is_some_and(Session::in_service);
+            let job = session.as_ref().and_then(|s| s.job(&dir));
+            if in_service && job.is_none() {
+                continue;
+            }
+            let parked = session.as_ref().and_then(|s| s.parked.clone());
+            let mut chat = self.describe_one(c, &dir, session, scan, tree)?;
+            if let Some(job) = &job {
+                // Its own terminal is one that nobody sees.
+                let viewer = scan.viewer(&job.id, chat.name.as_deref());
+                chat.pane = viewer.and_then(|v| pane_of(v, scan, tree, None));
+            }
+            let job = job.map(|j| j.id);
+            found.push(Found { chat, job, parked });
+        }
+        Ok(seated(found, tree))
+    }
+
+    fn describe_one(
+        &self,
+        c: &Claude,
+        dir: &Path,
+        session: Option<Session>,
+        scan: &Scan,
+        tree: &TmuxTree,
+    ) -> Result<Chat> {
+        let (_, profile) = store::profile(&mut self.db(), dir, &self.cfg.home)?;
+        let hook: Option<HookReport> = report::read(&self.report_path(HOOKS, &c.key()));
+        let status: StatusReport =
+            report::read(&self.report_path(STATUS, &c.key())).unwrap_or_default();
+        // Hooks know more: Claude Code's own note does not tell what it waits for.
+        let (state, since) = match (&hook, &session) {
+            (Some(h), _) => (h.state(), Some(h.since)),
+            (None, Some(s)) => (s.state(), s.since()),
+            (None, None) => (ChatState::Unknown, None),
+        };
+        let background =
+            state == ChatState::Idle && session.as_ref().is_some_and(Session::in_background);
+        let prompted_at = session.as_ref().and_then(|s| {
+            let before = || self.prompt_in_file(dir, &s.session_id);
+            s.prompted_at.or_else(before).or(s.started_at)
+        });
+        let hook_model = hook.as_ref().map_or(0, |h| h.model_at);
+        let pane = pane_of(c, scan, tree, hook.as_ref().and_then(|h| h.pane.as_deref()));
+        let (id, cwd, model) = match hook {
+            Some(h) => (h.session, h.cwd, h.model),
+            None => match &session {
+                Some(s) => (
+                    Some(s.session_id.clone()),
+                    Some(s.cwd.clone()),
+                    s.model(dir),
+                ),
+                None => (status.session, None, None),
+            },
+        };
+        let title = |id: &PaneId| session::name_in_title(title_of(tree, id)?);
+        let name = session
+            .and_then(|s| s.name())
+            .or_else(|| pane.as_ref().and_then(title));
+        Ok(Chat {
+            id: id.map(ChatId),
+            name,
+            profile,
+            pid: c.stat.pid,
+            pane,
+            cwd: cwd.or_else(|| c.cwd()).unwrap_or_default(),
+            state,
+            background,
+            // On its screen, which only the terminal side sees.
+            running: 0,
+            state_since: since.filter(|_| state != ChatState::Unknown),
+            prompted_at,
+            model: if status.model_at >= hook_model {
+                status.model.or(model)
+            } else {
+                model
+            },
+            rss_bytes: 0,
+            detached: false,
+            was: None,
+            sleep: None,
+        })
     }
 
     fn limits(&self) -> Vec<Limits> {
@@ -564,6 +701,53 @@ impl Inner {
             }
         }
     }
+}
+
+struct Found {
+    chat: Chat,
+    /// It runs in the background.
+    job: Option<String>,
+    /// It went there, and its program shows such chats since.
+    parked: Option<String>,
+}
+
+/// Gives a chat in the background the terminal that shows it. The program that it left there is no chat any more.
+fn seated(mut found: Vec<Found>, tree: &TmuxTree) -> Vec<Chat> {
+    let parked: Vec<Found> = found.extract_if(.., |f| f.parked.is_some()).collect();
+    for left in parked {
+        if let Some(f) = found.iter_mut().find(|f| f.job == left.parked) {
+            f.chat.was = left.chat.id;
+        }
+        let Some(pane) = left.chat.pane else { continue };
+        let title = title_of(tree, &pane).unwrap_or_default();
+        if session::is_list(title) {
+            continue;
+        }
+        let shown = session::name_in_title(title);
+        let shown = shown.as_deref().unwrap_or(title.trim());
+        // Any of them can be opened there, and two may have one name.
+        let fits = |f: &Found| {
+            let named = f.chat.name.as_deref().map(str::trim) == Some(shown);
+            u8::from(named) * 2 + u8::from(f.job == left.parked)
+        };
+        let free = found
+            .iter_mut()
+            .filter(|f| f.job.is_some() && f.chat.pane.is_none() && fits(f) > 0);
+        if let Some(f) = free.max_by_key(|f| fits(f)) {
+            f.chat.pane = Some(pane);
+        }
+    }
+    let done = |f: Found| Chat {
+        detached: f.job.is_some() && f.chat.pane.is_none(),
+        ..f.chat
+    };
+    found.into_iter().map(done).collect()
+}
+
+fn title_of<'a>(tree: &'a TmuxTree, id: &PaneId) -> Option<&'a str> {
+    let windows = tree.sessions.iter().flat_map(|s| &s.windows);
+    let mut panes = windows.flat_map(|w| &w.panes);
+    panes.find(|p| p.id == *id).map(|p| p.title.as_str())
 }
 
 fn pane_of(c: &Claude, scan: &Scan, tree: &TmuxTree, reported: Option<&str>) -> Option<PaneId> {

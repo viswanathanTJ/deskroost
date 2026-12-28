@@ -6,7 +6,7 @@ import { useNow } from "./powerParts";
 import { memPercent } from "./shell";
 import { freed, held, isAsleep, isAway, type Rules, unused } from "./sleep";
 import { hub, setLook, useApp, useCurrentPc, usePcData } from "./state";
-import { bytes, chatName, Dialog, DialogHead, duration, Icon, Segments, shortPath, StateMark, Switch, toast } from "./ui";
+import { bytes, chatName, Dialog, DialogHead, duration, Icon, markOf, Segments, shortPath, StateMark, Switch, toast } from "./ui";
 
 const failed = (e: unknown) => toast(`That did not work: ${e instanceof Error ? e.message : "no answer"}`, "err");
 /** Each one ends dozens of programs. */
@@ -38,13 +38,24 @@ export function NapStrip({ pc, chat, children }: { pc: PcId; chat: Chat; childre
   if (!isAway(chat) && !chat.sleep?.trouble) return null;
   const { trouble } = chat.sleep ?? {};
   const asleep = isAsleep(chat);
+  /** Its Claude runs, only not where anybody sees it. */
+  const hidden = !!chat.detached;
+  const opening = hidden && chat.sleep?.state === "waking";
   return (
     <div className={`nap ${trouble ? "bad" : ""}`} role="status">
-      <StateMark state={asleep ? "asleep" : "waking"} label={false} />
+      <StateMark state={asleep ? "asleep" : hidden && !opening ? markOf(chat) : "waking"} label={false} />
       <span className="grow">
         {trouble ? (
           <>
-            <b>It did not wake.</b> {trouble}.
+            <b>{hidden ? "It did not open." : "It did not wake."}</b> {trouble}.
+          </>
+        ) : opening ? (
+          <>
+            <b>Opening its tab…</b> You can go on writing.
+          </>
+        ) : hidden ? (
+          <>
+            <b>In the background.</b> No tab shows it. It gets one when you write.
           </>
         ) : asleep ? (
           <>
@@ -56,9 +67,9 @@ export function NapStrip({ pc, chat, children }: { pc: PcId; chat: Chat; childre
           </>
         )}
       </span>
-      {(asleep || trouble) && (
+      {(asleep || trouble || (hidden && !opening)) && (
         <button className="btn" onClick={() => wakeUp(pc, chat)}>
-          {trouble ? "Try again" : "Wake"}
+          {trouble ? "Try again" : hidden ? "Open a tab" : "Wake"}
         </button>
       )}
     </div>

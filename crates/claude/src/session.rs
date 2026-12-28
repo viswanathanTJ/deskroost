@@ -30,6 +30,24 @@ pub struct Session {
     pub started_at: Option<Millis>,
     /// Only since this program began. What the user wrote, not a background command that reports back.
     pub prompted_at: Option<Millis>,
+    /// When this program went on with another chat than the one it was started with.
+    session_since: Option<Millis>,
+    kind: Option<String>,
+    job_id: Option<String>,
+    /// Its chat goes on in the background as this job. The program itself shows the list of those since.
+    #[serde(rename = "parkedJobId")]
+    pub parked: Option<String>,
+}
+
+/// What Claude Code notes about a chat in the background, in `jobs/<id>/state.json`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Job {
+    #[serde(skip)]
+    pub id: String,
+    /// Copied from this chat with `/fork`.
+    #[serde(rename = "forkParentSessionId")]
+    pub fork_of: Option<String>,
 }
 
 impl Session {
@@ -38,6 +56,27 @@ impl Session {
         let s: Self = report::read(&path)?;
         // The file of an ended process stays behind, and its pid may come back.
         (s.proc_start == process.start.to_string()).then_some(s)
+    }
+
+    /// The program runs for the service of Claude Code, not in a terminal of the user.
+    pub fn in_service(&self) -> bool {
+        self.kind.as_deref() == Some("bg")
+    }
+
+    /// `None` also for one that was only started ahead of time.
+    pub fn job(&self, profile: &Path) -> Option<Job> {
+        let id = self.job_id.clone().filter(|_| self.in_service())?;
+        let job: Job = report::read(&profile.join(format!("jobs/{id}/state.json")))?;
+        Some(Job { id, ..job })
+    }
+
+    /// Whether this program began the chat in `file` itself, and not with its first one.
+    pub fn began(&self, file: &Path) -> bool {
+        let born = fs::metadata(file).and_then(|m| m.created()).ok();
+        let born = born.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
+        self.session_since
+            .zip(born)
+            .is_some_and(|(since, born)| (since - born.as_millis() as Millis).abs() < 60_000)
     }
 
     pub fn state(&self) -> ChatState {
@@ -146,6 +185,11 @@ pub fn changed(profile: &Path) -> Option<SystemTime> {
         .max()
 }
 
+/// Whether a terminal with this title shows the list of all chats in the background.
+pub fn is_list(title: &str) -> bool {
+    title.trim_end().ends_with("claude agents")
+}
+
 /// The title a chat gives its terminal: a mark that shows whether it works, then its name.
 pub fn name_in_title(title: &str) -> Option<String> {
     let (mark, name) = title.split_once(' ')?;
@@ -192,5 +236,6 @@ mod tests {
         for other in ["✳ Claude Code", "~/src app", "✳", "vim notes"] {
             assert_eq!(name_in_title(other), None, "{other}");
         }
+        assert!(is_list("4 awaiting input · claude agents") && !is_list("✳ agents"));
     }
 }

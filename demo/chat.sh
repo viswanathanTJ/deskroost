@@ -1,6 +1,7 @@
 # Stands in for an AI chat. All text is made up. chat.sh NAME running|waiting|idle [MINUTES]
-# Like Claude Code it can be closed, opened again with --resume demo-NAME, and written to while it is idle.
-name= state= part= mode=auto resumed= since=
+# Like Claude Code it can be closed, opened again with --resume demo-NAME, written to while it is idle, and branched with
+# /branch [NAME].
+name= state= part= mode=auto resumed= since= branched=
 while [ $# -gt 0 ]; do
   case $1 in
   --resume) name=${2#demo-} state=idle resumed=1; shift;;
@@ -13,9 +14,16 @@ read -r -a st < "/proc/$$/stat"
 declare -A note=([running]=busy [waiting]=waiting [idle]=idle) ago=([running]=340 [waiting]=130 [idle]=${since:+$((since * 60))})
 [ -n "${ago[idle]}" ] || ago[idle]=$([ -n "$resumed" ] && echo 0 || echo 2700)
 mkdir -p ~/.claude/sessions
-report() { printf '{"sessionId":"demo-%s","cwd":"%s","procStart":"%s","name":"%s","nameSource":"user","status":"%s","statusUpdatedAt":%s}' \
-  "$name" "$PWD" "${st[21]}" "$name" "${note[$state]}" $((($(date +%s) - ${ago[$state]}) * 1000)) > ~/.claude/sessions/$$.json; }
-log=~/.claude/projects/${PWD//\//-}/demo-$name.jsonl
+report() { printf '{"sessionId":"demo-%s","cwd":"%s","procStart":"%s","name":"%s","nameSource":"user","status":"%s","statusUpdatedAt":%s%s}' \
+  "$name" "$PWD" "${st[21]}" "$name" "${note[$state]}" $((($(date +%s) - ${ago[$state]}) * 1000)) "$branched" > ~/.claude/sessions/$$.json; }
+logs=~/.claude/projects/${PWD//\//-} log=~/.claude/projects/${PWD//\//-}/demo-$name.jsonl
+# The program goes on with a copy, and the chat stays as it is.
+branch() { # NAME
+  local from=$log; mkdir -p "$logs"; log=$logs/demo-$1.jsonl
+  printf '{"type":"custom-title","customTitle":"%s"}\n' "$name" >> "$from"
+  { sed "s/^{/{\"forkedFrom\":{\"sessionId\":\"demo-$name\"},/; /custom-title/d" "$from"; printf '{"type":"custom-title","customTitle":"%s"}\n' "$1"; } > "$log"
+  name=$1 branched=",\"sessionSince\":$(date +%s%3N)"
+}
 # Its helper, as every real one has some. It ends with this program.
 sleep infinity & helper=$!
 bye() { kill $helper; printf '\e[2J\e[H\e[?25hResume this session with:\nclaude --resume demo-%s\n' "$name"; exit; }
@@ -25,6 +33,7 @@ write() { # user|assistant TEXT
   local last text; mkdir -p "${log%/*}"; last=$(tail -1 "$log" 2>/dev/null | grep -oE '"uuid": ?"[^"]*"' | tail -1 | cut -d'"' -f4)
   text=${2//\\/\\\\} text=${text//\"/\\\"}
   printf '{"type":"%s","uuid":"%s","parentUuid":%s,"timestamp":"%s","message":{"role":"%s","content":[{"type":"text","text":"%s"}]}}\n' "$1" "$1-$(date +%s%N)" "$([ -n "$last" ] && echo "\"$last\"" || echo null)" "$(date -u +%FT%TZ)" "$1" "$text" >> "$log"
+  [ "$1" = assistant ] || printf '{"display":"%s","pastedContents":{},"timestamp":%s,"project":"%s","sessionId":"demo-%s"}\n' "$text" "$(date +%s%3N)" "$PWD" "$name" >> ~/.claude/history.jsonl
 }
 report
 mb=$((RANDOM % 110 + 120)); hold() { printf -v held '%*s' $((mb * 1000000)) ''; }; hold
@@ -58,6 +67,8 @@ while :; do
   [ $((++n % 20)) = 0 ] && hold
   if read -r -s -t 0.5 line; then
     if [ "$state" = waiting ]; then state=running ago[running]=0; report; part=_done; all
+    elif [ "$state" = idle ] && [[ $line = /branch* ]]; then
+      line=${line#/branch}; line=${line# }; branch "${line:-$name-branch}"; ago[idle]=0; report; all
     elif [ "$state" = idle ] && [ -n "$line" ]; then
       write user "$line"; state=running ago[running]=0; report; all; sleep 3
       write assistant "Done. I remember everything from before."; state=idle ago[idle]=0; report; all

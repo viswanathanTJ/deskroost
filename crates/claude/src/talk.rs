@@ -342,6 +342,31 @@ fn prompted(raw: &[u8]) -> Option<Millis> {
     matches!(item.what, What::User { .. }).then_some(item.at)
 }
 
+/// How much of a chat is read for the chat that it is a branch of. The first messages tell.
+const ORIGIN: u64 = 32 << 20;
+
+/// The chat that this one was made of with `/branch`.
+pub fn branch_of(path: &Path) -> Option<ChatId> {
+    use std::io::BufRead;
+    let mark = br#""forkedFrom""#;
+    io::BufReader::new(File::open(path).ok()?.take(ORIGIN))
+        .split(b'\n')
+        .map_while(Result::ok)
+        // Reading every line as JSON would take much longer.
+        .filter(|l| l.windows(mark.len()).any(|w| w == mark))
+        .filter_map(|l| serde_json::from_slice::<Value>(&l).ok())
+        .find_map(|v| {
+            Some(ChatId(
+                text_at(v.get("forkedFrom")?, "sessionId")?.to_owned(),
+            ))
+        })
+}
+
+/// What the user or Claude called a chat.
+pub fn name(path: &Path) -> Option<String> {
+    title(path).filter(|(_, unnamed)| !unnamed).map(|(t, _)| t)
+}
+
 /// The chat that a command line such as `claude --resume ID --fork-session` copies.
 pub fn origin(cmdline: &[u8]) -> Option<ChatId> {
     let args: Vec<&str> = cmdline
@@ -353,6 +378,8 @@ pub fn origin(cmdline: &[u8]) -> Option<ChatId> {
         "--resume" | "-r" => args.get(i + 1).copied(),
         a => a.strip_prefix("--resume="),
     })?;
+    // Claude Code itself gives the file of the chat.
+    let id = id.rsplit('/').next()?.trim_end_matches(".jsonl");
     Some(ChatId(id.to_owned()))
 }
 
@@ -1177,6 +1204,12 @@ pub fn agents(foot: &[String]) -> Agents {
     }
 }
 
+/// Whether the lines below the input belong to the list of all chats, and not to one of them.
+pub fn lists_chats(foot: &[String]) -> bool {
+    let of_list = |l: &String| no_colours(l).contains("space to reply");
+    foot.iter().any(of_list)
+}
+
 /// What stands in the line above the input: the name of the chat, or the task of the agent in view.
 pub fn title_above(text: &str) -> Option<String> {
     let plain: Vec<String> = text.lines().map(no_colours).collect();
@@ -1827,6 +1860,8 @@ mod tests {
         );
         assert_eq!(of("claude --resume ab-1"), None);
         assert_eq!(of("claude --fork-session --resume"), None);
+        let file = "claude --session-id b --fork-session --resume /a/projects/-w/ab-1.jsonl";
+        assert_eq!(of(file).as_deref(), Some("ab-1"));
     }
 
     #[test]
@@ -1916,6 +1951,19 @@ mod tests {
         assert_eq!(a.find(1, "general-purpose  T4", 5), Some(1));
         assert_eq!(a.find(1, "general-purpose  T4", 6), Some(4));
         assert_eq!(a.find(3, "", 5), Some(3));
+    }
+
+    #[test]
+    fn the_list_of_all_chats_is_none_of_them() {
+        let line = "─".repeat(40);
+        let of = |hints: &str| {
+            let text = format!("  ∙ docs  done\n{line}\n❯ describe a task\n{line}\n  {hints}");
+            lists_chats(&screen(&text, None).foot)
+        };
+        assert!(of(
+            "⏵⏵ auto mode · enter to return · \x1b[2mspace\x1b[0m to reply · ctrl+x to remove"
+        ));
+        assert!(!of("⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents"));
     }
 
     #[test]

@@ -9,7 +9,7 @@ import type { Docs } from "./docs";
 import type * as files from "./files";
 import { BAR, type Bar, readBar } from "./bar";
 import type * as power from "./power";
-import { isAsleep } from "./sleep";
+import { isFolded } from "./sleep";
 import type * as space from "./space";
 import { tabsAsChats, tabsWithChat } from "./tab-order";
 import type {
@@ -546,7 +546,7 @@ function foldAsleep(tabs: TmuxWindow[], s: State): Row {
   if (!s.look.foldAsleep) return { row: tabs, folded: [] };
   const chats = s.data[s.pc ?? ""]?.chats ?? [];
   // Beside another terminal it stays: that one is not asleep.
-  const naps = tabs.filter((w) => w.panes.every((p) => isAsleep(chats.find((c) => c.pane === p.id))));
+  const naps = tabs.filter((w) => w.panes.every((p) => isFolded(chats.find((c) => c.pane === p.id), Date.now())));
   const here = s.screen === "chats" ? chats.find((c) => c.id && c.id === s.chat)?.pane : currentPane(s);
   // The one in view is in the row too, behind the others, so that these keep their numbers.
   const open = naps.filter((w) => w.panes.some((p) => p.id === here));
@@ -583,7 +583,7 @@ export function holdRound() {
 /** The chats that a swipe or key goes through. */
 export function chatsToStep(): Chat[] {
   const { chatOrder, chatActive } = state.look;
-  const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && !isAside(c, state.aside[state.pc ?? ""] ?? []) && (!isAsleep(c) || c.id === state.chat));
+  const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && !isAside(c, state.aside[state.pc ?? ""] ?? []) && (!isFolded(c, Date.now()) || c.id === state.chat));
   const now = pickChats(all, chatOrder, chatActive, state.chat, Date.now(), state.seats[state.pc ?? ""]);
   // Tabs and an own order do not move by themselves.
   return round && round.pc === state.pc && chatOrder !== "tabs" && chatOrder !== "mine" ? inRound(round.ids, all, now) : now;
@@ -609,7 +609,7 @@ export function seatChats(chats: Chat[]) {
 export function stepChat(by: 1 | -1, instead = false) {
   if (!state.phone) {
     // As the tabs above stand right now. A tab with two chats has both.
-    const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && (!isAsleep(c) || c.id === state.chat));
+    const all = chatsInOrder(state.data[state.pc ?? ""]).filter((c) => c.id && (!isFolded(c, Date.now()) || c.id === state.chat));
     const row = chatTabs().flatMap((w) => all.filter((c) => w.panes.some((p) => p.id === c.pane)));
     const next = beside(row, state.chat, by, state.aside[state.pc ?? ""] ?? []);
     if (next?.id) openChat(next.id, instead);

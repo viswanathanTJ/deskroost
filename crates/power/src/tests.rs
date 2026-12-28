@@ -96,6 +96,8 @@ impl AgentBackend for FakePc {
                         prompted_at: None,
                         model: None,
                         rss_bytes: 0,
+                        detached: false,
+                        was: None,
                         sleep: None,
                         background: false,
                         running: 0,

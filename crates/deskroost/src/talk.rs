@@ -6,10 +6,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
-use deskroost_claude::ClaudeMonitor;
 use deskroost_claude::talk::{
-    TaskView, agents, at_work, commands, more, page, screen, task_view, typed,
+    TaskView, agents, at_work, commands, lists_chats, more, page, screen, task_view, typed,
 };
+use deskroost_claude::{ClaudeMonitor, in_front};
 use deskroost_proto::talk::{AgentAct, Key, More, Page, Place, Reply, Req, Seat};
 use deskroost_proto::{ApiError, Chat, ChatId, PaneId, PaneInput, ProfileId};
 use deskroost_tmux::TmuxServer;
@@ -100,6 +100,7 @@ pub async fn answer(
             }
             let pictures = blocking(move || own_pictures(pictures)).await?;
             here(tmux, claude, &at).await?;
+            leave_chats(tmux, &at).await?;
             if !screen(&tmux.screen(&at.pane).await?, None).ask.is_empty() {
                 let why = "Claude shows a question or menu. Answer or close it first";
                 return Err(ApiError::Unavailable(why.into()));
@@ -346,6 +347,20 @@ async fn go_to_agent(
     ))
 }
 
+/// With an arrow to the left Claude Code shows the list of all its chats. A message written there would start another one.
+async fn leave_chats(tmux: &TmuxServer, at: &Seat) -> Result<(), ApiError> {
+    let end = Instant::now() + TASKS_WITHIN;
+    while lists_chats(&screen(&tmux.screen(&at.pane).await?, None).foot) {
+        if Instant::now() > end {
+            let why = "its terminal shows Claude's list of all chats. Close it there first";
+            return Err(ApiError::Unavailable(why.into()));
+        }
+        send(tmux, &at.pane, vec![(typed_key(b"\x1b"), false)]).await?;
+        sleep(DRAWN * 4).await;
+    }
+    Ok(())
+}
+
 /// Gives the keys back to the input line. Another Escape would stop Claude, so it looks first.
 async fn leave_list(tmux: &TmuxServer, at: &Seat) -> Result<(), ApiError> {
     for _ in 0..3 {
@@ -455,15 +470,6 @@ async fn here(
         })
     })
     .await
-}
-
-/// False for a program that was sent to the background with Ctrl+Z.
-pub fn in_front(pid: u32) -> bool {
-    let fields = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok();
-    let after = fields.as_deref().and_then(|s| s.rsplit_once(") "));
-    let f: Vec<&str> = after.map_or(vec![], |(_, f)| f.split(' ').collect());
-    // Its process group, and the one that has the terminal.
-    f.len() > 5 && f[2] == f[5]
 }
 
 fn picture_folder(tidy: bool) -> Result<String, ApiError> {

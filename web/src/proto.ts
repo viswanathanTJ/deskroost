@@ -62,6 +62,10 @@ export interface Chat {
   prompted_at?: Millis | null;
   model: string | null;
   rss_bytes: number;
+  /** It runs in the background of Claude Code, and no terminal shows it. */
+  detached?: boolean;
+  /** The id it had in a terminal, before it went on in the background. */
+  was?: string | null;
   /** Not there when it cannot sleep: it runs outside tmux, or its PC is older. */
   sleep?: sleep.Sleep;
 }

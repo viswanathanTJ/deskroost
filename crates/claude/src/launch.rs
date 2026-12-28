@@ -131,6 +131,13 @@ pub(crate) fn command(
     Ok(words.join(" "))
 }
 
+/// The line that opens a chat in the background again. `viewer` is the command line of the program that showed it.
+pub(crate) fn attach(viewer: &[String], job: &str) -> Result<String, &'static str> {
+    let program = viewer.first().filter(|p| p.starts_with('/'));
+    let program = quoted(program.map_or("claude", String::as_str))?;
+    Ok(format!("{program} attach {}", quoted(job)?))
+}
+
 /// For bash, zsh and fish alike. Only fish gives a backslash a meaning between single quotes.
 pub fn quoted(word: &str) -> Result<String, &'static str> {
     if word.contains(|c: char| c == '\\' || c.is_control()) {

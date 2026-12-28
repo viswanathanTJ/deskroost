@@ -175,6 +175,12 @@ pub struct Chat {
     /// Memory of the chat and its child processes. An estimate: shared pages count once per process
     /// unless PSS is readable.
     pub rss_bytes: u64,
+    /// It runs in the background of Claude Code, and no terminal shows it. Waking it opens one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detached: bool,
+    /// The id it had in a terminal, before it went on in the background.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<ChatId>,
     /// `None` when it cannot sleep: it runs outside tmux, or its PC is older.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sleep: Option<sleep::Sleep>,
@@ -821,6 +827,8 @@ mod tests {
             prompted_at: None,
             model: Some("claude-opus-5-6".into()),
             rss_bytes: 1 << 29,
+            detached: false,
+            was: None,
             sleep: None,
         }];
         let window = |used_percent| LimitWindow {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Chat } from "./proto";
-import { busy, isAsleep, isAway, isClosed, type Sleep, unused } from "./sleep";
+import { busy, goesOnAs, isAsleep, isAway, isClosed, isFolded, type Sleep, unused } from "./sleep";
 
 const NOW = 100 * 60_000;
 const nap = (part: Partial<Sleep> = {}): Sleep => ({ state: "awake", since: null, freed: 0, keep: false, trouble: null, ...part });
@@ -33,4 +33,28 @@ it("a chat that wakes has a Claude again before it can take messages", () => {
     [false, false, false],
     [false, false, false],
   ]);
+});
+
+it("the page goes along when a chat goes on under another id", () => {
+  const old = chat("old", 1, { pid: 7 });
+  const other = chat("other", 1, { pid: 8 });
+  const branch = chat("new", 1, { pid: 7 });
+  // After /clear, and after /branch, where the original is still listed.
+  expect(goesOnAs([branch, other], "old", old)).toBe("new");
+  const original = chat("old", 1, { pid: 9, sleep: nap({ state: "asleep", since: 1, branched: true }) });
+  expect(goesOnAs([branch, original], "old", old)).toBe("new");
+  // Opened later, it stays.
+  expect(goesOnAs([branch, original], "old", null)).toBeUndefined();
+  expect(goesOnAs([branch, original], "old", original)).toBeUndefined();
+  // In the background: with its program, and without.
+  expect(goesOnAs([other, chat("job", 1, { pid: 10, was: "old" })], "old", null)).toBe("job");
+  expect(goesOnAs([other, chat("job", 1, { pid: 10, name: "old", detached: true })], "old", old)).toBe("job");
+  expect(goesOnAs([other, chat("job", 1, { pid: 10, name: "old" })], "old", old)).toBeUndefined();
+  expect(goesOnAs([old, other], "old", old)).toBeUndefined();
+});
+
+it("the original of a new branch stays among the others for an hour", () => {
+  const at = (minutes: number, branched: boolean) => ({ sleep: nap({ state: "asleep", since: NOW - minutes * 60_000, branched }) });
+  expect([at(5, true), at(61, true), at(5, false)].map((c) => isFolded(c, NOW))).toEqual([false, true, true]);
+  expect(isAway({ detached: true })).toBe(true);
 });

@@ -40,7 +40,7 @@ import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath
 import { below, hasAnswers, runningIn, taskView, uncovered } from "../claude-view";
 import { between, canSpeak, hintsFor, listen, type Listening, type Voice } from "../voice";
 import { forget, keepAwake, lastUse, letSleep, NapStrip, wake } from "../naps";
-import { freed, held, isAsleep, isAway, isClosed, unused } from "../sleep";
+import { freed, goesOnAs, held, isAsleep, isAway, isClosed, isFolded, unused } from "../sleep";
 import { Tabs } from "../Tabs";
 import { PhoneUsage } from "../TopItems";
 import { Ask, Context, ModeButton, ModelButton, Notices, TaskCard, Waits, Working } from "./chat-parts";
@@ -190,17 +190,15 @@ export function ChatPage({ id }: { id: string | null }) {
   const left = useApp((s) => s.left);
   const { chats, tmux } = usePcData();
   const live = chats?.find((c) => c.id && c.id === id) ?? null;
-  // The same program goes on with another chat after /clear or /resume.
   const last = useRef<Live | null>(null);
-  if (live) last.current = live;
+  const next = chats && id ? goesOnAs(chats, id, last.current?.id === id ? last.current : null) : undefined;
+  if (live && !next) last.current = live;
   const known = live ?? (last.current?.id === id ? last.current : null);
   useEffect(() => {
-    if (live || !chats || !last.current || last.current.id !== id) return;
-    const next = chats.find((c) => c.pid === last.current?.pid)?.id;
-    if (!next) return;
-    if (pc && id) followChat(pc.id, id, next);
+    if (!next || !id) return;
+    if (pc) followChat(pc.id, id, next);
     openChat(next, true);
-  }, [chats, live, id]);
+  }, [next, id]);
   if (!pc) return null;
   const w = (live?.pane && windowsOf(tmux).find((x) => x.panes.some((p) => p.id === live.pane))) || null;
   const list = phone ? !id : left !== null;
@@ -270,14 +268,14 @@ function List({ id }: { id: string | null }) {
   const order = useApp((s) => s.look.chatOrder);
   const activeOnly = useApp((s) => s.look.chatActive);
   const running = chatsInOrder(data);
-  const awake = running.filter((c) => !isAsleep(c));
+  const awake = running.filter((c) => !isFolded(c, Date.now()));
   const active = awake.filter((c) => isActive(c, Date.now())).length;
   // A search looks at all of them.
   const seats = useApp((s) => s.seats[s.pc ?? ""]);
   const numbered = (c: Live) => ({ c, n: tabs.findIndex((w) => w.panes.some((p) => p.id === c.pane)) + 1 });
   const fits = (c: Live) => `${c.name ?? ""} ${c.cwd} ${c.profile} ${modelName(c.model)}`.toLowerCase().includes(text);
   const shown = pickChats(awake, order, activeOnly && !text, id, Date.now(), seats).filter(fits).map(numbered);
-  const naps = pickChats(running.filter(isAsleep), "used", false, null, 0).filter(fits).map(numbered);
+  const naps = pickChats(running.filter((c) => isFolded(c, Date.now())), "used", false, null, 0).filter(fits).map(numbered);
   const [open, setOpen] = useState(!activeOnly);
   const idle = unused(awake, id, Date.now());
   const aside = useApp((s) => s.aside[s.pc ?? ""]) ?? NOBODY;
@@ -355,7 +353,7 @@ function List({ id }: { id: string | null }) {
         <div className="tlsec">
           <b>Awake</b>
           <span className="num">
-            {awake.length} · {bytes(held(awake))}
+            {awake.filter((c) => !isAsleep(c)).length} · {bytes(held(awake))}
           </span>
           {idle.length > 0 && pc && (
             <button className="btn" disabled={!pc.online} title={`Not used for 15 minutes: ${idle.map(chatName).join(", ")}. ${bytes(held(idle))}`} onClick={() => void letSleep(pc.id, idle)}>
@@ -375,7 +373,7 @@ function List({ id }: { id: string | null }) {
             );
           const { c, n } = row;
           return (
-          <div className="tlrow" key={c.pid} {...carry.row(i, rows.length)}>
+          <div className={`tlrow ${isAsleep(c) ? "asleep" : ""}`} key={c.pid} {...carry.row(i, rows.length)}>
             <button
               data-key={!phone && n && n < 10 ? n : undefined}
               aria-current={!!c.id && c.id === id}
@@ -404,6 +402,8 @@ function List({ id }: { id: string | null }) {
                 <small className="ell">
                   {c.state === "waiting" && <span className="c-amber">Waiting for you · </span>}
                   {markOf(c) === "background" && <span className="c-cyan">Background work · </span>}
+                  {c.sleep?.branched && "Before the branch · "}
+                  {c.detached && "Without a tab · "}
                   {shortPath(c.cwd)}
                 </small>
               </span>

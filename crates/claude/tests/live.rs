@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use deskroost_claude::{Change, ClaudeConfig, ClaudeMonitor, report};
+use deskroost_claude::{Change, ClaudeConfig, ClaudeMonitor, Copied, report};
 use deskroost_proto::*;
 use serde_json::{Value, json};
 
@@ -463,4 +463,156 @@ fn a_report_from_elsewhere_is_harmless() {
     report::hook(b"not json", None, dir.path());
     report::statusline(b"{\"rate_limits\": 5}", dir.path());
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+/// As Claude Code notes them for a program.
+fn note(lab: &Lab, pid: u32, more: Value) {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    let start = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
+    let mut all =
+        json!({"cwd": "/work", "procStart": start, "status": "idle", "nameSource": "user"});
+    let more = more.as_object().unwrap().clone();
+    all.as_object_mut().unwrap().extend(more);
+    let dir = lab.path().join(".claude/sessions");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(format!("{pid}.json")), all.to_string()).unwrap();
+}
+
+fn job(lab: &Lab, id: &str, about: Value) {
+    let dir = lab.path().join(".claude/jobs").join(id);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("state.json"), about.to_string()).unwrap();
+}
+
+fn pid_in(lab: &Lab, pane: &str) -> u32 {
+    let all = lab.tree().sessions[0].windows[0].panes.clone();
+    all.iter().find(|p| p.id.0 == pane).unwrap().pid
+}
+
+#[test]
+fn chats_in_the_background_have_the_terminal_that_shows_them() {
+    let lab = Lab::new("service");
+    // Its script has the name that the real program gets as its first word.
+    fs::write(lab.path().join("attach"), "while :; do read -t 1 x; done").unwrap();
+    // The service gives each a terminal that nobody sees. Another server stands in for it.
+    let spare = r#"exec -a "claude bg-spare" "$C" "$S" --bg-spare /tmp/x"#;
+    let spare = format!("exec bash -c '{spare}'");
+    let hidden: Vec<String> = ["fork", "early", "moved"]
+        .iter()
+        .map(|n| lab.pane(n, &[], &spare))
+        .collect();
+    let viewer = lab.pane("viewer", &[], r#"cd "$LAB"; exec "$C" attach f0f0"#);
+    let list = lab.pane("list", &[], r#"exec "$C" "$S""#);
+    let of = |pane: &str| pid_in(&lab, pane);
+    let bg =
+        |id: &str, name: &str| json!({"kind": "bg", "sessionId": id, "jobId": id, "name": name});
+    until("the programs", || {
+        let ready = |p: &u32| {
+            let args = fs::read_to_string(format!("/proc/{p}/cmdline")).unwrap();
+            args.starts_with("claude bg-spare")
+        };
+        hidden
+            .iter()
+            .map(|p| of(p))
+            .all(|p| ready(&p))
+            .then_some(())
+    });
+    note(&lab, of(&hidden[0]), bg("f0f0", "copy"));
+    note(&lab, of(&hidden[1]), bg("e0e0", "e0e0"));
+    note(&lab, of(&hidden[2]), bg("a0a0", "moved"));
+    job(&lab, "f0f0", json!({"forkParentSessionId": "parent"}));
+    job(&lab, "a0a0", json!({"state": "done"}));
+    note(
+        &lab,
+        of(&list),
+        json!({"sessionId": "left", "name": "before", "parkedJobId": "a0a0"}),
+    );
+    let m = lab.start();
+    // The one that was only started ahead of time is no chat, and neither is the one that moved away.
+    let seen = |title: &str| {
+        let mut tree = lab.tree();
+        for p in &mut tree.sessions[0].windows[0].panes {
+            // The hidden ones are in no tmux of the user.
+            if hidden.contains(&p.id.0) {
+                p.id = PaneId("%hidden".into());
+                p.pid = 0;
+            }
+            if p.id.0 == list {
+                p.title = title.into();
+            }
+        }
+        until("two chats", || {
+            let mut chats = m.chats(&tree);
+            chats.sort_by_key(|c| c.name.clone());
+            (chats.len() == 2).then_some(chats)
+        })
+    };
+    let pane = |c: &Chat| c.pane.as_ref().map(|p| p.0.clone());
+    let chats = seen("moved");
+    assert_eq!(chats[0].name.as_deref(), Some("copy"));
+    assert_eq!(pane(&chats[0]), Some(viewer));
+    assert_eq!(chats[1].id.as_ref().unwrap().0, "a0a0");
+    assert_eq!(pane(&chats[1]), Some(list.clone()));
+    assert_eq!(chats[1].was, Some(ChatId("left".into())));
+    assert!(!chats[0].detached && !chats[1].detached);
+    assert_eq!(
+        m.copied(&chats[0]),
+        Some(Some(Copied::Fork(ChatId("parent".into()))))
+    );
+    let line = m.attach(chats[0].pid).unwrap();
+    assert_eq!(line, "claude attach f0f0");
+    assert!(m.is_kept(&line) && !m.is_kept("claude attach b1b1"));
+    // The list itself is in view.
+    let chats = seen("2 awaiting input · claude agents");
+    assert!(chats[1].pane.is_none() && chats[1].detached);
+}
+
+#[test]
+fn a_branch_tells_which_chat_it_left() {
+    let lab = Lab::new("branch");
+    let pane = lab.pane("one", &[], r#"exec "$C" "$S""#);
+    let pid = pid_in(&lab, &pane);
+    let folder = lab.path().join(".claude/projects/-work");
+    fs::create_dir_all(&folder).unwrap();
+    let write = |id: &str, lines: &[Value]| {
+        let text: Vec<String> = lines.iter().map(Value::to_string).collect();
+        fs::write(folder.join(format!("{id}.jsonl")), text.join("\n") + "\n").unwrap();
+    };
+    let from = json!({"sessionId": "first", "messageUuid": "u"});
+    let named = |n: &str| json!({"type": "custom-title", "customTitle": n});
+    write("first", &[named("shop")]);
+    write(
+        "second",
+        &[named("x"), json!({"type": "user", "forkedFrom": from})],
+    );
+    write("third", &[named("x")]);
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let since = since.unwrap().as_millis() as i64;
+    let m = lab.start();
+    let goes_on = |id: &str, since: Option<i64>| {
+        let note_of = json!({"sessionId": id, "name": "x", "sessionSince": since});
+        note(&lab, pid, note_of);
+        let chat = until("the chat", || {
+            let id = Some(ChatId(id.into()));
+            m.chats(&lab.tree()).into_iter().find(|c| c.id == id)
+        });
+        (m.copied(&chat), chat)
+    };
+    assert_eq!(goes_on("first", None).0, Some(None));
+    let (copied, chat) = goes_on("second", Some(since));
+    let of = ChatId("first".into());
+    assert_eq!(
+        copied,
+        Some(Some(Copied::Branch {
+            of: of.clone(),
+            by: pid
+        }))
+    );
+    let left = m.left_for(&chat, &of).unwrap();
+    assert_eq!((left.name.as_deref(), left.id), (Some("shop"), Some(of)));
+    // After `/clear`, and when an old branch is only opened again with `/resume`.
+    assert_eq!(goes_on("third", Some(since)).0, Some(None));
+    assert_eq!(goes_on("second", Some(since + 3_600_000)).0, Some(None));
+    // A new chat has no file before its first message.
+    assert_eq!(goes_on("fourth", Some(since)).0, None);
 }

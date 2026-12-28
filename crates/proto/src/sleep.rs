@@ -102,4 +102,7 @@ pub struct Sleep {
     /// Why it could not wake.
     #[serde(default)]
     pub trouble: Option<String>,
+    /// Nobody let it sleep: its terminal went on with a branch of it, so it was in use just before.
+    #[serde(default)]
+    pub branched: bool,
 }

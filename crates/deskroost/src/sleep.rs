@@ -9,7 +9,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use deskroost_claude::launch::quoted;
 use deskroost_claude::talk::{InputLine, input_line};
-use deskroost_claude::{ClaudeMonitor, Launch, report};
+use deskroost_claude::{ClaudeMonitor, Copied, Launch, in_front, report};
 use deskroost_metrics::{Metrics, end_process};
 use deskroost_proto::sleep::{Reply, Req, Rules, Sleep, Slept, State};
 use deskroost_proto::talk::{self as said, Seat};
@@ -48,6 +48,11 @@ const OPEN_WITHIN: Duration = Duration::from_secs(60);
 const ANSWER_WITHIN: Duration = Duration::from_secs(10 * 60);
 const LOOK: Duration = Duration::from_millis(250);
 
+const SHELL_WITHIN: Duration = Duration::from_secs(5);
+/// What tells of a new chat may still be on its way.
+const LOOK_AGAIN: Duration = Duration::from_secs(4);
+const MOST_COPIES: usize = 200;
+
 /// A chat whose Claude Code was closed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Nap {
@@ -64,10 +69,13 @@ struct Nap {
     place: Spot,
     /// See [`TmuxServer::run_of_server`].
     server: String,
+    /// See [`Sleep::branched`].
+    #[serde(default)]
+    branched: bool,
 }
 
 /// Finds the terminal again after a restart of the PC, when tmux gives new ids.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Spot {
     session: String,
     window: u32,
@@ -81,6 +89,10 @@ struct Kept {
     naps: Vec<Nap>,
     /// The user wants them awake.
     keep: Vec<ChatId>,
+    /// Branches and forks whose other chat has got its tab. It does not come back when the user closes it.
+    copies: Vec<ChatId>,
+    /// Chats in the background, as they will sleep: Claude Code closes them by itself after a while.
+    service: Vec<Nap>,
 }
 
 #[derive(Default)]
@@ -98,6 +110,8 @@ struct Now {
     /// When somebody last looked at a chat.
     looked: HashMap<ChatId, Millis>,
     drafts: HashMap<ChatId, Millis>,
+    /// Chats that were looked at for being a copy. With a time: look again then.
+    checked: HashMap<ChatId, Option<Instant>>,
     /// Each one lives as long as somebody sees the terminal.
     views: HashMap<PaneId, Vec<mpsc::WeakSender<PaneInput>>>,
 }
@@ -262,7 +276,7 @@ impl Naps {
         for c in chats.iter_mut() {
             let Some(id) = &c.id else { continue };
             let waking = now.waking.get(id);
-            c.sleep = c.pane.is_some().then(|| Sleep {
+            c.sleep = (c.pane.is_some() || waking.is_some()).then(|| Sleep {
                 state: match waking {
                     Some(w) if w.trouble.is_none() => State::Waking,
                     _ => State::Awake,
@@ -272,7 +286,7 @@ impl Naps {
                 ..Sleep::default()
             });
         }
-        let used: HashSet<u32> = chats.iter().map(|c| c.pid).collect();
+        let mut used: HashSet<u32> = chats.iter().map(|c| c.pid).collect();
         for (n, nap) in now.kept.naps.iter().enumerate() {
             let Some(id) = &nap.chat.id else { continue };
             if chats.iter().any(|c| c.id.as_ref() == Some(id)) {
@@ -281,8 +295,9 @@ impl Naps {
             let waking = now.waking.get(id);
             let trouble = waking.and_then(|w| w.trouble.clone());
             let mut chat = nap.chat.clone();
-            if used.contains(&chat.pid) {
-                // The page tells chats apart by it, and after a restart of the PC the numbers come again.
+            if !used.insert(chat.pid) {
+                // The page tells chats apart by it. After a restart of the PC the numbers come again, and a branch has the one
+                // of its original.
                 chat.pid = u32::MAX - u32::try_from(n).unwrap_or_default();
             }
             chat.pane = nap.pane(tree).map(|p| p.id.clone());
@@ -295,6 +310,7 @@ impl Naps {
                 freed: nap.freed,
                 keep: now.kept.keep.contains(id),
                 trouble,
+                branched: nap.branched,
             });
             chats.push(chat);
         }
@@ -346,7 +362,10 @@ impl Naps {
             .into_iter()
             .find(|(_, p)| p.id == *pane)
             .ok_or("its terminal cannot be found")?;
-        if !talk::in_front(c.pid) {
+        if c.pid == at.pid {
+            return Err("its tab would close with it".into());
+        }
+        if !in_front(c.pid) {
             return Err("it is not in front in its terminal".into());
         }
         let server = self.tmux.run_of_server().await.map_err(|e| e.to_string())?;
@@ -370,11 +389,7 @@ impl Naps {
             if claude.planned(&chat, launch.started) {
                 return Err("it has planned to go on by itself later");
             }
-            // The name of the folder goes into a command line later.
-            let folder = std::fs::read_link(format!("/proc/{shell}/cwd")).ok();
-            let folder = folder.and_then(|f| f.into_os_string().into_string().ok());
-            let folder = folder.filter(|f| quoted(f).is_ok());
-            Ok((launch, folder.ok_or("its folder cannot be found")?))
+            Ok((launch, folder_of(shell)?))
         };
         let (launch, folder) = blocking(look).await.map_err(|e| e.to_string())??;
         let again = self.list().await.map_err(|e| e.to_string())?;
@@ -387,6 +402,7 @@ impl Naps {
                 state: ChatState::Idle,
                 running: 0,
                 rss_bytes: 0,
+                detached: false,
                 sleep: None,
                 ..c.clone()
             },
@@ -397,6 +413,7 @@ impl Naps {
             shell,
             place,
             server,
+            branched: false,
         };
         {
             // Written down first: whatever happens next, the chat is not lost.
@@ -418,6 +435,11 @@ impl Naps {
             return Err(e.to_string());
         }
         if ended(pid, CLOSE_WITHIN).await {
+            // What showed a chat of the background closes a moment later. Until then that one cannot be opened again.
+            let start = Instant::now();
+            while !in_front(shell) && start.elapsed() < SHELL_WITHIN {
+                sleep(LOOK).await;
+            }
             self.now().closing.remove(id);
             return Ok(id.clone());
         }
@@ -445,7 +467,8 @@ impl Naps {
             return Ok(());
         }
         let nap = now.kept.nap(&chat).cloned();
-        if nap.is_none() && say.is_none() {
+        let in_service = |n: &Nap| n.chat.id.as_ref() == Some(&chat);
+        if nap.is_none() && say.is_none() && !now.kept.service.iter().any(in_service) {
             return Ok(());
         }
         let waking = Waking {
@@ -477,6 +500,7 @@ impl Naps {
         let told = |e: ApiError| e.to_string();
         let start = Instant::now();
         let mut opened = nap.is_none();
+        let mut shown = false;
         let mut pane = None;
         loop {
             let chats = self.list().await.map_err(told)?;
@@ -488,6 +512,10 @@ impl Naps {
                 (None, Some(nap)) if !opened => {
                     pane = Some(self.open(nap).await.map_err(told)?);
                     opened = true;
+                }
+                (Some(c), _) if c.detached && !shown => {
+                    self.show(c, None).await.map_err(told)?;
+                    shown = true;
                 }
                 (None, _) if start.elapsed() > OPEN_WITHIN => {
                     return Err("Claude did not start. Look into its terminal".into());
@@ -535,7 +563,7 @@ impl Naps {
         let old = nap.pane(&tree);
         let mut line = nap.command.clone();
         let pane = match old {
-            Some(p) if talk::in_front(p.pid) => {
+            Some(p) if in_front(p.pid) => {
                 if Path::new(&p.cwd) != Path::new(&nap.folder) {
                     let folder =
                         quoted(&nap.folder).map_err(|e| ApiError::Unavailable(e.into()))?;
@@ -544,23 +572,9 @@ impl Naps {
                 p.id.clone()
             }
             _ => {
-                let session = |id: &TmuxSessionId| tree.sessions.iter().find(|s| s.id == *id);
-                let home = old
-                    .and_then(|p| spot_of(&tree, &p.id))
-                    .and_then(|(id, _)| session(&id));
-                let named = tree.sessions.iter().find(|s| s.name == nap.place.session);
-                let beside = home.or(named).or(tree.sessions.first()).and_then(|s| {
-                    let pane = s.windows.last()?.panes.first()?;
-                    Some((s.id.clone(), pane.id.clone()))
-                });
-                match beside {
-                    Some((session, pane)) => {
-                        self.tmux
-                            .new_window(&session, &pane, Some(&nap.folder))
-                            .await?
-                    }
-                    None => self.tmux.new_session(&nap.folder).await?,
-                }
+                let beside = old.map(|p| &p.id);
+                self.new_tab(&tree, beside, &nap.place.session, &nap.folder)
+                    .await?
             }
         };
         if old.is_none_or(|p| p.id != pane) {
@@ -570,6 +584,259 @@ impl Naps {
         let keys = Bytes::from(format!("\x15 {line}\r"));
         talk::send(&self.tmux, &pane, vec![(PaneInput::Bytes(keys), false)]).await?;
         Ok(pane)
+    }
+
+    /// In the session of the pane `beside`, else in the one of this name.
+    async fn new_tab(
+        &self,
+        tree: &TmuxTree,
+        beside: Option<&PaneId>,
+        session: &str,
+        folder: &str,
+    ) -> Result<PaneId, ApiError> {
+        let home = beside
+            .and_then(|p| spot_of(tree, p))
+            .and_then(|(id, _)| tree.sessions.iter().find(|s| s.id == id));
+        let named = tree.sessions.iter().find(|s| s.name == session);
+        let found = home.or(named).or(tree.sessions.first()).and_then(|s| {
+            let pane = s.windows.last()?.panes.first()?;
+            Some((&s.id, &pane.id))
+        });
+        match found {
+            Some((session, pane)) => self.tmux.new_window(session, pane, Some(folder)).await,
+            None => self.tmux.new_session(folder).await,
+        }
+    }
+
+    // ------------------------------------------------------------ branches, forks and chats in the background
+
+    /// After `/branch` and `/fork` there are two chats where one was, and only one of them has the terminal. The other one gets a
+    /// tab too.
+    pub async fn follow_copies(&self, chats: &[Chat]) {
+        for c in chats {
+            let Some(id) = &c.id else { continue };
+            {
+                let mut now = self.now();
+                let done = match now.checked.get(id) {
+                    Some(again) => again.is_none_or(|t| Instant::now() < t),
+                    None => now.kept.copies.contains(id),
+                };
+                if done {
+                    continue;
+                }
+                // Another look may come before this one is through.
+                now.checked.insert(id.clone(), None);
+            }
+            let (claude, chat) = (self.claude.clone(), c.clone());
+            let copied = blocking(move || claude.copied(&chat)).await;
+            let done = match copied.ok().flatten() {
+                None => Err("it does not tell yet".to_owned()),
+                Some(None) => Ok(false),
+                Some(Some(Copied::Branch { of, by })) => {
+                    self.keep_original(c, &of, by, chats).await
+                }
+                Some(Some(Copied::Fork(of))) => self.show_fork(c, &of, chats).await,
+            };
+            let mut now = self.now();
+            match done {
+                Ok(true) => {
+                    now.kept.copies.push(id.clone());
+                    let old = now.kept.copies.len().saturating_sub(MOST_COPIES);
+                    now.kept.copies.drain(..old);
+                    self.save(&now);
+                    self.changed.notify_one();
+                }
+                Ok(false) => {}
+                Err(why) => {
+                    tracing::debug!("not known whether a chat is a copy: {why}");
+                    let again = Instant::now() + LOOK_AGAIN;
+                    now.checked.insert(id.clone(), Some(again));
+                }
+            }
+        }
+    }
+
+    /// It is not running any more, so it sleeps in its tab until somebody writes to it. False when that is not wanted here, and
+    /// an error when it cannot be told yet.
+    async fn keep_original(
+        &self,
+        branch: &Chat,
+        of: &ChatId,
+        by: u32,
+        chats: &[Chat],
+    ) -> Result<bool, String> {
+        let runs = chats.iter().any(|c| c.id.as_ref() == Some(of));
+        if runs || self.now().kept.nap(of).is_some() {
+            return Ok(true);
+        }
+        let told = |e: ApiError| e.to_string();
+        let tree = self.tmux.tree();
+        let found = spots(&tree).into_iter();
+        let Some((place, at)) = found
+            .clone()
+            .find(|(_, p)| Some(&p.id) == branch.pane.as_ref())
+        else {
+            // Outside tmux it cannot get a tab. One in the background may still be opened in a terminal.
+            return match branch.detached {
+                true => Err("no terminal shows it".into()),
+                false => Ok(false),
+            };
+        };
+        let screen = self.tmux.screen(&at.id).await.map_err(told)?;
+        let mode = input_line(&screen).and_then(|l| l.mode);
+        let mode = mode.ok_or("its permission mode is not in view")?;
+        let (claude, chat, of, shell) = (self.claude.clone(), branch.clone(), of.clone(), at.pid);
+        let look = move || {
+            let left = claude
+                .left_for(&chat, &of)
+                .ok_or("its file cannot be found")?;
+            let launch = claude.launch(by, &of, shell, mode)?;
+            Ok::<_, &str>((left, launch.command, folder_of(shell)?))
+        };
+        let (mut chat, command, folder) = match blocking(look).await.map_err(told)? {
+            Ok(found) => found,
+            Err(why) => {
+                tracing::info!("the original of a branch gets no tab: {why}");
+                return Ok(true);
+            }
+        };
+        let pane = self
+            .new_tab(&tree, Some(&at.id), &place.session, &folder)
+            .await
+            .map_err(told)?;
+        let shell = self.tmux.program_in(&pane).await.map_err(told)?;
+        let server = self.tmux.run_of_server().await.map_err(told)?;
+        chat.pane = Some(pane.clone());
+        let line = format!(" {command}");
+        let nap = Nap {
+            chat,
+            since: report::now(),
+            freed: 0,
+            command,
+            folder,
+            shell: shell.ok_or("its tab was closed")?,
+            // The next look puts in its number.
+            place,
+            server,
+            branched: true,
+        };
+        {
+            let mut now = self.now();
+            now.kept.naps.push(nap);
+            self.save(&now);
+        }
+        // Ready there for whoever sits at that terminal: only Enter is missing.
+        let keys = PaneInput::Bytes(Bytes::from(line));
+        let typed = talk::send(&self.tmux, &pane, vec![(keys, false)]).await;
+        if let Err(e) = typed {
+            tracing::debug!("the command does not stand in the new tab: {e}");
+        }
+        Ok(true)
+    }
+
+    async fn show_fork(&self, fork: &Chat, of: &ChatId, chats: &[Chat]) -> Result<bool, String> {
+        if !fork.detached {
+            return Ok(true);
+        }
+        let from = chats.iter().find(|c| c.id.as_ref() == Some(of));
+        let from = from.and_then(|c| c.pane.clone());
+        let from = from.or_else(|| self.now().kept.nap(of)?.chat.pane.clone());
+        // Made outside of tmux: whoever did that looks at it there.
+        let Some(from) = from else { return Ok(false) };
+        let done = self.show(fork, Some(&from)).await;
+        done.map(|()| true).map_err(|e| e.to_string())
+    }
+
+    /// Opens a tab that shows a chat in the background.
+    async fn show(&self, c: &Chat, beside: Option<&PaneId>) -> Result<(), ApiError> {
+        let (claude, pid) = (self.claude.clone(), c.pid);
+        let line = blocking(move || claude.attach(pid)).await?;
+        let line = line.ok_or_else(|| ApiError::NotFound("this chat".into()))?;
+        let tree = self.tmux.tree();
+        let pane = self.new_tab(&tree, beside, "", &c.cwd).await?;
+        let keys = Bytes::from(format!(" {line}\r"));
+        talk::send(&self.tmux, &pane, vec![(PaneInput::Bytes(keys), false)]).await?;
+        Ok(())
+    }
+
+    /// Claude Code closes a chat in the background when nobody looks at it for an hour, and a restart of the PC ends it too.
+    /// It sleeps then, like the others.
+    pub async fn follow_service(&self, chats: &[Chat]) {
+        let known = self.now().kept.service.clone();
+        let mut service = Vec::new();
+        for c in chats {
+            let Some(id) = &c.id else { continue };
+            let before = known.iter().find(|n| n.chat.id.as_ref() == Some(id));
+            let command = match before.filter(|n| n.chat.pid == c.pid) {
+                Some(n) => Some(n.command.clone()),
+                None => {
+                    let (claude, pid) = (self.claude.clone(), c.pid);
+                    blocking(move || claude.attach(pid)).await.ok().flatten()
+                }
+            };
+            // The others run in a terminal.
+            let Some(command) = command else { continue };
+            let tree = self.tmux.tree();
+            let at = spots(&tree)
+                .into_iter()
+                .find(|(_, p)| Some(&p.id) == c.pane.as_ref());
+            service.push(Nap {
+                chat: Chat {
+                    state: ChatState::Idle,
+                    background: false,
+                    running: 0,
+                    rss_bytes: 0,
+                    detached: false,
+                    sleep: None,
+                    ..c.clone()
+                },
+                since: 0,
+                freed: c.rss_bytes,
+                command,
+                folder: c.cwd.clone(),
+                shell: at.as_ref().map_or(0, |(_, p)| p.pid),
+                place: at.map(|(place, _)| place).unwrap_or_default(),
+                server: String::new(),
+                branched: false,
+            });
+        }
+        let same = |a: &Nap, b: &Nap| {
+            let of = |n: &Nap| (n.chat.id.clone(), n.chat.pid, n.shell, n.chat.name.clone());
+            of(a) == of(b)
+        };
+        let unchanged =
+            known.len() == service.len() && known.iter().zip(&service).all(|(a, b)| same(a, b));
+        if unchanged {
+            return;
+        }
+        let server = self.tmux.run_of_server().await.unwrap_or_default();
+        let mut now = self.now();
+        for mut nap in known {
+            let Some(id) = nap.chat.id.clone() else {
+                continue;
+            };
+            let runs = chats.iter().any(|c| c.id.as_ref() == Some(&id));
+            // Ended by the user, who may also have removed it from the list of Claude Code.
+            let ended = !now.kept.service.iter().any(|n| n.chat.id == nap.chat.id);
+            if runs || ended || now.kept.nap(&id).is_some() || !self.claude.is_kept(&nap.command) {
+                continue;
+            }
+            // Its tab is left with the shell. The list of all chats is no terminal of its own.
+            if !in_front(nap.shell) {
+                nap.chat.pane = None;
+            }
+            nap.since = report::now();
+            nap.server.clone_from(&server);
+            now.kept.naps.push(nap);
+        }
+        now.kept.service = service;
+        self.save(&now);
+    }
+
+    /// The user ends the chat of this process: it does not sleep then.
+    pub fn ends(&self, pid: u32) {
+        let mut now = self.now();
+        now.kept.service.retain(|n| n.chat.pid != pid);
     }
 
     async fn moved_to(&self, nap: &Nap, pane: &PaneId) {
@@ -589,6 +856,9 @@ impl Naps {
 
     async fn round(self: &Arc<Self>) -> Result<(), ApiError> {
         self.follow_terminals().await;
+        let running = self.list().await?;
+        self.follow_copies(&running).await;
+        self.follow_service(&running).await;
         let rules = self.now().kept.rules.clone();
         if !rules.on {
             return Ok(());
@@ -678,6 +948,9 @@ impl Naps {
             return false;
         };
         let (claude, pid) = (self.claude.clone(), c.pid);
+        if pid == shell {
+            return false;
+        }
         let launch = blocking(move || claude.launch(pid, &id, shell, "manual")).await;
         launch.ok().and_then(Result::ok).is_some_and(|l| {
             let prompted = c.prompted_at.is_some_and(|t| t > l.started);
@@ -789,7 +1062,8 @@ impl Kept {
         let all = spots(tree);
         for exact in [true, false] {
             for nap in &mut self.naps {
-                if nap.pane(tree).is_some() || nap.server == server {
+                // Without a terminal it needs none before it wakes.
+                if nap.pane(tree).is_some() || nap.server == server || nap.chat.pane.is_none() {
                     continue;
                 }
                 let fits = |(place, p): &&(Spot, &TmuxPane)| {
@@ -797,7 +1071,7 @@ impl Kept {
                         true => *place == nap.place,
                         false => place.session == nap.place.session,
                     };
-                    same && p.cwd == nap.folder && !taken.contains(&p.id) && talk::in_front(p.pid)
+                    same && p.cwd == nap.folder && !taken.contains(&p.id) && in_front(p.pid)
                 };
                 if let Some((place, p)) = all.iter().find(fits) {
                     taken.push(p.id.clone());
@@ -823,6 +1097,14 @@ impl Nap {
             .flat_map(|w| &w.panes);
         all.find(|p| Some(&p.id) == self.chat.pane.as_ref() && p.pid == self.shell)
     }
+}
+
+/// Where a shell is now. The name goes into a command line later.
+fn folder_of(shell: u32) -> Result<String, &'static str> {
+    let folder = std::fs::read_link(format!("/proc/{shell}/cwd")).ok();
+    let folder = folder.and_then(|f| f.into_os_string().into_string().ok());
+    let folder = folder.filter(|f| quoted(f).is_ok());
+    folder.ok_or("its folder cannot be found")
 }
 
 fn spots(tree: &TmuxTree) -> Vec<(Spot, &TmuxPane)> {
@@ -928,6 +1210,8 @@ mod tests {
             prompted_at: None,
             model: None,
             rss_bytes: 0,
+            detached: false,
+            was: None,
             sleep: None,
         }
     }
@@ -945,6 +1229,7 @@ mod tests {
                 pane: 0,
             },
             server: "old".into(),
+            branched: false,
         }
     }
     /// Windows from 1 on, each with one pane: its number, program and folder.

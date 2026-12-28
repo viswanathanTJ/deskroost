@@ -77,6 +77,15 @@ you choose is put at the cursor, and the rest of the message stays. The **/** bu
 
 `↑` in an empty message box brings back what you wrote before.
 
+**Branches and forks** are listed by themselves:
+
+- After `/branch` you go on in the copy. The chat it was made of is not lost: it gets a tab of its own, where it sleeps until you write to it.
+- After `/fork` the copy works in the background of Claude Code. It gets a tab too, which shows it with `claude attach`.
+- A chat that you sent to the background with `/background` stays in the list. When no tab shows it any more, write to it or press
+  **Open a tab**.
+
+A tab that you close does not come back.
+
 Paste, drop or add a picture (PNG, JPEG, GIF, WebP) in the message box to send it along. It stays in `~/.cache/deskroost/pictures` for a week.
 All keys: [Shortcuts](Shortcuts.md).
 

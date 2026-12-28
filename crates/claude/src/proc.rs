@@ -90,13 +90,31 @@ impl Claude {
         key(self.stat.pid, self.stat.start)
     }
 
+    /// What stands before a `--`, without the program.
+    fn options(&self) -> impl Iterator<Item = &str> {
+        let args = self.args.iter().skip(1).map(String::as_str);
+        args.take_while(|a| *a != "--")
+    }
+
+    /// Claude Code starts one ahead of time. When a chat goes on in the background, it becomes that chat and keeps
+    /// this command line.
+    pub fn is_spare(&self) -> bool {
+        self.options().any(|a| a == "--bg-spare")
+    }
+
+    /// The chat in the background, by its short id or name, that `claude attach` shows in this terminal.
+    fn attached_to(&self) -> Option<&str> {
+        let mut args = self.options();
+        (args.next() == Some("attach")).then(|| args.next())?
+    }
+
     fn is_chat(&self) -> bool {
         let args = self.args.get(1..).unwrap_or_default();
         let helper = args
             .first()
             .is_some_and(|a| NOT_CHATS.contains(&a.as_str()));
-        let hidden = args.iter().take_while(|a| *a != "--").any(|a| {
-            matches!(a.as_str(), "-p" | "--print" | "--version" | "--help")
+        let hidden = self.options().any(|a| {
+            matches!(a, "-p" | "--print" | "--version" | "--help")
                 || [
                     "--type=",
                     "--bg-",
@@ -106,7 +124,7 @@ impl Claude {
                 .iter()
                 .any(|p| a.starts_with(p))
         });
-        self.stat.tty != 0 && !helper && !hidden
+        self.stat.tty != 0 && (self.is_spare() || !helper && !hidden)
     }
 
     pub fn cwd(&self) -> Option<String> {
@@ -153,8 +171,8 @@ fn claude(st: &Stat) -> Option<Claude> {
         .collect();
     // The bundled search tools run from the same file under another name, and a wrapper script
     // called `claude` runs as its interpreter.
-    let name = Path::new(args.first()?).file_name()?;
-    if name != "claude" && name != st.comm.as_str() {
+    let name = Path::new(args.first()?).file_name()?.to_str()?;
+    if name != "claude" && name != st.comm && !name.starts_with("claude bg-") {
         return None;
     }
     let env = fs::read(dir.join("environ")).ok()?;
@@ -205,9 +223,20 @@ pub fn claude_ancestor() -> Option<Claude> {
     None
 }
 
+/// False for a program that was sent to the background with Ctrl+Z.
+pub fn in_front(pid: u32) -> bool {
+    let fields = fs::read_to_string(format!("/proc/{pid}/stat")).ok();
+    let after = fields.as_deref().and_then(|s| s.rsplit_once(") "));
+    let f: Vec<&str> = after.map_or(vec![], |(_, f)| f.split(' ').collect());
+    // Its process group, and the one that has the terminal.
+    f.len() > 5 && f[2] == f[5]
+}
+
 #[derive(Debug, Default)]
 pub struct Scan {
     pub chats: Vec<Claude>,
+    /// Those that only show a chat which runs in the background.
+    pub attached: Vec<Claude>,
     all: HashMap<u32, Stat>,
 }
 
@@ -221,18 +250,32 @@ impl Scan {
                 all.insert(st.pid, st);
             }
         }
-        let mut chats: Vec<Claude> = all
+        let (mut chats, others): (Vec<Claude>, Vec<Claude>) = all
             .values()
             .filter_map(claude)
-            .filter(|c| c.is_chat() && !is_fork_copy(c))
+            .filter(|c| (c.is_chat() || c.attached_to().is_some()) && !is_fork_copy(c))
             .filter(|c| {
                 c.home
                     .as_ref()
                     .is_none_or(|h| fs::canonicalize(h).is_ok_and(|h| h == home))
             })
-            .collect();
+            .partition(Claude::is_chat);
         chats.sort_by_key(|c| (c.stat.start, c.stat.pid));
-        Ok(Self { chats, all })
+        let attached = others.into_iter().filter(|c| in_front(c.stat.pid));
+        Ok(Self {
+            chats,
+            attached: attached.collect(),
+            all,
+        })
+    }
+
+    /// The program that shows the chat `job`, which runs in the background, in a terminal.
+    pub fn viewer(&self, job: &str, name: Option<&str>) -> Option<&Claude> {
+        let shows = |c: &&Claude| {
+            c.attached_to()
+                .is_some_and(|to| to == job || Some(to) == name)
+        };
+        self.attached.iter().find(shows)
     }
 
     /// The process itself, then its parents.
@@ -256,11 +299,14 @@ impl Scan {
         for st in self.all.values() {
             children.entry(st.ppid).or_default().push(st.pid);
         }
+        // The chats in the background belong to a service, which the first of them starts.
+        let other = |pid: &u32| self.chats.iter().any(|c| c.stat.pid == *pid);
         let mut todo = vec![root];
         let mut total = 0;
         while let Some(pid) = todo.pop() {
             total += memory(pid);
-            todo.extend(children.remove(&pid).unwrap_or_default());
+            let more = children.remove(&pid).unwrap_or_default();
+            todo.extend(more.into_iter().filter(|p| !other(p)));
         }
         total
     }
@@ -323,6 +369,17 @@ mod tests {
         assert!(!with_args(5, &["claude", "-p", "hi"]));
         assert!(!with_args(5, &["claude", "mcp", "serve"]));
         assert!(!with_args(5, &["claude", "--type=renderer"]));
+        assert!(!with_args(5, &["claude", "attach", "7c5dcf5d"]));
+    }
+
+    #[test]
+    fn chats_in_the_background() {
+        assert!(with_args(5, &["claude bg-spare", "--bg-spare", "/tmp/a"]));
+        let host = ["claude bg-pty-host", "--bg-pty-host", "/tmp/a", "--"];
+        assert!(!with_args(
+            5,
+            &[&host[..], &["claude", "--bg-spare"]].concat()
+        ));
     }
 
     #[test]
