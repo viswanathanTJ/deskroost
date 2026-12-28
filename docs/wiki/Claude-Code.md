@@ -75,7 +75,8 @@ chat when it still runs, or resumes it in its own folder. A PC with an older Des
 `/` lists commands and skills, also in the middle of a message: there it lists skills, as Claude's own commands only work at the start. The one
 you choose is put at the cursor, and the rest of the message stays. The **/** button does the same.
 
-`↑` in an empty message box brings back what you wrote before.
+`↑` in an empty message box brings back what you wrote before, and `←` shows the other chats to go to one of them, as in Claude Code
+itself. On a phone both are buttons in the empty box.
 
 **Branches and forks** are listed by themselves:
 

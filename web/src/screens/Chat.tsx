@@ -40,6 +40,7 @@ import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath
 import { below, hasAnswers, runningIn, taskView, uncovered } from "../claude-view";
 import { between, canSpeak, hintsFor, listen, type Listening, type Voice } from "../voice";
 import { forget, keepAwake, lastUse, letSleep, NapStrip, wake } from "../naps";
+import { ChatPicker } from "../ChatPicker";
 import { freed, goesOnAs, held, isAsleep, isAway, isClosed, isFolded, unused } from "../sleep";
 import { Tabs } from "../Tabs";
 import { PhoneUsage } from "../TopItems";
@@ -1187,13 +1188,16 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
   const [over, setOver] = useState(false);
   /** Going through earlier messages with the up arrow. `null`: not doing that. */
   const past = useRef<{ all: string[]; at: number } | null>(null);
+  /** Choosing another chat. */
+  const [picking, setPicking] = useState(false);
   const recall = async (by: 1 | -1) => {
     if (!past.current) {
       if (by < 0) return;
       const r = await hub.request(pc, { op: "talk", do: "typed", chat: id, cwd }).catch(() => null);
       const all = r?.is === "typed" ? r.data.map(withoutMarks).filter(Boolean) : [];
       // Something may have been typed since.
-      if (!all.length || past.current || given.current) return;
+      if (past.current || given.current) return;
+      if (!all.length) return toast(r ? "Nothing was written in this folder yet" : "The earlier messages did not come");
       past.current = { all, at: -1 };
     }
     const p = past.current;
@@ -1366,6 +1370,8 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     if (menu && e.key === "Escape") return does(() => setShut(true));
     // Still as it was brought back, or nothing written: the arrows go through earlier messages.
     if (!e.shiftKey && ((e.key === "ArrowUp" && (!text || past.current)) || (e.key === "ArrowDown" && past.current))) return does(() => void recall(e.key === "ArrowUp" ? 1 : -1));
+    // The way Claude Code goes to its other chats.
+    if (e.key === "ArrowLeft" && !text && !e.shiftKey) return does(() => setPicking(true));
     // The way Claude Code goes to its background work.
     if (e.key === "ArrowDown" && !text && !e.shiftKey) {
       if (p.side.shows)
@@ -1415,7 +1421,9 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
           {soon && <small className="mut">Sends when the picture has arrived…</small>}
         </div>
       )}
-      <textarea data-does="write"
+      <div className="twrite">
+        <textarea
+          data-does="write"
         ref={area}
         onPaste={(e) => {
           const files = picturesIn(e.clipboardData);
@@ -1440,6 +1448,25 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
         aria-expanded={menu}
         aria-haspopup="listbox"
       />
+      {/* What the arrow keys do on a keyboard. A tap must not take the focus from the box, or the keyboard closes. */}
+      {phone && !asks && (!text || past.current) && (
+        <div className="tarrows" role="group" aria-label="Chats and earlier messages" onPointerDown={(e) => e.preventDefault()}>
+          <button className="btn" aria-label="Previous message" onClick={() => void recall(1)}>
+            ↑
+          </button>
+          {text ? (
+            <button className="btn" aria-label="Later message" onClick={() => void recall(-1)}>
+              ↓
+            </button>
+          ) : (
+            <button className="btn" aria-label="Go to another chat" onClick={() => setPicking(true)}>
+              ←
+            </button>
+          )}
+        </div>
+      )}
+      </div>
+      {picking && <ChatPicker here={id} onClose={() => setPicking(false)} />}
       <div className="ttools">
         <button className="btn ghost" title="Add a picture. You can also paste or drop one" aria-label="Add a picture" onClick={() => pick.current?.click()}>
           <Icon name="image" />
