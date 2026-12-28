@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { api } from "./hub";
-import { canPush, pushId, pushOn, turnPushOff, turnPushOn } from "./push";
+import { canPush, open as openAbout, pushId, pushOn, type Target, turnPushOff, turnPushOn } from "./push";
 import { getState, go, onChange } from "./state";
 import type { AlertsView } from "./alertsText";
 import { toast } from "./ui";
@@ -140,12 +140,14 @@ export async function turnBrowserOff() {
   await load();
 }
 
-export function notify(tag: string, title: string, body: string): string | null {
+/** A click goes to what it is `about`, as one on a push notification does, and otherwise to Alerts. */
+export function notify(tag: string, title: string, body: string, about?: Target): string | null {
   try {
     const n = new Notification(title, { body, tag, icon: "/icon-192.png" });
     n.onclick = () => {
       focus();
-      go("alerts");
+      if (about) openAbout(about);
+      else go("alerts");
       n.close();
     };
     return null;
@@ -158,12 +160,17 @@ export function notify(tag: string, title: string, body: string): string | null 
 async function look() {
   const after = kept();
   if (after === null || getState().auth !== "ready" || !pageOnly()) return;
-  const r = await call<{ last: number; items: { id: number; title: string; lines: string[] }[] }>(`/inbox?after=${after}`);
+  // An older hub does not say what a message is about.
+  type Item = { id: number; title: string; lines: string[] } & Partial<Target>;
+  const r = await call<{ last: number; items: Item[] }>(`/inbox?after=${after}`);
   // Another tab may have been faster, or notifications were turned off meanwhile.
   const now = kept();
   if (!r.ok || now === null) return;
   // One tag per message: two open tabs show it once.
-  for (const m of r.value.items) if (m.id > now) notify(`deskroost-${m.id}`, `DeskRoost · ${m.title}`, m.lines.join("\n"));
+  for (const m of r.value.items) {
+    const about = { rule: m.rule ?? null, pc: m.pc ?? null, pane: m.pane ?? null };
+    if (m.id > now) notify(`deskroost-${m.id}`, `DeskRoost · ${m.title}`, m.lines.join("\n"), about);
+  }
   if (r.value.last !== now) localStorage.setItem(LAST, String(r.value.last));
 }
 if (typeof window !== "undefined") setInterval(() => void look(), EVERY);

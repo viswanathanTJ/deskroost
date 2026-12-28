@@ -1300,6 +1300,24 @@ async fn the_browser_fetches_its_messages_once_and_nothing_old() {
 }
 
 #[tokio::test]
+async fn a_browser_learns_what_a_message_is_about() {
+    let mut rig = Rig::new().await;
+    rig.ok("/setup", json!({"kind": "browser"})).await;
+    rig.ok("/setup/save", json!({"kind": "browser"})).await;
+    let start = rig.get("/inbox").await;
+    let mut asks = chat(ChatState::Waiting, Some(NOON));
+    asks.pane = Some(PaneId("%3".into()));
+    rig.pc(|p| p.chats = vec![asks]);
+    rig.minutes(2).await;
+    let got = rig.get(&format!("/inbox?after={}", start["last"])).await;
+    let item = &got["items"][0];
+    assert_eq!(
+        [&item["rule"], &item["pc"], &item["pane"]],
+        ["waiting", "lark", "%3"]
+    );
+}
+
+#[tokio::test]
 async fn other_parts_can_send_a_notice() {
     let rig = Rig::new().await;
     rig.discord().await;

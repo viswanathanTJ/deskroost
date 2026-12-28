@@ -84,6 +84,10 @@ pub(crate) struct InboxItem {
     pub id: i64,
     pub title: String,
     pub lines: Vec<String>,
+    /// What it is about, as in a push message: a click on the notification opens it.
+    pub rule: Option<String>,
+    pub pc: Option<String>,
+    pub pane: Option<String>,
 }
 
 impl Store {
@@ -435,6 +439,9 @@ impl Store {
                     id,
                     title: m.title,
                     lines: m.lines,
+                    rule: m.rule,
+                    pc: m.pc,
+                    pane: m.pane,
                 })
             })
             .collect::<Result<Vec<_>>>()?;

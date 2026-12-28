@@ -71,7 +71,7 @@ export async function turnPushOff() {
 
 // ------------------------------------------------------------ a tap on a notification
 
-interface Target {
+export interface Target {
   rule: string | null;
   pc: string | null;
   pane: string | null;
@@ -108,7 +108,7 @@ function follow() {
   if (windowsOf(tree).some((w) => w.panes.some((p) => p.id === pane))) showPane(pane);
   else go(screen);
 }
-function open(t: Target) {
+export function open(t: Target) {
   target = t;
   follow();
 }
