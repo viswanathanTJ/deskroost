@@ -858,17 +858,23 @@ fn typed_part(text: &str) -> String {
     out
 }
 
+/// Whether a line across the screen holds the name of the chat. A long one leaves only its last dash.
+fn named(line: &str) -> bool {
+    line.trim_end().ends_with(" ─")
+}
+
 /// The lines above and below the input line.
 fn input_box(plain: &[String]) -> Option<(usize, usize)> {
-    let rule = |i: &usize| plain[*i].trim_start().starts_with("──────────");
-    let rules: Vec<usize> = (0..plain.len()).filter(rule).collect();
-    let input = |a: usize, b: usize| {
-        let first = plain.get(a + 1).map_or("", |l| l.trim_start());
-        // A menu has a marked line too, but then a number or name follows.
-        b > a + 1 && (first.starts_with(['❯', '>', '!']))
-    };
-    let mut pairs = rules.windows(2).rev();
-    pairs.find(|w| input(w[0], w[1])).map(|w| (w[0], w[1]))
+    let full = |l: &str| l.trim_start().starts_with("──────────");
+    // A menu has a marked line too, but then a number or name follows.
+    let input = |l: &String| l.trim_start().starts_with(['❯', '>', '!']);
+    let top =
+        |i: &usize| (full(&plain[*i]) || named(&plain[*i])) && plain.get(i + 1).is_some_and(input);
+    (0..plain.len()).rev().filter(top).find_map(|top| {
+        let below = top + 2..plain.len();
+        let bottom = below.into_iter().find(|i| full(&plain[*i]))?;
+        Some((top, bottom))
+    })
 }
 
 /// Reads the parts around the input line from what a terminal shows.
@@ -1173,12 +1179,9 @@ pub fn agents(foot: &[String]) -> Agents {
 
 /// What stands in the line above the input: the name of the chat, or the task of the agent in view.
 pub fn title_above(text: &str) -> Option<String> {
-    let line = text.lines().map(no_colours).rfind(|l| {
-        let l = l.trim_end();
-        l.starts_with("──────") && l.ends_with(" ─")
-    })?;
-    let name = line.trim_end().trim_end_matches('─').trim_end();
-    let name = name.trim_start_matches('─').trim();
+    let plain: Vec<String> = text.lines().map(no_colours).collect();
+    let line = plain[input_box(&plain)?.0].trim();
+    let name = line.strip_suffix(" ─")?.trim_start_matches('─').trim();
     (!name.is_empty()).then(|| name.to_owned())
 }
 
@@ -1218,8 +1221,9 @@ pub fn agent_chat(chat_file: &Path, label: &str) -> Option<ChatId> {
 /// has another line below it. Lines inside of it are indented.
 fn question(plain: &[String]) -> std::ops::Range<usize> {
     let across = |l: &str| l.starts_with("──────────") || l.starts_with("▔▔▔▔▔▔▔▔▔▔");
-    let mut rules: Vec<usize> = (0..plain.len()).filter(|i| across(&plain[*i])).collect();
     let empty = |from: usize| plain[from..].iter().all(|l| l.trim().is_empty());
+    let rule = |i: &usize| across(&plain[*i]) || (named(&plain[*i]) && empty(*i + 1));
+    let mut rules: Vec<usize> = (0..plain.len()).filter(rule).collect();
     let end = rules.pop_if(|last| empty(*last + 1)).unwrap_or(plain.len());
     let first = |l: &String| {
         l.trim_start_matches(['❯', '>', ' ', '│'])
@@ -1574,6 +1578,32 @@ mod tests {
         );
         assert_eq!(of(&c, read).0, minute(10));
         assert_eq!(of(&c, 0).0, minute(10));
+    }
+
+    #[test]
+    fn a_long_name_fills_the_line_above_the_input() {
+        let line = "─".repeat(40);
+        // The second one has room for two dashes in front of it.
+        for name in [
+            " a name that has about forty letters … ─",
+            "── a name that is a bit shorter here ─",
+        ] {
+            let text = format!(
+                "● Text\n\n✻ Worked for 3s\n\n{name}\n❯ \n{line}\n  Model\n  ⏵⏵ auto mode on"
+            );
+            let s = screen(&text, None);
+            assert_eq!(s.ask, [""; 0], "{name}");
+            assert_eq!((s.work.len(), s.foot.len()), (1, 2), "{name}");
+            assert_eq!(input_line(&text).unwrap().mode, Some("auto"));
+            let title = title_above(&text).unwrap();
+            assert!(title.starts_with("a name that"), "{title}");
+        }
+        let text = format!("{line}\n Run this?\n\n ❯ 1. Yes\n   2. No\n\n a long name … ─\n");
+        assert_eq!(screen(&text, None).ask.last().unwrap(), "   2. No");
+        // What the user writes may look like it.
+        let text = format!("{line}\n❯ one ─\n  two ─\n{line}\n  Model");
+        assert_eq!(screen(&text, None).foot, ["  Model"]);
+        assert!(input_line(&text).unwrap().written);
     }
 
     #[test]
