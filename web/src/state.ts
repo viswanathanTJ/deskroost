@@ -335,10 +335,19 @@ const refreshChats = (pc: PcId) =>
   );
 
 // Only the current PC sends events; the others matter for their waiting count.
-setInterval(() => {
-  if (document.visibilityState !== "visible") return;
+let asked = 0;
+function askOthers() {
+  asked = Date.now();
   for (const p of state.pcs) if (p.online && p.id !== state.pc) void refreshChats(p.id);
+}
+// A hidden page shows the count in its title, so it asks too, but only about once a minute. A little less than
+// that: a browser may wake a hidden page only once a minute, and not to the millisecond.
+setInterval(() => {
+  if (!document.hidden || Date.now() - asked >= 55_000) askOthers();
 }, 10_000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) askOthers();
+});
 
 export async function checkSession() {
   const auth = await sessionState();
