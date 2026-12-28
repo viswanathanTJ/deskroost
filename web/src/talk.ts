@@ -268,7 +268,7 @@ export const plain = (line: string) =>
 /** The numbered answers of a question. */
 export function answers(ask: string[]): { key: number; text: string }[] {
   const all = ask.flatMap((l) => {
-    const m = /^[\s│]*[❯>]?\s*([1-9])\.\s+(.+?)[\s│]*$/.exec(plain(l));
+    const m = /^[\s│]*[❯>↑↓]?\s*([1-9])\.\s+(.+?)[\s│]*$/.exec(plain(l));
     return m?.[1] && m[2] ? [{ key: Number(m[1]), text: m[2] }] : [];
   });
   // Numbered text above the answers starts from 1 as well.

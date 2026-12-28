@@ -1,0 +1,13 @@
+  Which fruits?
+    [38;5;248m1. [38;5;114m[✔] [39mApple
+           [38;5;248mA crisp, juicy fruit with a sweet-tart taste,[39m
+           [38;5;248mgreat fresh, baked, or sliced into salads.[39m
+[38;5;248m    2. [39m[ ] Banana
+           [38;5;248mA soft, sweet tropical fruit that is easy to[39m
+           [38;5;248mpeel, filling, and handy for snacking.[39m
+[38;5;248m  ↓ 3. [39m[ ] Cherry
+           [38;5;248mA small, round stone fruit with rich, juicy[39m
+           [38;5;248mflesh that can taste sweet or sour.[39m
+[38;5;248m  [38;5;153m❯    [1mSubmit[0m
+[1m[38;5;153m [0m[38;5;220m↑ 5 more lines [38;5;248m· [38;5;220m+2 more options[39m
+[38;5;220m  [38;5;248m↑/↓ to navigate · enter to confirm · esc to cancel[39m

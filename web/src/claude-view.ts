@@ -1,7 +1,7 @@
 // Reads what Claude Code draws around its input line, so that the page can show it with its own parts.
 // Its layout is not documented: what is not understood is left out or shown as text.
 
-import { answers, plain, type Screen, type Task } from "./talk";
+import { answers, type Key, plain, type Screen, type Task } from "./talk";
 
 const columns = (l: string) => l.trim().split(/\s{2,}/);
 
@@ -152,8 +152,12 @@ export interface Question {
   choices: { key: number | null; text: string; about: string; checked: boolean | null; at: boolean; own: boolean }[];
   /** Such as `4 more lines`: the window is too low for all of it. */
   more: string | null;
+  /** The row below choices with boxes. `Submit` sends a single question, `Next` goes to the next of several. */
+  end: { submits: boolean; at: boolean } | null;
 }
-const CHOICE = /^[\s│]*([❯>])?\s*([1-9])\.\s+(?:\[(.)\]\s*)?(.+?)[\s│]*$/;
+/** An arrow stands in front of the first or last one in sight when there are more. */
+const CHOICE = /^[\s│]*(?:([❯>])|[↑↓])?\s*([1-9])\.\s+(?:\[(.)\]\s*)?(.+?)[\s│]*$/;
+const END = /^\s*([❯>])?\s*(Next|Submit)\s*$/;
 const KEY = "(?:esc|enter|space|tab|shift\\+tab|ctrl\\+\\S+(?: (?:ctrl\\+)?\\w\\b)?|[↑↓←→/]+)";
 /** Help such as `enter to select · esc to cancel`. The page has buttons for that. */
 const HINT = new RegExp(`^\\s*${KEY}(?: twice)? to \\w+`, "i");
@@ -164,6 +168,14 @@ const OWN = /^(Type something|Tell Claude what to change)/;
 /** A starting Claude shows other things where a question would stand. */
 export const hasAnswers = (ask: string[]) => question(ask).choices.length > 0;
 
+/** The keys that go on from a question with boxes. */
+export function onwards(q: Question): Key[] {
+  // With a single one the arrow only leads to the last row, and stays there.
+  if (q.end?.submits) return ["right", "enter"];
+  // With several it goes to the next one, but not from the last row or out of words that are being typed.
+  return q.end?.at || q.choices.some((c) => c.own && c.at && c.checked) ? ["enter"] : ["right"];
+}
+
 export function question(ask: Screen["ask"]): Question {
   const raw = ask.map(plain);
   // Hints may go on in the next line, up to the end of the screen.
@@ -171,18 +183,23 @@ export function question(ask: Screen["ask"]): Question {
   const width = Math.max(0, ...raw.map((l) => l.length));
   let more: string | null = null;
   let lines = (help > 0 ? raw.slice(0, help) : raw).flatMap((l) => {
-    const m = /^\s*[↑↓] (\d+ more(?: lines?)?)\s*$/.exec(l);
-    if (m?.[1]) more = m[1];
+    const m = /^\s*[↑↓] (\d+ more(?: lines?)?)(?: · \+(\d+ more options?))?\s*$/.exec(l);
+    if (m?.[1]) more = m[2] ?? m[1];
     if (m || HINT.test(l)) return [];
     // Lines across the screen part what is above and below.
     return [/^[\s─╌]*$/.test(l) ? "" : l.replace(HINT_BESIDE, "")];
   });
   let steps: Question["steps"] = [];
-  const top = lines.findIndex((l) => l);
-  const tabs = columns((lines[top] ?? "").replace(/[←→]/g, " "));
+  let top = lines.findIndex((l) => l);
+  /** The first empty line from there on. */
+  const gap = (from: number) => lines.findIndex((l, i) => i > from && !l);
+  // While it plans, the place of the plan stands above.
+  if (/^\s*Planning: /.test(lines[top] ?? "") && /^\s*Ask( · |\s{2})/.test(lines[gap(top) + 1] ?? "")) top = gap(top) + 1;
+  // Long names go on in the next line.
+  const tabs = columns(lines.slice(top, Math.max(top + 1, gap(top))).join("  ").replace(/[←→]/g, " "));
   if (tabs.length > 1 && /^(✔\s*)?Submit$/.test(tabs.at(-1) ?? "")) {
     steps = tabs.filter((t) => t !== "Ask").map((t) => ({ name: t.replace(/[✔☒☐]/g, "").trim(), done: /[✔☒]/.test(t) }));
-    lines = lines.slice(top + 1);
+    lines = lines.slice(Math.max(top + 1, gap(top)));
   } else if (/^\s*Ask · /.test(lines[top] ?? "")) lines = lines.slice(top + 1);
 
   /** The line was full, so what follows is the rest of it. */
@@ -201,7 +218,7 @@ export function question(ask: Screen["ask"]): Question {
       choices.push({ key: Number(m[2]), text, about, checked: m[3] === undefined ? null : m[3] !== " ", at: !!m[1], own: OWN.test(m[4]) });
       inAbout = !!about;
     } else if (!l) before = "";
-    else if (last && before && !/^\s*([❯>]?\s*(Next|Submit)\s*$|▸)/.test(l)) {
+    else if (last && before && !END.test(l) && !/^\s*▸/.test(l)) {
       if (inAbout || !full(before, l)) {
         last.about = `${last.about} ${l.trim()}`.trim();
         inAbout = true;
@@ -227,6 +244,7 @@ export function question(ask: Screen["ask"]): Question {
     }
   }
 
+  const row = choices.some((c) => c.checked !== null) ? END.exec(lines.findLast((l) => END.test(l)) ?? "") : null;
   const above = lines.slice(0, start).map((l) => l.replace(/^\s*│ ?/, ""));
   let end = above.findLastIndex((l) => l.trim().endsWith("?"));
   if (end < 0 || !choices.length) end = above.findIndex((l) => l.trim());
@@ -235,5 +253,5 @@ export function question(ask: Screen["ask"]): Question {
   const about = [...above.slice(0, Math.max(0, from)), ...above.slice(end + 1)].filter((l, i, all) => l.trim() || all[i - 1]?.trim());
   while (about.length && !about.at(-1)?.trim()) about.pop();
   while (about.length && !about[0]?.trim()) about.shift();
-  return { steps, title: above.slice(Math.max(0, from), end + 1).map((l) => l.trim()).join(" "), about, choices, more };
+  return { steps, title: above.slice(Math.max(0, from), end + 1).map((l) => l.trim()).join(" "), about, choices, more, end: row && { submits: row[2] === "Submit", at: !!row[1] } };
 }

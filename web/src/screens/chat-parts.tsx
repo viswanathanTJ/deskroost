@@ -1,7 +1,7 @@
 // What Claude Code shows around its input line, as parts of the page.
 
 import { useEffect, useRef, useState } from "react";
-import { below, type Mode, notices, question, type TaskView, working } from "../claude-view";
+import { below, type Mode, notices, onwards, question, type TaskView, working } from "../claude-view";
 import type { Key, Screen, Status } from "../talk";
 import { useApp } from "../state";
 import { count, Icon } from "../ui";
@@ -165,7 +165,7 @@ export function TaskCard({ view, ask, press, stop }: { view: TaskView; ask: Scre
     </div>
   );
 }
-export function Ask({ screen, press, write, terminal }: { screen: Screen; press(key: Key): void; write(): void; terminal(): void }) {
+export function Ask({ screen, press, write, terminal }: { screen: Screen; press(key: Key): Promise<boolean>; write(): void; terminal(): void }) {
   const q = question(screen.ask);
   const [keys, setKeys] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -193,6 +193,14 @@ export function Ask({ screen, press, write, terminal }: { screen: Screen; press(
     else for (let i = marked; i !== n; i += n > marked ? 1 : -1) press(n > marked ? "down" : "up");
   };
   const ticks = q.choices.some((c) => c.checked !== null);
+  const going = useRef(false);
+  const goOn = async () => {
+    // With a double tap the second Enter would answer whatever Claude asks next.
+    if (going.current) return;
+    going.current = true;
+    for (const key of onwards(q)) if (!(await press(key))) break;
+    setTimeout(() => (going.current = false), 700);
+  };
   return (
     <div className="task" role="group" aria-label="Claude asks" ref={box} tabIndex={-1} onKeyDown={typed}>
       {q.steps.length > 0 && (
@@ -268,8 +276,8 @@ export function Ask({ screen, press, write, terminal }: { screen: Screen; press(
           </button>
         )}
         {ticks && (
-          <button className="btn pri" onClick={() => press("right")}>
-            Next
+          <button className="btn pri" onClick={() => void goOn()}>
+            {q.end?.submits ? "Submit" : "Next"}
           </button>
         )}
       </div>

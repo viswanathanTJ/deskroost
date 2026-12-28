@@ -764,8 +764,15 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     [pc, id, seat, live, put, now],
   );
   const press = useCallback(
-    (key: Key) => {
-      if (seat) hub.request(pc, { op: "talk", do: "press", at: seat, key }).catch((e: Error) => toast(`That did not work: ${e.message}`, "err"));
+    async (key: Key) => {
+      if (!seat) return false;
+      try {
+        await hub.request(pc, { op: "talk", do: "press", at: seat, key });
+        return true;
+      } catch (e) {
+        toast(`That did not work: ${e instanceof Error ? e.message : "no answer"}`, "err");
+        return false;
+      }
     },
     [pc, seat],
   );

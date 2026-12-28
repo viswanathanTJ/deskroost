@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { below, hasAnswers, notices, question, taskView, working, uncovered } from "./claude-view";
+import { below, hasAnswers, notices, onwards, question, taskView, working, uncovered } from "./claude-view";
 
 test("what Claude is doing", () => {
   expect(working(["\x1b[31m✻\x1b[0m Reticulating… (24s · ↓ 1.1k tokens · thinking)", "  ⎿  Tip: one"])).toEqual({ what: "Reticulating…", facts: ["24s", "↓ 1.1k tokens", "thinking"], tasks: [], state: "works" });
@@ -40,6 +40,27 @@ test("several questions, one with boxes to tick", () => {
   expect(q.steps).toEqual([{ name: "Drink", done: true }, { name: "Fruits", done: false }, { name: "Submit", done: false }]);
   expect(q.title).toBe("Which fruits?");
   expect(q.choices.map((c) => [c.text, c.about, c.checked, c.own])).toEqual([["Apple", "Red.", true, false], ["Banana", "", false, false], ["Type something else", "", false, true]]);
+});
+
+test("the button below boxes to tick presses what goes on", () => {
+  const ticks = real("ticks");
+  expect(ticks).toMatchObject({ steps: [], title: "Which fruits?", about: [], end: { submits: true, at: true } });
+  expect(ticks.choices.map((c) => [c.text, c.checked])).toEqual([["Apple", true], ["Banana", false], ["Cherry", false], ["Mango", false], ["Type something else", false]]);
+  expect(ticks.choices[3]?.about).toMatch(/into drinks\.$/);
+  expect(onwards(ticks)).toEqual(["right", "enter"]);
+  const low = real("ticks-low");
+  expect(low.choices.map((c) => c.text)).toEqual(["Apple", "Banana", "Cherry"]);
+  expect([low.more, onwards(low)]).toEqual(["2 more options", ["right", "enter"]]);
+
+  // Several questions: an Enter too many would tick something in the next one.
+  const several = real("ticks-several");
+  expect(several.steps).toEqual([{ name: "Fresh fruits", done: true }, { name: "Roasted nuts", done: false }, { name: "Green teas", done: false }, { name: "Submit", done: false }]);
+  expect(several).toMatchObject({ title: "Which fruits?", about: [], end: { submits: false, at: true } });
+  expect(onwards(several)).toEqual(["enter"]);
+  const from = (mark: string, own: string) => onwards(question(["  Ask  Fruits   Nuts   Submit", "", "  Which fruits?", ` ${mark} 1. [ ] Apple`, own, "       Next"]));
+  expect(from("❯", "   2. [ ] Type something else")).toEqual(["right"]);
+  expect(from(" ", " ❯ 2. [ ] Type something else")).toEqual(["right"]);
+  expect(onwards(question(["  Which fruits?", "   1. [ ] Apple", " ❯ 2. [✔] Type something else", "      Next"]))).toEqual(["enter"]);
 });
 
 test("a permission", () => {
