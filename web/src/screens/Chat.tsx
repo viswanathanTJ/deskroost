@@ -11,7 +11,7 @@ import { addressIn, openPath } from "../open-path";
 import { pathBehind, pathOf } from "../paths";
 import { moveTab, inShell, newChat, startChat as start } from "../keys";
 import type { Chat as Live } from "../proto";
-import { chatsInOrder, chatsToStep, chatTabs, getState, go, holdRound, hub, openChat, seatChats, selectPc, setAside, setLook, setState, showChat, stepAtWork, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
+import { chatsInOrder, chatsToStep, chatTabs, getState, go, holdRound, hub, openChat, seatChats, selectPc, setLook, setState, showChat, stepAtWork, stepChat, showPane, useApp, useCurrentPc, usePcData, waitingIn, windowsOf } from "../state";
 import {
   BUILT_IN,
   type Command,
@@ -35,7 +35,7 @@ import {
   workText,
 } from "../talk";
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
-import { ACTIVE_HOURS, type ChatOrder, isActive, isAside, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
+import { ACTIVE_HOURS, type ChatOrder, isActive, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
 import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, hasAnswers, runningIn, taskView, uncovered } from "../claude-view";
 import { between, canSpeak, hintsFor, listen, type Listening, type Voice } from "../voice";
@@ -254,7 +254,6 @@ setInterval(() => {
 
 /** The list is drawn anew with each chat. */
 let lastQuery = "";
-const NOBODY: never[] = [];
 function List({ id }: { id: string | null }) {
   const [query, setText] = useState(lastQuery);
   const setQuery = (q: string) => setText((lastQuery = q));
@@ -279,28 +278,15 @@ function List({ id }: { id: string | null }) {
   const naps = pickChats(running.filter((c) => isFolded(c, Date.now())), "used", false, null, 0).filter(fits).map(numbered);
   const [open, setOpen] = useState(!activeOnly);
   const idle = unused(awake, id, Date.now());
-  const aside = useApp((s) => s.aside[s.pc ?? ""]) ?? NOBODY;
-  const skipped = shown.filter(({ c }) => isAside(c, aside));
-  // `null` is the line between the chats to swipe through and the others.
-  const rows = shown.length ? [...shown.filter((x) => !skipped.includes(x)), null, ...skipped] : [];
   const carry = useCarry((from, to) => {
-    const row = rows[from];
-    if (!row) return;
-    const next = putAt(rows, from, to);
-    const out = next.includes(null) && next.indexOf(row) > next.indexOf(null);
-    const changes = out !== skipped.includes(row);
-    if (changes) {
-      setAside(row.c, out);
-      const by = phone ? "Swiping" : "Next and previous";
-      toast(out ? `${by} ${phone ? "skips" : "skip"} ${chatName(row.c)} now` : `${by} ${phone ? "shows" : "show"} ${chatName(row.c)} again`, "ok");
-      if (order !== "mine") return;
-    } else if (order === "tabs") {
-      const home = (x: typeof row | null | undefined) => tabs.find((w) => w.panes.some((p) => p.id === x?.c.pane))?.id;
-      const [mine, beside] = [home(row), home(next[from < to ? to - 1 : to + 1])];
+    const next = putAt(shown, from, to);
+    if (order === "tabs") {
+      const home = (x: (typeof shown)[number] | undefined) => tabs.find((w) => w.panes.some((p) => p.id === x?.c.pane))?.id;
+      const [mine, beside] = [home(shown[from]), home(next[from < to ? to - 1 : to + 1])];
       if (mine && beside && moveTab(mine, beside, from < to)) return;
       toast("Only tabs of one session change places. The chats are in your own order now");
     } else if (order !== "mine") toast("The chats are in your own order now", "ok");
-    seatChats(seated(pickChats(running, order, false, id, Date.now(), seats), next.flatMap((x) => x?.c ?? [])));
+    seatChats(seated(pickChats(running, order, false, id, Date.now(), seats), next.map((x) => x.c)));
   });
   const newOne = (
     <button className="btn pri icon" aria-label="New chat" title="New chat (Alt+N)" disabled={!pc?.online} onClick={newChat}>
@@ -364,17 +350,8 @@ function List({ id }: { id: string | null }) {
         </div>
       )}
       <div className="tlrows" ref={carry.box}>
-        {shown.length > 0 && rows.map((row, i) => {
-          if (!row)
-            return (
-              <div className="tlaside" key="aside">
-                <b>{phone ? "Skipped when swiping" : "Skipped by next and previous"}</b>
-                {!skipped.length && <small>{phone ? "Hold a chat, then drag it below this line" : "Drag a chat below this line"}</small>}
-              </div>
-            );
-          const { c, n } = row;
-          return (
-          <div className={`tlrow ${isAsleep(c) ? "asleep" : ""}`} key={c.pid} {...carry.row(i, rows.length)}>
+        {shown.map(({ c, n }, i) => (
+          <div className={`tlrow ${isAsleep(c) ? "asleep" : ""}`} key={c.pid} {...carry.row(i, shown.length)}>
             <button
               data-key={!phone && n && n < 10 ? n : undefined}
               aria-current={!!c.id && c.id === id}
@@ -414,14 +391,13 @@ function List({ id }: { id: string | null }) {
                 <Icon name="stop" />
               </button>
             )}
-            {rows.length > 1 && (
-              <button className="btn ghost icon tlgrip" aria-label={`Move ${chatName(c)}, now number ${(skipped.includes(row) ? skipped.indexOf(row) : i) + 1}${skipped.includes(row) ? " of the skipped ones" : ""}. The arrow keys move it too.`} title="Drag to move" {...carry.grip(i, rows.length)}>
+            {shown.length > 1 && (
+              <button className="btn ghost icon tlgrip" aria-label={`Move ${chatName(c)}, now number ${i + 1}. The arrow keys move it too.`} title="Drag to move" {...carry.grip(i, shown.length)}>
                 <Icon name="grip" />
               </button>
             )}
           </div>
-          );
-        })}
+        ))}
         {naps.length > 0 && (
           <div className="tlnaps">
             <button className="tlsec" aria-expanded={open || !!text} onClick={() => setOpen(!open)}>
@@ -852,7 +828,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
         </div>
         {live && <StateMark state={markOf(live)} />}
         {phone && others && (
-          <button className="btn ghost tnext" aria-label={`Next chat at work. ${at < 0 ? "Swiping skips this one" : `This is ${at + 1} of ${steps.length}`}`} onClick={() => stepAtWork() || toast("No other chat is at work. Swipe to go through all of them")}>
+          <button className="btn ghost tnext" aria-label={`Next chat at work. ${at < 0 ? "This one is not running" : `This is ${at + 1} of ${steps.length}`}`} onClick={() => stepAtWork() || toast("No other chat is at work. Swipe to go through all of them")}>
             <span className="num">
               {at < 0 ? "–" : at + 1}/{steps.length}
             </span>

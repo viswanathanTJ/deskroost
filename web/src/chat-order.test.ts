@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { beside, inRound, isActive, isAside, nextAtWork, pickChats, put, seated } from "./chat-order";
+import { beside, inRound, isActive, nextAtWork, pickChats, put, seated } from "./chat-order";
 import type { Chat } from "./proto";
 
 const NOW = 100 * 3_600_000;
@@ -25,12 +25,11 @@ test("the last prompt first, whatever the chats do", () => {
 
 test("the keys go through the row as it stands", () => {
   const row = ["a", "b", "c", "d"].map((id, pid) => ({ ...chat(id, "idle", 1), pid }));
-  const aside = [{ id: "c", pid: 2 }];
-  const go = (id: string | null, by: 1 | -1) => beside(row, id, by, aside)?.id;
-  expect([go("a", 1), go("b", 1), go("d", 1), go("a", -1), go("d", -1)]).toEqual(["b", "d", "a", "d", "b"]);
-  // From one that is left out, and from nowhere.
-  expect([go("c", 1), go("c", -1), go(null, 1), go(null, -1)]).toEqual(["d", "b", "a", "d"]);
-  expect(beside(row.slice(0, 1), "a", 1, [])).toBeNull();
+  const go = (id: string | null, by: 1 | -1) => beside(row, id, by)?.id;
+  expect([go("a", 1), go("b", 1), go("d", 1), go("a", -1), go("d", -1)]).toEqual(["b", "c", "a", "d", "c"]);
+  // From nowhere.
+  expect([go(null, 1), go(null, -1)]).toEqual(["a", "d"]);
+  expect(beside(row.slice(0, 1), "a", 1)).toBeNull();
 });
 
 test("only active chats, and the open one", () => {
@@ -59,12 +58,6 @@ test("a row put elsewhere", () => {
   expect(seated(["a", "x", "b", "c"], ["c", "a", "b"])).toEqual(["c", "x", "a", "b"]);
 });
 
-test("a chat that is left out stays so after /clear and after a resume", () => {
-  const aside = [{ id: "a", pid: 1 }];
-  expect([{ id: "a", pid: 9 }, { id: "new", pid: 1 }, { id: "b", pid: 2 }].map((c) => isAside(c, aside))).toEqual([true, true, false]);
-  expect(isAside({ id: null, pid: 3 }, [{ id: null, pid: 4 }])).toBe(false);
-});
-
 test("background work keeps a chat among the active ones", () => {
   const c = { state: "idle", state_since: 0 } as Chat;
   expect([isActive(c, 1e9), isActive({ ...c, background: true }, 1e9)]).toEqual([false, true]);
@@ -73,7 +66,7 @@ test("background work keeps a chat among the active ones", () => {
 test("a tap goes round the chats at work", () => {
   const next = (id: string | null, of = all) => nextAtWork(of, id)?.id ?? null;
   expect(["works", "asks", "asks-long"].map((id) => next(id))).toEqual(["asks", "asks-long", "works"]);
-  // From one that has finished, or that swiping skips.
+  // From one that has finished, or that does not run.
   expect([next("done"), next("done-before"), next("elsewhere")]).toEqual(["asks-long", "works", "works"]);
   expect(next("works", all.slice(0, 2))).toBeNull();
 });

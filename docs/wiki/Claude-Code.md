@@ -38,9 +38,6 @@ on a keyboard, also in the terminal.
 When another chat needs your answer or has finished, a small card tells you, on every screen. Tap it to open that chat, or swipe it
 away. One that has finished goes by itself after 10 seconds. A question stays until it is answered.
 
-Chats below the line **Skipped when swiping** are left out: drag a chat across it, and back up to swipe through it again. They
-stay in the list, still show when they wait for you, and still send alerts.
-
 An answered chat keeps its place until you have gone through all of them, so the next swipe goes on where you were.
 
 On a phone the line under the message box shows how much of the 5-hour and the weekly limit is used, the time at which the

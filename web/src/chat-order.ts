@@ -20,14 +20,14 @@ export const isActive = (c: Chat, now: number) =>
 
 /** The last prompt of the user, or the start of a chat without one. Older PCs do not tell. */
 const lastUsed = (c: Chat) => c.prompted_at ?? c.state_since ?? 0;
-/** The next one in the row that is not left out, round and round. `null`: there is no other. */
-export function beside(row: Chat[], id: string | null, by: 1 | -1, aside: Seat[]): Chat | null {
+/** The next one in the row, round and round. `null`: there is no other. */
+export function beside(row: Chat[], id: string | null, by: 1 | -1): Chat | null {
   const n = row.length;
   const here = row.findIndex((c) => c.id === id);
   const at = here < 0 && by < 0 ? 0 : here;
   for (let i = 1; i <= n; i++) {
     const c = row[(((at + by * i) % n) + n) % n];
-    if (c && c.id !== id && !isAside(c, aside)) return c;
+    if (c && c.id !== id) return c;
   }
   return null;
 }
@@ -72,8 +72,6 @@ export function seated<T>(all: T[], next: T[]): T[] {
   const left = [...next];
   return all.map((c) => (next.includes(c) ? (left.shift() ?? c) : c));
 }
-/** Swiping leaves it out. */
-export const isAside = (c: Seat, aside: Seat[]) => aside.some((m) => (m.id !== null && m.id === c.id) || m.pid === c.pid);
 
 /** The next one after `id` that is at work or waits for the user, round and round. `null`: there is no other. */
 export function nextAtWork(all: Chat[], id: string | null): Chat | null {
