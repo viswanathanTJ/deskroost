@@ -338,7 +338,9 @@ async fn every_answer_has_the_security_headers() {
     let (hub, _) = TestHub::ready(Tuning::default()).await;
     for (path, status, cache) in [
         ("/", 200, "no-cache"),
-        ("/assets/app.js", 200, "no-cache"),
+        ("/assets/app.js", 200, "max-age=31536000, immutable"),
+        // The start page comes instead, and may not be kept under this name.
+        ("/assets/gone.js", 200, "no-cache"),
         ("/api/session", 200, "no-store"),
         ("/api/pcs/pending", 401, "no-store"),
         ("/ws", 403, "no-store"),

@@ -174,6 +174,12 @@ async fn gate(State(hub): State<Hub>, mut req: Request, next: Next) -> Response 
         },
     };
     let h = res.headers_mut();
+    let cache = match h.get(header::CACHE_CONTROL) {
+        Some(c) if is_app_file && c == FOREVER => FOREVER,
+        // Files may be kept but are always checked for a newer version.
+        _ if is_app_file => "no-cache",
+        _ => "no-store",
+    };
     // A file of the user comes with a policy of its own, and may be shown inside the app.
     let own_policy = h.contains_key(header::CONTENT_SECURITY_POLICY);
     if !own_policy && let Ok(policy) = HeaderValue::from_str(&hub.0.policy) {
@@ -194,11 +200,7 @@ async fn gate(State(hub): State<Hub>, mut req: Request, next: Next) -> Response 
             HeaderName::from_static("cross-origin-resource-policy"),
             "same-origin",
         ),
-        (
-            header::CACHE_CONTROL,
-            // Files may be kept but are always checked for a newer version.
-            if is_app_file { "no-cache" } else { "no-store" },
-        ),
+        (header::CACHE_CONTROL, cache),
     ] {
         h.insert(name, HeaderValue::from_static(value));
     }
@@ -639,11 +641,24 @@ async fn fallback(State(hub): State<Hub>, req: Request) -> Response {
     let Some(file) = file else {
         return NOT_FOUND.into_response();
     };
+    // Not for the start page, which also stands in for a file that does not exist.
+    let named_by_content = is_under(path, "/assets") && !file.ends_with("index.html");
     match Compression::new(ServeFile::new(file)).oneshot(req).await {
-        Ok(res) => res.map(Body::new),
+        Ok(res) => {
+            let mut res = res.map(Body::new);
+            let good = res.status().is_success() || res.status() == StatusCode::NOT_MODIFIED;
+            if named_by_content && good {
+                let forever = HeaderValue::from_static(FOREVER);
+                res.headers_mut().insert(header::CACHE_CONTROL, forever);
+            }
+            res
+        }
         Err(never) => match never {},
     }
 }
+
+/// The names of these files change with their content. A phone that opens the page again saves asking for them.
+const FOREVER: &str = "max-age=31536000, immutable";
 
 const MANIFEST: &str = "/manifest.webmanifest";
 const LONGEST_NAME: usize = 30;
