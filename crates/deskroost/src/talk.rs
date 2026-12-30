@@ -1,19 +1,22 @@
 //! Follows a Claude chat and types into it.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
 use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use deskroost_claude::talk::{
-    TaskView, agents, at_work, commands, lists_chats, more, page, screen, task_view, typed,
+    InputLine, TaskView, agents, at_work, commands, input_line, lists_chats, more, page, screen,
+    task_view, typed,
 };
 use deskroost_claude::{ClaudeMonitor, in_front};
 use deskroost_proto::talk::{AgentAct, Key, More, Page, Place, Reply, Req, Seat};
 use deskroost_proto::{ApiError, Chat, ChatId, PaneId, PaneInput, ProfileId};
 use deskroost_tmux::TmuxServer;
 use futures_util::future::join_all;
+use tokio::sync::Mutex as Turn;
 use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep};
 
@@ -36,6 +39,19 @@ const PICTURE: &str = "[Image #";
 const PICTURE_WITHIN: Duration = Duration::from_secs(4);
 /// Chats keep their own copy.
 const KEEP_PICTURES: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// A message is several inputs with pauses. Two at once would be typed into each other.
+fn turn(pane: &PaneId) -> Arc<Turn<()>> {
+    static TURNS: LazyLock<Mutex<HashMap<PaneId, Weak<Turn<()>>>>> = LazyLock::new(Mutex::default);
+    let mut all = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+    all.retain(|_, t| t.strong_count() > 0);
+    if let Some(turn) = all.get(pane).and_then(Weak::upgrade) {
+        return turn;
+    }
+    let turn = Arc::default();
+    all.insert(pane.clone(), Arc::downgrade(&turn));
+    turn
+}
 
 pub async fn answer(
     tmux: &TmuxServer,
@@ -98,13 +114,12 @@ pub async fn answer(
             if (text.trim().is_empty() && pictures.is_empty()) || text.len() > LONGEST {
                 return Err(ApiError::BadRequest("text".into()));
             }
+            let turn = turn(&at.pane);
+            let _turn = turn.lock().await;
             let pictures = blocking(move || own_pictures(pictures)).await?;
             here(tmux, claude, &at).await?;
             leave_chats(tmux, &at).await?;
-            if !screen(&tmux.screen(&at.pane).await?, None).ask.is_empty() {
-                let why = "Claude shows a question or menu. Answer or close it first";
-                return Err(ApiError::Unavailable(why.into()));
-            }
+            line_of(tmux, &at.pane).await?;
             // Letters would be keys of the list, and `x` stops an agent.
             leave_list(tmux, &at).await?;
             let paste = |text: String| PaneInput::Paste {
@@ -192,6 +207,25 @@ pub async fn count_running(tmux: &TmuxServer, claude: &Arc<ClaudeMonitor>, chats
     for (c, n) in chats.iter_mut().zip(counts.await.unwrap_or_default()) {
         c.running = n;
     }
+}
+
+/// Claude's input line, and an error while a question stands there. A screen that is just drawn anew has
+/// none for a moment, so it looks more than once. `None`: nothing at all is shown.
+async fn line_of(tmux: &TmuxServer, pane: &PaneId) -> Result<Option<InputLine>, ApiError> {
+    let mut text = tmux.screen(pane).await?;
+    for _ in 0..3 {
+        if let Some(line) = input_line(&text) {
+            return Ok(Some(line));
+        }
+        sleep(LOOK).await;
+        text = tmux.screen(pane).await?;
+    }
+    let line = input_line(&text);
+    if line.is_none() && !screen(&text, None).ask.is_empty() {
+        let why = "Claude shows a question or menu. Answer or close it first";
+        return Err(ApiError::Unavailable(why.into()));
+    }
+    Ok(line)
 }
 
 /// How long Claude Code may take to open its list, or to stop a command.
