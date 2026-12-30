@@ -122,7 +122,7 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
         </button>
       </div>
       {inChat && (
-        <button className="btn tarr" aria-label="Last prompt first" aria-pressed={arranged} title={arranged ? "The chat you wrote to last comes first. Click to have the tabs as in tmux" : "Arrange the tabs: the chat you wrote to last comes first"} onClick={arrangeTabs}>
+        <button className="btn tarr" aria-label="Last prompt first" aria-pressed={arranged} title={arranged ? "The chat you wrote to last comes first, in tmux too. Click to leave the tabs where they are" : "Arrange the tabs, in tmux too: the chat you wrote to last comes first"} onClick={arrangeTabs}>
           <Icon name="byuse" />
         </button>
       )}

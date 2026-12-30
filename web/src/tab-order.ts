@@ -1,5 +1,6 @@
 // Tabs put elsewhere in their session, and the tabs that the chat view shows.
 
+import { seated } from "./chat-order";
 import type { Chat, TmuxTree, TmuxWindow, WindowId } from "./proto";
 
 export const tabsWithChat = (all: TmuxWindow[], chats: Chat[] | null | undefined) =>
@@ -12,6 +13,20 @@ export function tabsAsChats(tabs: TmuxWindow[], chats: Chat[]): TmuxWindow[] {
     return n < 0 ? chats.length : n;
   };
   return [...tabs].sort((a, b) => at(a) - at(b));
+}
+
+/** All tabs of a session, those with a chat in the order of `chats`. The others stay where they are. */
+export const tabsArrangedBy = (all: TmuxWindow[], chats: Chat[]) => seated(all, tabsAsChats(tabsWithChat(all, chats), chats));
+/** One after another they turn `now` into `then`, which has the same tabs: each puts `window` right before `beside`. */
+export function movesTo(now: WindowId[], then: WindowId[]): { window: WindowId; beside: WindowId }[] {
+  const row = [...now];
+  return then.flatMap((window, i) => {
+    const beside = row[i];
+    if (beside === undefined || beside === window) return [];
+    row.splice(row.indexOf(window), 1);
+    row.splice(i, 0, window);
+    return [{ window, beside }];
+  });
 }
 
 /** `null` when the two are not in one session: a tab stays in its own. */

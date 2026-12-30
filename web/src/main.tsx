@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { prepareInstall } from "./Install";
 import "./around";
+import "./tmux-order";
 import { begin } from "./state";
 
 prepareInstall();

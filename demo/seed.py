@@ -20,7 +20,7 @@ def talk(chat, cwd):
     def add(kind, content, **more):
         nonlocal last
         uuid = f"{chat}-{len(rows)}"
-        rows.append(json.dumps({"type": kind, "uuid": uuid, "parentUuid": last, "timestamp": iso(now - 600 + len(rows) * 9), "cwd": cwd, "message": {"content": content}, **more}) + "\n"); last = uuid
+        rows.append(json.dumps({"type": kind, "uuid": uuid, "parentUuid": last, "timestamp": iso(now - 600 + len(rows) * 4), "cwd": cwd, "message": {"content": content}, **more}, separators=(",", ":")) + "\n"); last = uuid
     def step(name, given, out):
         call = f"c{len(rows)}"
         add("assistant", [{"type": "tool_use", "id": call, "name": name, "input": given}])

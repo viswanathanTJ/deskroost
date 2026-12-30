@@ -232,21 +232,27 @@ export function moveTab(window: string, beside: string, after: boolean): boolean
   });
   return true;
 }
-const ARRANGED = "The tabs stand by your last prompt. Turn that off beside + to move them";
+const ARRANGED = "The chats stand by your last prompt. Turn that off beside + above a chat to move them";
 export function arrangeTabs() {
   const on = !tabsArranged();
   setLook({ chatOrder: on ? "used" : "tabs" });
-  toast(on ? "The chat you wrote to last comes first now" : "The tabs stand as in tmux again", "ok");
+  toast(on ? "The chat you wrote to last comes first now, in tmux too" : "The tabs stay where they are now", "ok");
+}
+/** Its place comes from the last prompt, on the Terminal screen too. */
+function hasItsPlace(window: string) {
+  const { pc, data } = getState();
+  const { tmux, chats } = data[pc ?? ""] ?? {};
+  return tabsArranged() && tabsWithChat(windowsOf(tmux), chats).some((w) => w.id === window);
 }
 /** For a tab that was dragged. */
 export function dropTab(window: string, beside: string, after: boolean) {
-  if (onChats() && tabsArranged()) toast(ARRANGED);
+  if (hasItsPlace(window)) toast(ARRANGED);
   else moveTab(window, beside, after);
 }
 /** The tabs beside `window` that this view shows. */
 export function tabsBeside(window: string): [string | undefined, string | undefined] {
   const s = getState();
-  if (onChats() && tabsArranged()) return [undefined, undefined];
+  if (hasItsPlace(window)) return [undefined, undefined];
   const { tmux, chats } = s.data[s.pc ?? ""] ?? {};
   const home = tmux?.sessions.find((x) => x.windows.some((w) => w.id === window))?.windows ?? [];
   const all = onChats() ? tabsWithChat(home, chats) : home;
@@ -258,7 +264,7 @@ function moveThisTab(by: 1 | -1) {
   const pane = onChats() ? s.data[s.pc ?? ""]?.chats?.find((c) => c.id && c.id === s.chat)?.pane : currentPane();
   const w = tabsNow().find((x) => x.panes.some((p) => p.id === pane));
   if (!w) return toast("No tab is open here");
-  if (onChats() && tabsArranged()) return toast(ARRANGED);
+  if (hasItsPlace(w.id)) return toast(ARRANGED);
   const to = tabsBeside(w.id)[by > 0 ? 1 : 0];
   if (to) moveTab(w.id, to, by > 0);
   else toast(`This is the ${by > 0 ? "last" : "first"} tab here`);

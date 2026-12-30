@@ -546,7 +546,7 @@ export function stepPane(by: number) {
 
 export const waitingIn = (chats: Chat[] | null | undefined): Chat[] =>
   chats?.filter((c) => c.state === "waiting") ?? [];
-/** In the order of the tmux tabs, which never moves by itself, so a number stays with its chat. Others come last. */
+/** In the order of the tmux tabs. Others come last. */
 export function chatsInOrder(data: Pick<PcData, "chats" | "tmux"> | undefined): Chat[] {
   const panes = windowsOf(data?.tmux).flatMap((w) => w.panes.map((p) => p.id));
   const at = (c: Chat) => (c.pane && panes.includes(c.pane) ? panes.indexOf(c.pane) : panes.length);
@@ -565,6 +565,8 @@ export function chatHere(s: State = state): Chat | null {
   const pane = currentPane(s);
   return chats.find((c) => c.pane === pane) ?? chats.find((c) => currentWindow(s)?.panes.some((p) => p.id === c.pane)) ?? null;
 }
+/** The one with the last prompt first. */
+export const chatsByUse = (data: Parameters<typeof chatsInOrder>[0]) => pickChats(chatsInOrder(data), "used", false, null, Date.now());
 /** The tabs of a view: those in its row, then the sleeping ones that are folded away. A tab has the number of its place in both together. */
 export interface Row {
   row: TmuxWindow[];
@@ -584,13 +586,13 @@ export const terminalRow = (s: State = state): Row => foldAsleep(windowsOf(s.dat
 export function chatRow(s: State = state): Row {
   const data = s.data[s.pc ?? ""];
   const tabs = tabsWithChat(windowsOf(data?.tmux), data?.chats);
-  return foldAsleep(tabsArranged(s) ? tabsAsChats(tabs, pickChats(chatsInOrder(data), "used", false, null, Date.now())) : tabs, s);
+  return foldAsleep(tabsArranged(s) ? tabsAsChats(tabs, chatsByUse(data)) : tabs, s);
 }
 const both = ({ row, folded }: Row) => [...row, ...folded];
 /** The tabs above a terminal and above a chat, in the order of their numbers. */
 export const terminalTabs = (s: State = state) => both(terminalRow(s));
 export const chatTabs = (s: State = state) => both(chatRow(s));
-/** They arrange themselves, here only: in tmux and on the terminal screen every tab keeps its place. */
+/** They arrange themselves. `tmux-order.ts` does the same in tmux. */
 export const tabsArranged = (s: State = state) => s.look.chatOrder === "used";
 
 /** The chat to start with on a PC: the last one, or the first in the list. */

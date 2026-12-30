@@ -57,8 +57,9 @@ chat that runs in tmux, so the terminal always shows the same one.
 chat in the list while the order is **As the tabs**, to put it elsewhere: the window moves in tmux too.
 
 The button with the arrow beside **+** arranges the tabs above a chat. It is the same choice as **Last prompt first** in the list of
-chats. The numbers follow, also for `Ctrl+1` … `Ctrl+9`, and `Ctrl+[` and `Ctrl+]` go to the tab at the left and right. In tmux and on the Terminal screen every tab keeps its place. Click it
-again to have the tabs as in tmux. Each browser has its own choice.
+chats. The numbers follow, also for `Ctrl+1` … `Ctrl+9`, and `Ctrl+[` and `Ctrl+]` go to the tab at the left and right. The tabs move in
+tmux and on the Terminal screen too, about a second after your prompt, as long as a page with this choice is open. Tabs without a chat keep their places, and
+everybody goes on seeing what they see. Click the button again to leave the tabs where they are. Each browser has its own choice.
 
 The list of chats is in the side bar: the lowest of the four icons at the edge, or `Ctrl+;`, then `L`.
 
