@@ -96,8 +96,9 @@ function follow() {
     go(screen);
     return;
   }
-  const { tmux: tree, chats } = s.data[pc.id] ?? {};
-  if (!tree || (screen === "chats" && !chats)) return;
+  const { tmux: tree, chats, old } = s.data[pc.id] ?? {};
+  // A chat of the last minutes is not in the old list yet.
+  if (!tree || old || (screen === "chats" && !chats)) return;
   target = null;
   if (screen === "chats") {
     const chat = chats?.find((c) => c.pane === pane)?.id;

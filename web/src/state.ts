@@ -4,6 +4,7 @@ import { parentOf } from "./files";
 import { changeText, ownText, type TermLook, type TermText, termText } from "./fonts";
 import { useSyncExternalStore } from "react";
 import { Hub, type LinkState, sessionState, type SessionState } from "./hub";
+import { forgetView, keepInView, lastView } from "./last-view";
 import type { Dock } from "./docks";
 import type { Docs } from "./docs";
 import type * as files from "./files";
@@ -51,6 +52,8 @@ export interface PcData {
   files: files.State | null;
   space: space.State | null;
   power: power.State | null;
+  /** From before the page was opened. It may have changed since. */
+  old?: boolean;
 }
 const NOTHING: PcData = { tmux: null, chats: null, limits: null, sample: null, recent: [], files: null, space: null, power: null };
 const RECENT = 150;
@@ -201,11 +204,12 @@ function keepPlace(at: { pc: PcId | null; window: Record<PcId, WindowId> }) {
 }
 
 let state: State = {
-  auth: "unknown",
+  // Kept only while logged in. If that is over, the hub refuses the connection and the login comes.
+  auth: lastView ? "ready" : "unknown",
   link: "connecting",
-  pcs: [],
-  data: {},
-  pc: place.pc,
+  pcs: lastView?.pcs ?? [],
+  data: Object.fromEntries(Object.entries(lastView?.data ?? {}).map(([pc, d]) => [pc, { ...NOTHING, ...d, old: true }])),
+  pc: lastView?.pcs.find((p) => p.name === named)?.id ?? place.pc,
   screen: screenOf(location.hash),
   look: readLook(),
   window: place.window,
@@ -277,7 +281,8 @@ export const hub = new Hub({
     setState({ pcs });
     if (pcs.length) named = null;
     // The address the page began with is about this PC.
-    if (changed) selectPc(current.id, !before.length);
+    if (changed) selectPc(current.id, !listed);
+    listed = true;
     // The name may be new too.
     showAddress(false);
     // The hub says this once after connecting, so it is also the moment to ask for everything.
@@ -293,6 +298,15 @@ export const hub = new Hub({
   },
 });
 let fresh = true;
+/** The hub has sent its PCs since the page was opened. */
+let listed = false;
+
+keepInView(() => {
+  // What was never brought up to date does not become newer by being kept again.
+  if (state.auth !== "ready" || !listed) return {};
+  const data = Object.entries(state.data).map(([pc, d]) => [pc, { tmux: d.tmux, chats: d.chats, limits: d.limits }]);
+  return { pcs: state.pcs, data: Object.fromEntries(data) };
+});
 
 function addSample(pc: PcId, sample: Sample) {
   const recent = state.data[pc]?.recent ?? [];
@@ -309,9 +323,9 @@ async function refresh(pc: PcId) {
   const put = <K extends keyof PcData>(key: K) => (value: PcData[K]) => patch(pc, { [key]: value });
   // A failure means the link broke again; the next connection asks again.
   const quiet = () => {};
+  const lists = [hub.request(pc, { op: "tmux" }).then(put("tmux")), hub.request(pc, { op: "chats" }).then(put("chats"))];
   await Promise.all([
-    hub.request(pc, { op: "tmux" }).then(put("tmux"), quiet),
-    hub.request(pc, { op: "chats" }).then(put("chats"), quiet),
+    Promise.all(lists).then(() => state.data[pc]?.old && patch(pc, { old: false }), quiet),
     hub.request(pc, { op: "limits" }).then(put("limits"), quiet),
     hub.request(pc, { op: "files", do: "state" }).then((r) => r.is === "state" && patch(pc, { files: r.data }), quiet),
     hub.request(pc, { op: "space", do: "state" }).then((r) => r.is === "state" && patch(pc, { space: r.data }), quiet),
@@ -346,6 +360,12 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) askOthers();
 });
 
+/** With the last view on the screen there is no need to ask first whether the login holds. */
+export function begin() {
+  if (state.auth !== "ready") return void checkSession();
+  hub.watch(state.pc);
+  hub.start();
+}
 export async function checkSession() {
   const auth = await sessionState();
   if (auth === null) {
@@ -354,8 +374,10 @@ export async function checkSession() {
   }
   const was = state.auth;
   setState({ auth });
-  if (auth !== "ready") hub.stop();
-  else if (was !== "ready") {
+  if (auth !== "ready") {
+    hub.stop();
+    forgetView();
+  } else if (was !== "ready") {
     hub.watch(state.pc);
     hub.start();
   }

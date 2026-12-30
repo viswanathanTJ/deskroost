@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { prepareInstall } from "./Install";
 import "./around";
-import { checkSession } from "./state";
+import { begin } from "./state";
 
 prepareInstall();
 const root = document.getElementById("root");
@@ -17,4 +17,4 @@ if (root) {
     </StrictMode>,
   );
 }
-void checkSession();
+begin();

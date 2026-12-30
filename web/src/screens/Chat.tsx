@@ -6,6 +6,7 @@ import { followChat } from "../docks";
 import { ChatFind } from "./ChatFind";
 import { later, NARROW } from "../focus";
 import { hideDoc } from "../docs";
+import { keepInView, lastView, newest } from "../last-view";
 import { copied, CopyBox, copyBox } from "../CopyBox";
 import { addressIn, openPath } from "../open-path";
 import { pathBehind, pathOf } from "../paths";
@@ -73,6 +74,14 @@ const MOST_ITEMS = 1500;
 const EMPTY: Kept = { items: [], rows: [], older: null, next: null, sent: [], draft: "" };
 /** What the terminal of a chat showed last. It is one for the chat and all of its agents. */
 const SCREENS = new Map<string, Screen>();
+// The page opens with the end of the chat that was read last. It is asked for anew, because `next` is not known.
+if (lastView?.talk) KEPT.set(lastView.talk.key, { ...EMPTY, items: lastView.talk.items, rows: rowsOf(lastView.talk.items, []) });
+keepInView(() => {
+  const { pc, chat } = getState();
+  const key = `${pc} ${chat}`;
+  const items = newest(KEPT.get(key)?.items ?? []);
+  return items.length ? { talk: { key, items } } : {};
+});
 let numbers = 0;
 /** What is read stays in place when something above it grows. */
 const KEEPS_PLACE = CSS.supports("overflow-anchor", "auto");

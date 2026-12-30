@@ -11,6 +11,8 @@ What DeskRoost does:
 - Every PC has a key of its own for every hub, and must be approved once with a matching code.
 - Agents connect out over https with a checked certificate. They open no port.
 - Files, database and keys are readable by your user only.
+- Each browser that is logged in keeps what it showed last, the end of one chat included, so that DeskRoost opens with it
+  at once. It is used for 12 hours and removed at the logout.
 
 What you should do:
 
