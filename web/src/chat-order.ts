@@ -18,6 +18,11 @@ export const ACTIVE_HOURS = 3;
 export const isActive = (c: Chat, now: number) =>
   c.state !== "idle" || !!c.background || c.state_since === null || now - c.state_since < ACTIVE_HOURS * 3_600_000;
 
+/** The folder that a chat belongs to. Claude Code makes worktrees inside of it. */
+export const folderOf = (cwd: string) => cwd.replace(/\/\.claude\/worktrees\/.*$/, "") || "/";
+/** Whether a chat is in this folder or in one below it, as Claude Code counts it too. */
+export const inFolder = (c: Pick<Chat, "cwd">, folder: string) => `${folderOf(c.cwd)}/`.startsWith(folder.replace(/\/*$/, "/"));
+
 /** The last prompt of the user, or the start of a chat without one. Older PCs do not tell. */
 const lastUsed = (c: Chat) => c.prompted_at ?? c.state_since ?? 0;
 /** The next one in the row, round and round. `null`: there is no other. */

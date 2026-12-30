@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { beside, inRound, isActive, nextAtWork, pickChats, put, seated } from "./chat-order";
+import { beside, folderOf, inFolder, inRound, isActive, nextAtWork, pickChats, put, seated } from "./chat-order";
 import type { Chat } from "./proto";
 
 const NOW = 100 * 3_600_000;
@@ -69,4 +69,12 @@ test("a tap goes round the chats at work", () => {
   // From one that has finished, or that does not run.
   expect([next("done"), next("done-before"), next("elsewhere")]).toEqual(["asks-long", "works", "works"]);
   expect(next("works", all.slice(0, 2))).toBeNull();
+});
+
+test("the chats of a folder are those in it and below it", () => {
+  const at = (cwd: string) => inFolder({ cwd } as Chat, "/work/shop");
+  expect([at("/work/shop"), at("/work/shop/app"), at("/work/shop/.claude/worktrees/x"), at("/work"), at("/work/shop-old")]).toEqual([true, true, true, false, false]);
+  expect(inFolder({ cwd: "/etc" } as Chat, "/")).toBe(true);
+  // A worktree that Claude Code made belongs to the folder it was made in.
+  expect([folderOf("/work/shop/.claude/worktrees/fix/app"), folderOf("/work/shop"), folderOf("/")]).toEqual(["/work/shop", "/work/shop", "/"]);
 });

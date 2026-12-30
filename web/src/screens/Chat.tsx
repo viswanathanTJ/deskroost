@@ -1465,7 +1465,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
         </div>
       )}
       </div>
-      {picking && <ChatPicker here={id} onClose={() => setPicking(false)} />}
+      {picking && <ChatPicker here={id} cwd={cwd} onClose={() => setPicking(false)} />}
       <div className="ttools">
         <button className="btn ghost" title="Add a picture. You can also paste or drop one" aria-label="Add a picture" onClick={() => pick.current?.click()}>
           <Icon name="image" />

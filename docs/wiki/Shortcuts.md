@@ -25,7 +25,7 @@
 | `↓` in an empty message box | To the agents and background tasks in the side bar. `↑` `↓` choose, `Enter` opens, `x` stops an agent, `Esc` goes back to the message box |
 | `←` `→` on the edge of that bar | Makes it wider or narrower. A mouse can drag it, and a double click brings back the usual width |
 | `↑` in an empty message box | What you wrote before. `↓` goes back |
-| `←` in an empty message box | To another chat: `↑` `↓` choose, `Enter` or `→` opens, `←` goes back |
+| `←` in an empty message box, or in Claude's empty input line in a terminal | To another chat of this folder: `↑` `↓` choose, `Enter` or `→` opens, `←` shows all folders, `Esc` goes back |
 | `Esc` in the message box | To the messages: arrows, `PageUp`, `PageDown`, `Home` and `End` scroll. Typing goes back to the box |
 | `PageUp`, `PageDown`, `Shift+↑`, `Shift+↓` in the message box | Scroll the messages while writing |
 | `Alt+N` | On the Chats screen: new chat: choose a recent folder, type a path, or find an earlier chat by its name |
