@@ -72,7 +72,7 @@ export function TopBar({ open }: { open(m: Menu): void }) {
       {phone ? (
         <>
           <div className="ptitle ell">
-            {link !== "online" ? (
+            {link === "offline" ? (
               <span className="c-amber" role="status">
                 Reconnecting…
               </span>
@@ -205,7 +205,7 @@ export function StatusBar() {
   const asleep = chats?.filter(isAsleep).length ?? 0;
   return (
     <footer id="status">
-      {link !== "online" ? (
+      {link === "offline" ? (
         <span className="c-amber" role="status">
           Connection to the hub lost, trying again…
         </span>

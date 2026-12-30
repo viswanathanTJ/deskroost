@@ -1,4 +1,7 @@
 // One WebSocket to the hub: requests, events and terminal streams, all restored after a break.
+//
+// A phone ends every connection of an app that is not in view for some seconds, so coming back always begins with a
+// break. It is over in a moment, and until then the page stays as it was: what it asks for waits.
 
 import { BROWSER, canUnpack, Unpacker } from "./unpack";
 import {
@@ -20,6 +23,7 @@ import {
   type ViewerToHub,
 } from "./proto";
 
+/** `connecting`: a break that is too short to tell anybody. `offline`: it takes longer. */
 export type LinkState = "connecting" | "online" | "offline";
 
 export interface HubEvents {
@@ -56,9 +60,15 @@ export class RequestFailed extends Error {
 }
 
 interface Waiting {
+  pc: PcId;
+  req: AgentReq;
   resolve(data: unknown): void;
   reject(e: RequestFailed): void;
   timer: number;
+  /** Sent over the present connection. */
+  sent: boolean;
+  /** Was asked again after a break. Once is enough: its answer may be what breaks the connection. */
+  again: boolean;
 }
 interface Stream {
   pc: PcId;
@@ -72,11 +82,44 @@ const ANSWER_WITHIN = 20_000;
 /** The browser hides WebSocket pings, so the page asks something cheap to notice a dead link. */
 const ALIVE_EVERY = 10_000;
 const ALIVE_WITHIN = 8_000;
+/** The same after some time away, when the connection is probably gone. */
+const BACK_WITHIN = 1_500;
+const AWAY = 5_000;
+/** A break is told after this time. */
+const QUIET = 3_000;
+/** The browser would wait minutes for an attempt that began in a network that is gone. */
+const CONNECT_WITHIN = 10_000;
+/** A connection that ends sooner may end the same way again. */
+const LASTS = 5_000;
 const PASTE_PART = 32 * 1024;
 const REOPEN_AFTER = 1_000;
 const LOGGED_OUT = 4005;
 /** No PC has this id, so the hub answers by itself. A PC that hangs must not look like a dead hub. */
 const NOBODY = "-";
+
+/** Requests that change nothing, so they may be sent twice. */
+const READS: { [op in AgentReq["op"]]?: readonly string[] } = {
+  tmux: [],
+  chats: [],
+  limits: [],
+  sample: [],
+  processes: [],
+  usage: [],
+  history: [],
+  processes_at: [],
+  talk: ["page", "more", "commands", "folders", "earlier", "typed"],
+  git: ["state", "diff"],
+  files: ["state", "places", "list", "more", "found"],
+  space: ["state", "folder", "plan"],
+  power: ["state"],
+  sleep: ["rules", "drafts"],
+};
+const reads = (req: AgentReq) => {
+  const parts = READS[req.op];
+  return !!parts && (!("do" in req) || parts.includes(req.do));
+};
+/** These answer what stands on the screen now. A moment later that may be something else. */
+const isForNow = (req: AgentReq) => req.op === "talk" && (req.do === "press" || req.do === "agent");
 
 export class Hub {
   private socket: WebSocket | null = null;
@@ -89,6 +132,16 @@ export class Hub {
   private readonly streams = new Map<number, Stream>();
   private retry = 0;
   private alive = 0;
+  /** When the present attempt or connection began. */
+  private began = 0;
+  private giveUp = 0;
+  /** The present break is not told yet. */
+  private quiet = true;
+  private patience = 0;
+  /** Back after some time away, and the old connection has not answered yet. */
+  private doubt = false;
+  private left = Date.now();
+  private readonly ready = new Set<() => void>();
 
   constructor(
     private readonly events: HubEvents,
@@ -96,13 +149,16 @@ export class Hub {
   ) {
     addEventListener("online", this.now);
     document.addEventListener("visibilitychange", this.now);
+    document.addEventListener("resume", this.now);
   }
 
   /** Only after a login. Does nothing when it already runs. */
   start() {
     this.stopped = false;
     clearTimeout(this.retry);
-    if (!this.socket) this.connect();
+    if (this.socket) return;
+    this.hush();
+    this.connect();
   }
 
   stop() {
@@ -118,18 +174,41 @@ export class Hub {
 
   request<R extends AgentReq>(pc: PcId, req: R, within = ANSWER_WITHIN): Promise<ReplyTo<R>> {
     return new Promise((resolve, reject) => {
-      if (!this.open) {
+      const now = this.open && (!this.doubt || pc === NOBODY || isForNow(req));
+      const waits = !this.stopped && (this.open || this.quiet) && !isForNow(req);
+      if (!now && !waits) {
         reject(new RequestFailed({ code: "offline" }));
         return;
       }
       const id = this.next++;
-      const timer = window.setTimeout(() => {
-        this.waiting.delete(id);
-        reject(new RequestFailed({ code: "unavailable", message: "no answer in time" }));
-      }, within);
-      this.waiting.set(id, { resolve: (d) => resolve(d as ReplyTo<R>), reject, timer });
-      this.send({ type: "request", id, pc, req });
+      const w: Waiting = { pc, req, resolve: (d) => resolve(d as ReplyTo<R>), reject, timer: 0, sent: false, again: false };
+      this.time(id, w, within);
+      this.waiting.set(id, w);
+      if (now) this.ask(id, w);
     });
+  }
+
+  /** Settles when the page is connected, however long that takes. */
+  online(): Promise<void> {
+    return this.open ? Promise.resolve() : new Promise((r) => this.ready.add(r));
+  }
+
+  private time(id: number, w: Waiting, within: number) {
+    const due = Date.now() + within;
+    w.timer = window.setTimeout(() => {
+      // The page slept meanwhile, so no answer could come.
+      if (Date.now() > due + 2_000) return this.time(id, w, within);
+      this.waiting.delete(id);
+      w.reject(new RequestFailed(this.open ? { code: "unavailable", message: "no answer in time" } : { code: "offline" }));
+    }, within);
+  }
+
+  private ask(id: number, w: Waiting) {
+    w.sent = true;
+    this.send({ type: "request", id, pc: w.pc, req: w.req });
+  }
+  private askAll() {
+    for (const [id, w] of this.waiting) if (!w.sent) this.ask(id, w);
   }
 
   openPane(pc: PcId, pane: PaneId, handler: PaneHandler): PaneLink {
@@ -173,44 +252,93 @@ export class Hub {
     };
   }
 
-  private readonly now = () => {
-    if (document.visibilityState === "visible" && !this.socket && !this.stopped) {
-      clearTimeout(this.retry);
-      this.connect();
-    } else if (document.visibilityState === "visible") {
-      void this.checkAlive();
+  /** The page is in view again, or the browser has a network again. Several signs may come for one return. */
+  private readonly now = (e: Event) => {
+    if (document.visibilityState !== "visible") {
+      if (e.type === "visibilitychange") this.left = Date.now();
+      return;
     }
+    if (this.stopped) return;
+    if (this.open) {
+      void this.checkAlive(Date.now() - this.left > AWAY ? BACK_WITHIN : ALIVE_WITHIN);
+      this.left = Date.now();
+      return;
+    }
+    this.hush();
+    const { socket } = this;
+    // One that began before is probably stuck in a network that is gone.
+    if (socket && Date.now() - this.began < 1_000) return;
+    this.tries = 0;
+    clearTimeout(this.retry);
+    clearTimeout(this.giveUp);
+    this.socket = null;
+    socket?.close();
+    this.connect();
   };
+
+  /** From now on a break is kept quiet for a moment. */
+  private hush() {
+    this.quiet = true;
+    clearTimeout(this.patience);
+    this.patience = window.setTimeout(this.tell, QUIET);
+    this.events.link("connecting");
+  }
+  private readonly tell = () => {
+    // Nobody sees it. Coming back begins anew.
+    if (document.visibilityState !== "visible") return;
+    this.quiet = false;
+    this.events.link("offline");
+    this.drop(() => true);
+  };
+  /** These get no answer any more. */
+  private drop(which: (w: Waiting) => boolean) {
+    for (const [id, w] of this.waiting) {
+      if (!which(w)) continue;
+      clearTimeout(w.timer);
+      this.waiting.delete(id);
+      w.reject(new RequestFailed({ code: "offline" }));
+    }
+  }
 
   private send(message: ViewerToHub) {
     if (this.open) this.socket?.send(JSON.stringify(message));
   }
 
   private connect() {
-    this.events.link("connecting");
     const socket = canUnpack() ? new WebSocket(this.url, BROWSER) : new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
+    this.began = Date.now();
+    const end = () => {
+      socket.close();
+      this.lost(socket, 1006);
+    };
+    this.giveUp = window.setTimeout(end, CONNECT_WITHIN);
     const text = (data: string) => this.message(JSON.parse(data) as HubToViewer);
     let packed: Unpacker | null = null;
     socket.onopen = () => {
+      if (this.socket !== socket) return;
+      clearTimeout(this.giveUp);
+      clearTimeout(this.patience);
       if (socket.protocol === BROWSER) {
         packed = new Unpacker(
           (data) => this.socket === socket && (typeof data === "string" ? text(data) : this.frame(data)),
-          () => {
-            socket.close();
-            this.lost(socket, 1006);
-          },
+          end,
         );
       }
       this.open = true;
-      this.tries = 0;
+      this.quiet = false;
+      this.began = Date.now();
       this.events.link("online");
       this.send({ type: "watch", pc: this.watched });
       for (const n of [...this.streams.keys()]) this.reopen(n);
+      this.askAll();
+      for (const r of this.ready) r();
+      this.ready.clear();
       this.alive = window.setInterval(() => void this.checkAlive(), ALIVE_EVERY);
     };
     socket.onmessage = (m: MessageEvent<string | ArrayBuffer>) => {
+      if (this.socket !== socket) return;
       if (typeof m.data === "string") text(m.data);
       else if (packed) packed.add(m.data);
       else this.frame(m.data);
@@ -222,27 +350,35 @@ export class Hub {
   private lost(socket: WebSocket, code: number) {
     if (this.socket !== socket) return;
     const never = !this.open;
+    const over = this.stopped || code === LOGGED_OUT;
     this.socket = null;
     this.open = false;
+    this.doubt = false;
+    clearTimeout(this.giveUp);
     clearInterval(this.alive);
-    for (const [id, w] of this.waiting) {
-      clearTimeout(w.timer);
-      this.waiting.delete(id);
-      w.reject(new RequestFailed({ code: "offline" }));
+    if (!never && Date.now() - this.began > LASTS) this.tries = 0;
+    if (!never && !over) this.hush();
+    // What only reads is asked again. The rest may have been done already, and nobody knows.
+    this.drop((w) => over || (w.sent && (w.again || !reads(w.req))));
+    for (const w of this.waiting.values()) {
+      w.again ||= w.sent;
+      w.sent = false;
     }
     for (const s of this.streams.values()) {
       clearTimeout(s.retry);
       s.handler.live(false);
     }
-    this.events.link("offline");
-    if (this.stopped) return;
-    if (code === LOGGED_OUT) {
-      this.events.loggedOut();
+    if (over) {
+      clearTimeout(this.patience);
+      this.events.link("offline");
+      if (!this.stopped) this.events.loggedOut();
       return;
     }
     // A refused upgrade looks like any other failure, so ask whether the login still holds.
     if (never) void this.checkLogin();
-    const wait = Math.min(10_000, 400 * 2 ** this.tries++) * (0.7 + Math.random() * 0.6);
+    // The first time at once: most breaks are over by then.
+    const wait = this.tries ? Math.min(10_000, 400 * 2 ** (this.tries - 1)) * (0.7 + Math.random() * 0.6) : 0;
+    this.tries++;
     this.retry = window.setTimeout(() => this.connect(), wait);
   }
 
@@ -254,17 +390,24 @@ export class Hub {
     }
   }
 
-  private async checkAlive() {
+  private async checkAlive(within = ALIVE_WITHIN) {
     const socket = this.socket;
     if (!socket || !this.open) return;
+    if (within < ALIVE_WITHIN) this.doubt = true;
     try {
-      await this.request(NOBODY, { op: "tmux" }, ALIVE_WITHIN);
+      await this.request(NOBODY, { op: "tmux" }, within);
     } catch (e) {
+      if (this.socket !== socket) return;
       // The expected answer is "not found".
-      if (e instanceof RequestFailed && e.message === "no answer in time" && this.socket === socket) {
+      if (e instanceof RequestFailed && e.message === "no answer in time") {
         socket.close();
         this.lost(socket, 1006);
+        return;
       }
+    }
+    if (this.doubt) {
+      this.doubt = false;
+      this.askAll();
     }
   }
 

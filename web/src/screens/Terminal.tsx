@@ -116,7 +116,7 @@ export function Terminal() {
       {w && pc ? (
         <Panes key={`${pc.id} ${w.id}`} pc={pc.id} w={w} chats={chats} />
       ) : (
-        pc?.online && tmux ? <StartTerminal /> : <div className="empty grow">{!pc ? "No PC yet. Add one in Settings." : "Loading…"}</div>
+        pc?.online && tmux ? <StartTerminal /> : <div className="empty grow">{!pc && link === "online" ? "No PC yet. Add one in Settings." : "Loading…"}</div>
       )}
       {pc && !pc.online && link === "online" && (
         <div className="offline" role="alert">

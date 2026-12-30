@@ -121,7 +121,9 @@ function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: num
           }
           const after = now.current.next;
           if (!after) continue;
-          const r = await hub.request(pc, { op: "talk", do: "more", chat: id, after, at, seen: mark.current });
+          // The answer comes when there is something new. Waiting for it is not trouble any more.
+          const waits = window.setTimeout(() => on && setTrouble((t) => (t === "offline" ? "" : t)), 1000);
+          const r = await hub.request(pc, { op: "talk", do: "more", chat: id, after, at, seen: mark.current }).finally(() => clearTimeout(waits));
           if (!on || r.is !== "more") return;
           setTrouble("");
           const { items, next, screen } = r.data;
@@ -141,6 +143,11 @@ function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: num
           else if (change.next) now.current = { ...now.current, next };
         } catch (e) {
           if (!on) return;
+          if (getState().link !== "online") {
+            // The top of the page says so. This is about the chat only.
+            await hub.online();
+            continue;
+          }
           setTrouble(e instanceof Error ? e.message : "no answer");
           await pause(1500);
         }
@@ -815,7 +822,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
             {inAgent && <span className="mut"> › {inAgent.what || inAgent.name}</span>}
           </h1>
           <small className="ell mut">
-            {phone && (link === "online" ? `${p.name} · ` : <span className="c-amber">Reconnecting… </span>)}
+            {phone && (link !== "offline" ? `${p.name} · ` : <span className="c-amber">Reconnecting… </span>)}
             {known ? shortPath(known.cwd) : "Not running"}
             {status?.branch && ` · ${status.branch}`}
             {!!status && status.added + status.removed > 0 && (
