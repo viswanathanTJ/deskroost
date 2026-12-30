@@ -119,7 +119,7 @@ const reads = (req: AgentReq) => {
   return !!parts && (!("do" in req) || parts.includes(req.do));
 };
 /** These answer what stands on the screen now. A moment later that may be something else. */
-const isForNow = (req: AgentReq) => req.op === "talk" && (req.do === "press" || req.do === "agent");
+const isForNow = (req: AgentReq) => req.op === "talk" && (req.do === "press" || req.do === "agent" || req.do === "take_back");
 
 export class Hub {
   private socket: WebSocket | null = null;

@@ -64,7 +64,7 @@ html.phone .tpics button{width:32px;height:32px;top:-10px;right:-10px} .tbox.ove
 .tbullet.spin{width:12px;height:12px;margin:calc(.8em - 6px) 0 0;background:none;border:2px solid color-mix(in srgb,var(--red) 30%,transparent);border-top-color:var(--red);animation:tspin .9s linear infinite} @keyframes tspin{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.tbullet{animation:none!important}}
 .tme{display:grid;grid-template-columns:20px minmax(0,1fr) auto;background:var(--s2);border-radius:var(--r);padding:8px 12px;margin:0 -12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--fg)} html.phone .tme{margin:0 -8px;padding:8px}
-.tprompt{color:var(--blue);font-weight:700} .tme.waits{background:none;box-shadow:inset 0 0 0 1px var(--bd2);color:var(--fg2)}
+.tprompt{color:var(--blue);font-weight:700} .tme.waits{background:none;box-shadow:inset 0 0 0 1px var(--bd2);color:var(--fg2)} .tme.going{opacity:.5} .twaiting{display:flex;align-items:start;gap:4px;margin-left:12px} .twaiting .btn{position:relative;width:24px;height:24px;min-width:0;min-height:0;padding:0} .twaiting .btn::after{content:"";position:absolute;inset:-8px} .twaiting .ic{width:14px;height:14px}
 .tacts{position:absolute;right:0;top:-4px;display:flex;align-items:center;gap:8px;height:28px;padding:0 4px 0 8px;border-radius:var(--r);background:var(--s2);color:var(--mut);font-size:var(--fs2);opacity:0;transition:opacity var(--t1)} .mine .tacts{right:-8px;top:5px}
 .tturn:hover .tacts,.tturn:focus-within .tacts{opacity:1}
 /* Shown by a tap on the message. Out of sight it takes neither room nor taps. */

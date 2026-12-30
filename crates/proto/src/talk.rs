@@ -49,6 +49,17 @@ pub enum Req {
         #[serde(default)]
         pictures: Vec<String>,
     },
+    /// Takes back what waits until Claude has time for it. Claude Code gives back all of it at once, so
+    /// what should stay is sent again. Only for a PC that tells [`Screen::waits`]: an older one leaves
+    /// the hub on a request it does not know.
+    TakeBack {
+        chat: ChatId,
+        at: Seat,
+        /// Only this one, as in [`Screen::waits`].
+        only: Option<String>,
+        /// How to send those with pictures again, as Claude Code does not tell which ones they had.
+        sent: Vec<Sent>,
+    },
     /// The folder to upload pictures for a message to.
     Pictures,
     Press {
@@ -78,6 +89,15 @@ pub enum Req {
     },
 }
 
+/// A message that waits, and what was typed for it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sent {
+    /// As in [`Screen::waits`].
+    pub waits: String,
+    pub text: String,
+    pub pictures: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", content = "data", rename_all = "snake_case")]
 pub enum Reply {
@@ -87,6 +107,8 @@ pub enum Reply {
     Folders(Vec<Recent>),
     Earlier(Vec<Earlier>),
     Typed(Vec<String>),
+    /// What does not wait any more. Without the one that was asked for, Claude had already read it.
+    Taken(Vec<String>),
     Pictures(String),
     Done,
 }
@@ -236,6 +258,10 @@ pub struct Screen {
     /// This PC knows [`Req::StopTask`].
     #[serde(default)]
     pub stops: bool,
+    /// What the user wrote and Claude has not read yet, the oldest first. `None`: nobody knows. A PC that
+    /// tells also knows [`Req::TakeBack`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -252,12 +278,24 @@ pub struct Task {
 impl Screen {
     pub fn add_tasks(&mut self, tasks: Vec<Task>) {
         if !tasks.is_empty() {
-            let mut h = DefaultHasher::new();
-            tasks.hash(&mut h);
-            // As large as `mark` may be.
-            self.mark ^= h.finish() >> 11;
+            self.mix(&tasks);
         }
         self.tasks = tasks;
+    }
+
+    pub fn add_waits(&mut self, waits: Option<Vec<String>>) {
+        if let Some(some) = waits.as_ref().filter(|w| !w.is_empty()) {
+            // Else these and the same tasks would cancel each other out.
+            self.mix(&("waits", some));
+        }
+        self.waits = waits;
+    }
+
+    fn mix(&mut self, more: &impl Hash) {
+        let mut h = DefaultHasher::new();
+        more.hash(&mut h);
+        // As large as `mark` may be.
+        self.mark ^= h.finish() >> 11;
     }
 }
 

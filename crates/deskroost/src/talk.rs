@@ -12,7 +12,7 @@ use deskroost_claude::talk::{
     task_view, typed,
 };
 use deskroost_claude::{ClaudeMonitor, in_front};
-use deskroost_proto::talk::{AgentAct, Key, More, Page, Place, Reply, Req, Seat};
+use deskroost_proto::talk::{AgentAct, Key, More, Page, Place, Reply, Req, Seat, Sent};
 use deskroost_proto::{ApiError, Chat, ChatId, PaneId, PaneInput, ProfileId};
 use deskroost_tmux::TmuxServer;
 use futures_util::future::join_all;
@@ -122,17 +122,17 @@ pub async fn answer(
             line_of(tmux, &at.pane).await?;
             // Letters would be keys of the list, and `x` stops an agent.
             leave_list(tmux, &at).await?;
-            let paste = |text: String| PaneInput::Paste {
-                data: text.into(),
-                last: true,
-            };
-            let mut inputs: Vec<_> = pictures.into_iter().map(|p| (paste(p), true)).collect();
-            if !text.trim().is_empty() {
-                inputs.push((paste(text), false));
-            }
-            let enter = PaneInput::Bytes(Bytes::from_static(b"\r"));
-            inputs.push((enter, false));
-            send(tmux, &at.pane, inputs).await
+            send(tmux, &at.pane, message(text, pictures)).await
+        }
+        Req::TakeBack {
+            chat,
+            at,
+            only,
+            sent,
+        } => {
+            let turn = turn(&at.pane);
+            let _turn = turn.lock().await;
+            take_back(tmux, claude, &chat, &at, only, sent).await
         }
         Req::Press { at, key } => {
             here(tmux, claude, &at).await?;
@@ -209,6 +209,20 @@ pub async fn count_running(tmux: &TmuxServer, claude: &Arc<ClaudeMonitor>, chats
     }
 }
 
+/// Pictures come before the text.
+fn message(text: String, pictures: Vec<String>) -> Vec<(PaneInput, bool)> {
+    let paste = |text: String| PaneInput::Paste {
+        data: text.into(),
+        last: true,
+    };
+    let mut inputs: Vec<_> = pictures.into_iter().map(|p| (paste(p), true)).collect();
+    if !text.trim().is_empty() {
+        inputs.push((paste(text), false));
+    }
+    inputs.push((typed_key(b"\r"), false));
+    inputs
+}
+
 /// Claude's input line, and an error while a question stands there. A screen that is just drawn anew has
 /// none for a moment, so it looks more than once. `None`: nothing at all is shown.
 async fn line_of(tmux: &TmuxServer, pane: &PaneId) -> Result<Option<InputLine>, ApiError> {
@@ -226,6 +240,117 @@ async fn line_of(tmux: &TmuxServer, pane: &PaneId) -> Result<Option<InputLine>, 
         return Err(ApiError::Unavailable(why.into()));
     }
     Ok(line)
+}
+
+/// How long Claude Code may take to give back what waits, and to write that down.
+const BACK_WITHIN: Duration = Duration::from_secs(2);
+/// Some of what waits, such as a command, comes back by itself.
+const MOST_BACK: usize = 12;
+
+/// Up in its empty input line is how Claude Code gives back what waits. There it would only be in the way
+/// of the next message, so the line is emptied again.
+async fn take_back(
+    tmux: &TmuxServer,
+    claude: &Arc<ClaudeMonitor>,
+    chat: &ChatId,
+    at: &Seat,
+    only: Option<String>,
+    sent: Vec<Sent>,
+) -> Result<Reply, ApiError> {
+    let queue = async || -> Result<(Vec<String>, Vec<String>), ApiError> {
+        let (claude, chat, pid) = (claude.clone(), chat.clone(), at.pid);
+        blocking(move || Ok(claude.waiting(&chat, pid).unwrap_or_default())).await
+    };
+    here(tmux, claude, at).await?;
+    let (waits, taken) = queue().await?;
+    let before = taken.len();
+    if only
+        .as_ref()
+        .map_or(waits.is_empty(), |o| !waits.contains(o))
+    {
+        return Ok(Reply::Taken(Vec::new()));
+    }
+    let mut again = Vec::new();
+    if let Some(only) = &only {
+        let mut others = waits.clone();
+        if let Some(at) = others.iter().position(|w| w == only) {
+            others.remove(at);
+        }
+        let known = |w: &String| sent.iter().any(|s| s.waits == *w && !s.pictures.is_empty());
+        if others.iter().any(|w| w.contains(PICTURE) && !known(w)) {
+            let why = "another message that waits has a picture, which would be lost. Take back all of them with ↑";
+            return Err(ApiError::Unavailable(why.into()));
+        }
+        for s in sent {
+            let pictures = blocking(move || own_pictures(s.pictures)).await?;
+            again.push((s.waits, s.text, pictures));
+        }
+    }
+    leave_chats(tmux, at).await?;
+    leave_list(tmux, at).await?;
+    let written =
+        async || Ok::<_, ApiError>(line_of(tmux, &at.pane).await?.is_some_and(|l| l.written));
+    if written().await? {
+        let why = "something is written in Claude's own input line. Send or delete it in the terminal first";
+        return Err(ApiError::Unavailable(why.into()));
+    }
+    let mut back = Vec::new();
+    for _ in 0..MOST_BACK {
+        send(tmux, &at.pane, vec![(typed_key(b"\x1b[A"), false)]).await?;
+        let end = Instant::now() + BACK_WITHIN;
+        let on = loop {
+            let (waits, taken) = queue().await?;
+            let came = taken.len() > before + back.len();
+            // When Claude has just read them, Up brings back an earlier message. That is deleted as well.
+            if waits.is_empty() || came || Instant::now() > end {
+                back = taken.into_iter().skip(before).collect();
+                break came && !waits.is_empty();
+            }
+            sleep(LOOK).await;
+        };
+        let end = Instant::now() + BACK_WITHIN;
+        // It is drawn a moment after it was written down.
+        sleep(DRAWN).await;
+        while written().await? {
+            if Instant::now() > end {
+                let why = "what waited is now in Claude's own input line. It can only be deleted in the terminal";
+                return Err(ApiError::Unavailable(why.into()));
+            }
+            // Each deletes what is before the cursor in its line, or the end of the line above.
+            let keys = PaneInput::Bytes(Bytes::from_static(&[0x15; 16]));
+            send(tmux, &at.pane, vec![(keys, false)]).await?;
+        }
+        if !on {
+            break;
+        }
+    }
+    let Some(only) = only else {
+        return Ok(Reply::Taken(back));
+    };
+    let mut gone = Vec::new();
+    if let Some(at) = back.iter().position(|b| *b == only) {
+        gone.push(back.remove(at));
+    }
+    // Commands come back after all else, but go out in the order in which they waited.
+    back.sort_by_key(|b| waits.iter().position(|w| w == b).unwrap_or(usize::MAX));
+    let mut rest = back.into_iter();
+    while let Some(waits) = rest.next() {
+        let known = again.iter().position(|(w, ..)| *w == waits);
+        let (text, pictures) = known.map_or_else(
+            || (waits.clone(), Vec::new()),
+            |at| {
+                let (_, text, pictures) = again.remove(at);
+                (text, pictures)
+            },
+        );
+        if send(tmux, &at.pane, message(text, pictures)).await.is_err() {
+            // The page has them, so nothing is lost.
+            gone.push(waits);
+            gone.extend(rest);
+            break;
+        }
+    }
+    Ok(Reply::Taken(gone))
 }
 
 /// How long Claude Code may take to open its list, or to stop a command.
@@ -469,6 +594,7 @@ async fn follow(
                 let mut shown = screen(&text, claude.status(pid));
                 shown.viewing = claude.viewing(&chat, &shown.foot, &text);
                 shown.add_tasks(claude.tasks(&chat, pid));
+                shown.add_waits(claude.waiting(&chat, pid).map(|(waits, _)| waits));
                 Ok(shown)
             });
             now = Some(Box::new(shown.await?)).filter(|s| Some(s.mark) != seen);

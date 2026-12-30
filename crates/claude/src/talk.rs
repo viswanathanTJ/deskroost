@@ -711,6 +711,22 @@ fn said(text: &str, pictures: u32, origin: Option<&str>) -> Option<What> {
     user(text.to_owned())
 }
 
+/// What the user wrote, of an entry that waits. `None` for what other programs and agents put there.
+pub(crate) fn waiting_text(content: &str) -> Option<String> {
+    let tag = content.trim_start().strip_prefix('<').unwrap_or_default();
+    let tag = tag.split([' ', '>', '\n']).next().unwrap_or_default();
+    if ["-message", "-notification"]
+        .iter()
+        .any(|e| tag.ends_with(e))
+    {
+        return None;
+    }
+    match said(content, 0, None)? {
+        What::User { text, .. } => Some(text).filter(|t| !t.is_empty()),
+        _ => None,
+    }
+}
+
 /// The start and the end, where the important things are.
 fn cut(text: &str) -> String {
     let count = text.chars().count();

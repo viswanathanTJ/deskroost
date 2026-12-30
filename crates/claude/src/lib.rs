@@ -6,6 +6,7 @@
 
 pub mod launch;
 mod proc;
+mod queue;
 pub mod report;
 mod session;
 mod store;
@@ -58,6 +59,9 @@ pub enum Change {
     Usage,
 }
 
+/// Chats that ended are only let go of when there are more than this many.
+const MOST_QUEUES: usize = 50;
+
 /// Dropping it stops the background work.
 pub struct ClaudeMonitor {
     inner: Arc<Inner>,
@@ -96,6 +100,8 @@ struct Inner {
     /// When each `.claude.json` that was read had changed. It is large and changes often.
     settings_seen: Mutex<HashMap<PathBuf, SystemTime>>,
     tasks_seen: Mutex<tasks::Seen>,
+    /// What waits in chats that somebody looks at, by the Claude Code that runs them.
+    queues: Mutex<HashMap<(u32, PathBuf), queue::Queue>>,
     /// The last prompt of chats that Claude Code itself does not tell it of, and how far each was read.
     prompts_seen: Mutex<HashMap<ChatId, (Option<Millis>, u64)>>,
 }
@@ -120,6 +126,7 @@ impl ClaudeMonitor {
             last_pass: Mutex::new(None),
             settings_seen: Mutex::default(),
             tasks_seen: Mutex::default(),
+            queues: Mutex::default(),
             prompts_seen: Mutex::default(),
         });
         // Profiles of running chats must be known before the first usage pass.
@@ -317,6 +324,23 @@ impl ClaudeMonitor {
         let seen = self.inner.tasks_seen.lock();
         seen.unwrap_or_else(PoisonError::into_inner)
             .tasks(pid, &file)
+    }
+
+    /// What the user wrote in this chat and Claude has not read yet, the oldest first. Then all that was
+    /// taken back since the Claude Code `pid` runs. `None` for an agent, which has no such list.
+    pub fn waiting(&self, chat: &ChatId, pid: u32) -> Option<(Vec<String>, Vec<String>)> {
+        if main_chat(chat) != *chat {
+            return None;
+        }
+        let file = self.chat_file(chat)?;
+        let since = tasks::started(pid)?;
+        let mut all = lock(&self.inner.queues);
+        if all.len() > MOST_QUEUES {
+            all.retain(|(pid, _), _| Path::new(&format!("/proc/{pid}")).exists());
+        }
+        let queue = all.entry((pid, file.clone())).or_default();
+        queue.read(&file, since).ok()?;
+        Some((queue.waits(), queue.taken().to_vec()))
     }
 
     fn running(&self, chat: &ChatId) -> Option<Chat> {

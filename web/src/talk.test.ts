@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { answers, arrived, commandAt, diffOf, type Item, matching, plain, rowsOf, withCommand, withSlash, workText } from "./talk";
+import { answers, arrived, commandAt, diffOf, type Item, matching, plain, rowsOf, waiting, withCommand, withSlash, workText } from "./talk";
 
 const items: Item[] = [
   { id: "1", at: 1, kind: "user", text: "go", pictures: 0 },
@@ -71,4 +71,17 @@ test("what was written stays around a command", () => {
   expect(withSlash("my words", 8)).toEqual({ text: "my words /", at: 10 });
   expect(withSlash("my words", 3)).toEqual({ text: "my / words", at: 4 });
   expect(withSlash("my /re", 6)).toEqual({ text: "my /re", at: 6 });
+});
+
+test("what waits is what the PC tells and what is on its way there", () => {
+  const sent = [{ text: "look at this" }, { text: "and this" }];
+  expect(waiting(sent, ["from the phone", "[Image #1] look at this"])).toEqual([
+    { text: "from the phone", waits: "from the phone", mine: null },
+    { text: "look at this", waits: "[Image #1] look at this", mine: sent[0] },
+    { text: "and this", waits: null, mine: sent[1] },
+  ]);
+  // The same words twice are two messages.
+  expect(waiting([{ text: "go on" }], ["go on", "go on"]).map((w) => !!w.mine)).toEqual([true, false]);
+  // An older PC.
+  expect(waiting(sent)).toHaveLength(2);
 });

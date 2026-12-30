@@ -76,6 +76,10 @@ you choose is put at the cursor, and the rest of the message stays. The **/** bu
 folders. On a phone both are buttons in the empty box. In a terminal `←` does the same in Claude's empty input line. Claude Code's own list,
 which always has the chats of all folders, is the last entry there.
 
+**What you write while Claude works waits** until Claude has time for it, and is shown as **waits** below the messages, also when you wrote it
+on another device or in the terminal. `×` cancels one message. `↑` in the empty message box takes back all of them, to change them or to send
+nothing. What Claude has read already cannot be taken back. A PC with an older DeskRoost has to be updated first.
+
 **Branches and forks** are listed by themselves:
 
 - After `/branch` you go on in the copy. The chat it was made of is not lost: it gets a tab of its own, where it sleeps until you write to it.

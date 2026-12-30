@@ -1,7 +1,7 @@
 # Stands in for an AI chat. All text is made up. chat.sh NAME running|waiting|idle [MINUTES]
-# Like Claude Code it can be closed, opened again with --resume demo-NAME, written to while it is idle, and branched with
-# /branch [NAME].
-name= state= part= mode=auto resumed= since= branched=
+# Like Claude Code it can be closed, opened again with --resume demo-NAME, written to, and branched with /branch [NAME].
+# What is written while it works waits, and the up arrow takes it back.
+name= state= part= mode=auto resumed= since= branched= typed= over= queue=()
 while [ $# -gt 0 ]; do
   case $1 in
   --resume) name=${2#demo-} state=idle resumed=1; shift;;
@@ -26,14 +26,18 @@ branch() { # NAME
 }
 # Its helper, as every real one has some. It ends with this program.
 sleep infinity & helper=$!
-bye() { kill $helper; printf '\e[2J\e[H\e[?25hResume this session with:\nclaude --resume demo-%s\n' "$name"; exit; }
+bye() { kill $helper; stty sane; printf '\e[2J\e[H\e[?25hResume this session with:\nclaude --resume demo-%s\n' "$name"; exit; }
 trap bye TERM INT
 [ -n "$resumed" ] && { printf '\e[2J\e[HOpening the chat…\n'; sleep 2; }
 write() { # user|assistant TEXT
-  local last text; mkdir -p "${log%/*}"; last=$(tail -1 "$log" 2>/dev/null | grep -oE '"uuid": ?"[^"]*"' | tail -1 | cut -d'"' -f4)
+  local last text; mkdir -p "${log%/*}"; last=$(tail -40 "$log" 2>/dev/null | grep -oE '"uuid": ?"[^"]*"' | tail -1 | cut -d'"' -f4)
   text=${2//\\/\\\\} text=${text//\"/\\\"}
   printf '{"type":"%s","uuid":"%s","parentUuid":%s,"timestamp":"%s","message":{"role":"%s","content":[{"type":"text","text":"%s"}]}}\n' "$1" "$1-$(date +%s%N)" "$([ -n "$last" ] && echo "\"$last\"" || echo null)" "$(date -u +%FT%TZ)" "$1" "$text" >> "$log"
   [ "$1" = assistant ] || printf '{"display":"%s","pastedContents":{},"timestamp":%s,"project":"%s","sessionId":"demo-%s"}\n' "$text" "$(date +%s%3N)" "$PWD" "$name" >> ~/.claude/history.jsonl
+}
+waits() { # enqueue|dequeue|popAll [TEXT]
+  local text=${2//\\/\\\\}; mkdir -p "${log%/*}"
+  printf '{"type":"queue-operation","operation":"%s","timestamp":"%s","sessionId":"demo-%s"%s}\n' "$1" "$(date -u +%FT%T.%3NZ)" "$name" "${2:+,\"content\":\"${text//\"/\\\"}\"}" >> "$log"
 }
 report
 mb=$((RANDOM % 110 + 120)); hold() { printf -v held '%*s' $((mb * 1000000)) ''; }; hold
@@ -58,21 +62,44 @@ draw() {
   esac
 }
 bar() { local w=${size#* }; printf '%s' "$d"; printf '─%.0s' $(seq "$w"); printf '%s\n' "$o"; }
-foot() { [ "$state" = waiting ] || { bar; printf '%s>%s \e[7m \e[0m\n' "$d" "$o"; bar; }; printf '  %s%s%s\n' "$d" "$name" "$o"; case $mode in plan) printf '  ⏸ plan mode on (shift+tab to cycle)\n';; *) printf '  ⏵⏵ auto mode on (shift+tab to cycle)\n';; esac; }
+foot() { local q; for q in "${queue[@]}"; do printf '%s❯%s %s\n  %s⎿  Queued%s\n' "$d" "$o" "$q" "$d" "$o"; done
+  [ "$state" = waiting ] || { bar; printf '%s❯\u00a0%s%s\n' "$d" "$o" "${typed:-${queue:+$'\e[2mPress up to edit queued messages\e[0m'}}"; bar; }; printf '  %s%s%s\n' "$d" "$name" "$o"; case $mode in plan) printf '  ⏸ plan mode on (shift+tab to cycle)\n';; *) printf '  ⏵⏵ auto mode on (shift+tab to cycle)\n';; esac
+  # The cursor stands where the next letter goes.
+  [ "$state" = waiting ] || printf '\e[4A\e[%sG\e[?25h' $((3 + ${#typed})); }
 all() { size=$(stty size); draw; [ $state = running ] && echo; foot; }
+works() { write user "$1"; state=running ago[running]=0 over=$((SECONDS + 4)); report; }
+entered() { # LINE
+  typed=
+  if [ "$state" = waiting ]; then state=running ago[running]=0; report; part=_done
+  elif [ -z "$1" ]; then :
+  elif [ "$state" = running ]; then queue+=("$1"); waits enqueue "$1"
+  elif [[ $1 = /branch* ]]; then local to=${1#/branch}; to=${to# }; branch "${to:-$name-branch}"; ago[idle]=0; report
+  else works "$1"; fi
+}
+back() { local q; for q in "${queue[@]}"; do waits popAll "$q"; typed+=${typed:+$'\n'}$q; done; queue=(); }
+stty -icanon -echo
 all
 marks=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏); i=0 n=0
 while :; do
   # Memory that nobody touches is swapped out, and then the chat looks far too small.
   [ $((++n % 20)) = 0 ] && hold
-  if read -r -s -t 0.5 line; then
-    if [ "$state" = waiting ]; then state=running ago[running]=0; report; part=_done; all
-    elif [ "$state" = idle ] && [[ $line = /branch* ]]; then
-      line=${line#/branch}; line=${line# }; branch "${line:-$name-branch}"; ago[idle]=0; report; all
-    elif [ "$state" = idle ] && [ -n "$line" ]; then
-      write user "$line"; state=running ago[running]=0; report; all; sleep 3
-      write assistant "Done. I remember everything from before."; state=idle ago[idle]=0; report; all
-    fi
+  if IFS= read -r -s -N1 -t 0.5 k; then
+    while :; do
+      case $k in
+      $'\n' | $'\r') entered "$typed";;
+      $'\e') read -r -s -N2 -t 0.05 k; [[ $k = ?A ]] && back;;
+      $'\x15') typed=;;
+      $'\x7f') typed=${typed%?};;
+      *) typed+=$k;;
+      esac
+      IFS= read -r -s -N1 -t 0.02 k || break
+    done
+    all
+  fi
+  if [ "$over" ] && [ $SECONDS -ge "$over" ]; then
+    write assistant "Done. I remember everything from before."; over=
+    if [ "$queue" ]; then waits dequeue; works "$queue"; queue=("${queue[@]:1}"); else state=idle ago[idle]=0; report; fi
+    all
   fi
   [ "$(stty size)" = "$size" ] || all
   if [ "$state" = running ]; then i=$((i + 1)); printf '\e]2;⠂ %s\a' "$name"; else printf '\e]2;✳ %s\a' "$name"; fi

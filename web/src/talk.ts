@@ -19,12 +19,14 @@ export type Req =
   /** An empty folder stands for all of them. */
   | { do: "earlier"; folder: string }
   | { do: "typed"; chat: string; cwd: string }
+  /** What waits until Claude has time for it: all of it, or `only` this one. `sent` tells how to send those with pictures again. */
+  | { do: "take_back"; chat: string; at: Seat; only: string | null; sent: { waits: string; text: string; pictures: string[] }[] }
   | { do: "pictures" }
   | { do: "say"; at: Seat; text: string; pictures: string[] }
   | { do: "press"; at: Seat; key: Key }
   | { do: "agent"; at: Seat; act: AgentAct; row: number; label: string; total: number }
   | { do: "stop_task"; at: Seat; name: string; newer: number; of: number };
-export type Reply = { is: "page"; data: Page } | { is: "more"; data: More } | { is: "commands"; data: Command[] } | { is: "folders"; data: Recent[] } | { is: "earlier"; data: Earlier[] } | { is: "typed"; data: string[] } | { is: "pictures"; data: string } | { is: "done" };
+export type Reply = { is: "page"; data: Page } | { is: "more"; data: More } | { is: "commands"; data: Command[] } | { is: "folders"; data: Recent[] } | { is: "earlier"; data: Earlier[] } | { is: "typed"; data: string[] } | { is: "taken"; data: string[] } | { is: "pictures"; data: string } | { is: "done" };
 export interface Earlier {
   id: string;
   title: string;
@@ -63,6 +65,8 @@ export interface Screen {
   tasks?: Task[];
   /** The PC can stop them. An older one cannot. */
   stops?: boolean;
+  /** Written and not read by Claude yet, the oldest first. An older PC does not tell, and cannot take them back. */
+  waits?: string[];
 }
 export interface Task {
   id: string;
@@ -171,6 +175,24 @@ export function arrived(sent: string[], message: string): number[] {
     rest = rest.startsWith(t) ? rest.slice(t.length) : rest.slice(0, -t.length);
   }
   return found;
+}
+
+export interface Wait<S> {
+  text: string;
+  /** As the PC knows it. `null`: it was only sent from here so far. */
+  waits: string | null;
+  /** The message that was sent from here. `null`: from elsewhere, or before the page was opened. */
+  mine: S | null;
+}
+/** What waits, the oldest first: as the PC tells it, then what is still on its way there. */
+export function waiting<S extends { text: string }>(sent: S[], waits: string[] = []): Wait<S>[] {
+  const left = [...sent];
+  const known = waits.map((w) => {
+    const at = left.findIndex((s) => arrived([s.text], w).length);
+    const mine = at < 0 ? null : (left.splice(at, 1)[0] ?? null);
+    return { text: mine?.text ?? withoutMarks(w), waits: w, mine };
+  });
+  return [...known, ...left.map((s) => ({ text: s.text, waits: null, mine: s }))];
 }
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");

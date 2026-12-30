@@ -31,6 +31,7 @@ import {
   type Screen,
   type Seat,
   type AgentAct,
+  waiting,
   type Step,
   stepText,
   workText,
@@ -63,7 +64,7 @@ interface Kept {
   older: number | null;
   next: Place | null;
   /** Sent from here and not in the chat yet. */
-  sent: { id: number; text: string; pictures: Picture[] }[];
+  sent: { id: number; text: string; pictures: Picture[]; /** The PC said that it waits. */ waited?: boolean }[];
   draft: string;
 }
 /** Chats that were open stay ready. */
@@ -87,6 +88,8 @@ let numbers = 0;
 const KEEPS_PLACE = CSS.supports("overflow-anchor", "auto");
 /** Older messages are asked for this many screens before the top, so a quick swipe does not run into it. */
 const AHEAD = 5;
+/** Claude has read a message, which then comes with the others, or somebody took it back in the terminal. */
+const ARRIVES_WITHIN = 3000;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: number | null }, shows: (s: Screen) => void, stuck: { current: boolean }) {
@@ -667,6 +670,25 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
   const stuck = useRef(true);
   const { kept, put, now, trouble, loadOlder } = useTalk(pc, talk, seat, p.mark, p.shows, stuck);
   const { rows, sent, older } = kept;
+  /** What is being taken back: one message, or all of them. */
+  const [taking, setTaking] = useState<string | true | null>(null);
+  /** Just taken back. The PC tells what waits a moment later. */
+  const [back, setBack] = useState<{ mark: number | undefined; waits: string[] }>({ mark: 0, waits: [] });
+  const waits = useMemo(() => {
+    const gone = back.mark === screen?.mark ? [...back.waits] : [];
+    const left = screen?.waits?.filter((w) => !gone.includes(w) || !gone.splice(gone.indexOf(w), 1));
+    return waiting(sent, left);
+  }, [sent, screen, back]);
+  // Claude gives back all of them even for one, so meanwhile the others are gone for a moment as well.
+  const still = useRef(waits);
+  if (taking === null) still.current = waits;
+  useEffect(() => {
+    for (const w of waits) if (w.mine && w.waits !== null) w.mine.waited = true;
+    const lost = waits.flatMap((w) => (w.mine?.waited && w.waits === null ? [w.mine.id] : []));
+    if (!lost.length || !screen?.waits) return;
+    const timer = window.setTimeout(() => put({ sent: now.current.sent.filter((s) => !lost.includes(s.id)) }), ARRIVES_WITHIN);
+    return () => clearTimeout(timer);
+  }, [waits, screen, put, now]);
   const whole = useRef<HTMLElement>(null);
   const { chats } = usePcData();
   useApp((s) => s.look);
@@ -692,7 +714,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
     else if (seen.current.first && first !== seen.current.first && (!KEEPS_PLACE || el.scrollTop < 1)) el.scrollTop += el.scrollHeight - seen.current.height;
     top.current = el.scrollTop;
     seen.current = { height: el.scrollHeight, first };
-  }, [rows, sent, screen]);
+  }, [rows, waits, screen]);
   useEffect(() => {
     const el = box.current;
     const inner = el?.firstElementChild;
@@ -754,6 +776,36 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
       }
     },
     [pc, id, seat, live, put, now],
+  );
+  /** Takes back all that waits, into the message box, or drops `only` this one. `false`: nothing waited any more. */
+  const takeBack = useCallback(
+    async (only: string | null): Promise<boolean> => {
+      if (!seat || taking !== null) return true;
+      setTaking(only ?? true);
+      try {
+        const known = waits.flatMap((w) => (w.waits !== null && w.mine?.pictures.length ? [{ waits: w.waits, text: w.mine.text, pictures: w.mine.pictures.flatMap((p) => p.path ?? []) }] : []));
+        const r = await hub.request(pc, { op: "talk", do: "take_back", chat: id, at: seat, only, sent: known });
+        const taken = r.is === "taken" ? r.data : [];
+        const old = waiting(now.current.sent, taken).filter((w) => w.waits !== null);
+        setBack({ mark: screen?.mark, waits: taken });
+        const dropped = only === null ? -1 : old.findIndex((w) => w.waits === only);
+        const kept = old.filter((_, i) => i !== dropped);
+        giveBack(`${pc} ${id}`, kept.flatMap((w) => w.mine?.pictures ?? []));
+        const mine = old.map((w) => w.mine);
+        const draft = [...kept.map((w) => w.text), now.current.draft].filter(Boolean).join("\n");
+        put({ sent: now.current.sent.filter((s) => !mine.includes(s)), ...(kept.length ? { draft } : {}) });
+        if (only === null ? !taken.length : dropped < 0) {
+          toast("Claude has already read it");
+          return false;
+        }
+      } catch (e) {
+        toast(`It could not be taken back: ${e instanceof Error ? e.message : "no answer"}`, "err");
+      } finally {
+        setTaking(null);
+      }
+      return true;
+    },
+    [pc, id, seat, waits, taking, screen, put, now],
   );
   const press = useCallback(
     async (key: Key) => {
@@ -874,23 +926,30 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
           {rows.map((r, i) => (
             <RowView key={r.id} row={r} links={links} busy={i >= lastWork && live?.state === "running"} newest={i === lastWork} />
           ))}
-          {sent.map((s) => (
-            <div className="tme waits" key={s.id}>
+          {still.current.map((w, i) => (
+            <div className={`tme waits ${taking === true || (taking !== null && taking === w.waits) ? "going" : ""}`} key={w.mine?.id ?? `w${i}`}>
               <Chevron />
               <span>
-              {s.pictures.length > 0 && (
+              {!!w.mine?.pictures.length && (
                 <span className="tpics">
-                  {s.pictures.map((p) => (
+                  {w.mine.pictures.map((p) => (
                     <img key={p.id} src={p.url} alt="" />
                   ))}
                 </span>
               )}
-              {s.text}
+              {w.text}
               </span>
-              <small className="mut">waits</small>
+              <span className="twaiting">
+                <small className="mut">waits</small>
+                {seat && w.waits !== null && (
+                  <button className="btn ghost icon" title="Cancel this message. ↑ in the empty message box takes back all that waits, to change it" aria-label={`Cancel the waiting message ${w.text.slice(0, 60)}`} disabled={taking !== null} onPointerDown={(e) => e.preventDefault()} onClick={() => void takeBack(w.waits)}>
+                    <Icon name="x" />
+                  </button>
+                )}
+              </span>
             </div>
           ))}
-          {!rows.length && !sent.length && (kept.next ? <p className="tnote">No messages yet. Write the first one below.</p> : <p className="tnote" data-opening>Opening…</p>)}
+          {!rows.length && !waits.length && (kept.next ? <p className="tnote">No messages yet. Write the first one below.</p> : <p className="tnote" data-opening>Opening…</p>)}
           {!!screen?.work.length && <Working lines={screen.work} idle={live?.state === "idle"} />}
           {!!screen?.work.length && <Notices lines={screen.work} />}
         </div>
@@ -924,7 +983,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
         {seat && screen && !asks && live?.state === "waiting" && <Waits terminal={() => showPane(seat.pane)} />}
         {live && <NapStrip pc={pc} chat={live} />}
         {seat || isAway(live) ? (
-          <Composer key={talk} pc={pc} id={id} agent={talk === id ? null : (below(screen?.foot ?? []).agents.find((a) => a.here) ?? null)} cwd={known?.cwd ?? "/"} live={live} screen={screen} asks={!isAway(live) && (asks || (!!screen && live?.state === "waiting" && !screen.foot.length))} side={p.side} draft={kept.draft} keep={keepDraft} say={say} press={press} />
+          <Composer key={talk} pc={pc} id={id} agent={talk === id ? null : (below(screen?.foot ?? []).agents.find((a) => a.here) ?? null)} cwd={known?.cwd ?? "/"} live={live} screen={screen} asks={!isAway(live) && (asks || (!!screen && live?.state === "waiting" && !screen.foot.length))} side={p.side} draft={kept.draft} keep={keepDraft} say={say} press={press} takeBack={seat && screen?.waits && waits.length ? () => takeBack(null) : null} />
         ) : (
           <div className="tended row wrap">
             <span className="grow">{live ? "This chat runs outside tmux, so it can only be read here." : "This chat is not running."}</span>
@@ -1161,7 +1220,7 @@ function StepBody({ step }: { step: Step }) {
 
 const SAYS = { download: "Downloading speech, only once…", start: "Starting…", on: "Listening" };
 const COMMANDS = new Map<string, Command[]>();
-function Composer(p: { pc: string; id: string; agent: { name: string; what: string } | null; cwd: string; live: Live | null; screen: Screen | null; asks: boolean; side: SideState; draft: string; keep(draft: string): void; say(text: string, pictures?: Picture[]): void; press(key: Key): void }) {
+function Composer(p: { pc: string; id: string; agent: { name: string; what: string } | null; cwd: string; live: Live | null; screen: Screen | null; asks: boolean; side: SideState; draft: string; keep(draft: string): void; say(text: string, pictures?: Picture[]): void; press(key: Key): void; /** `null`: nothing waits. */ takeBack: (() => Promise<boolean>) | null }) {
   const { pc, id, cwd, live, asks, press } = p;
   const phone = useApp((s) => s.phone);
   const [text, setText] = useState(p.draft);
@@ -1205,6 +1264,11 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     past.current = at < 0 ? null : { all: p.all, at };
     setShut(true);
     requestAnimationFrame(() => area.current?.setSelectionRange(area.current.value.length, area.current.value.length));
+  };
+  /** As in Claude Code: first what waits, to change it, then what was written before. */
+  const up = async () => {
+    if (!past.current && p.takeBack && (await p.takeBack())) return;
+    await recall(1);
   };
   const add = useRef((_: string) => {});
   add.current = (words: string) => {
@@ -1368,7 +1432,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     if (menu && e.key === "Enter" && !e.shiftKey && (alone || at > 0 || found[at]?.name !== typed) && (at > 0 || found[at]?.name.toLowerCase().startsWith((typed ?? "").toLowerCase()))) return does(() => take(found[at], true));
     if (menu && e.key === "Escape") return does(() => setShut(true));
     // Still as it was brought back, or nothing written: the arrows go through earlier messages.
-    if (!e.shiftKey && ((e.key === "ArrowUp" && (!text || past.current)) || (e.key === "ArrowDown" && past.current))) return does(() => void recall(e.key === "ArrowUp" ? 1 : -1));
+    if (!e.shiftKey && ((e.key === "ArrowUp" && (!text || past.current)) || (e.key === "ArrowDown" && past.current))) return does(() => void (e.key === "ArrowUp" ? up() : recall(-1)));
     // The way Claude Code goes to its other chats.
     if (e.key === "ArrowLeft" && !text && !e.shiftKey) return does(() => setPicking(true));
     // The way Claude Code goes to its background work.
@@ -1450,7 +1514,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
       {/* What the arrow keys do on a keyboard. A tap must not take the focus from the box, or the keyboard closes. */}
       {phone && !asks && (!text || past.current) && (
         <div className="tarrows" role="group" aria-label="Chats and earlier messages" onPointerDown={(e) => e.preventDefault()}>
-          <button className="btn" aria-label="Previous message" onClick={() => void recall(1)}>
+          <button className="btn" aria-label="Previous message" onClick={() => void up()}>
             ↑
           </button>
           {text ? (
