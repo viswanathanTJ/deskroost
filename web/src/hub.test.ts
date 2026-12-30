@@ -41,20 +41,24 @@ vi.stubGlobal("window", globalThis);
 vi.stubGlobal("location", { origin: "http://hub.test" });
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("WebSocket", Socket);
-vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ state: "ready" }) }));
+let session = "ready";
+vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ state: session }) }));
 vi.mock("./unpack", () => ({ BROWSER: "", canUnpack: () => false, Unpacker: class {} }));
 const { Hub } = await import("./hub");
 
 const seat = { pane: "%1", pid: 1 };
 let links: string[] = [];
 let hub: InstanceType<typeof Hub>;
+let loggedOut = 0;
 beforeEach(() => {
   vi.useFakeTimers();
   Socket.all = [];
   links = [];
+  loggedOut = 0;
+  session = "ready";
   page.hidden = false;
   page.visibilityState = "visible";
-  hub = new Hub({ link: (l) => links.at(-1) !== l && links.push(l), pcs: () => {}, event: () => {}, loggedOut: () => {} });
+  hub = new Hub({ link: (l) => links.at(-1) !== l && links.push(l), pcs: () => {}, event: () => {}, loggedOut: () => void loggedOut++ });
   hub.start();
   newest().onopen?.();
 });
@@ -182,4 +186,16 @@ test("the time for an answer does not run while the page sleeps", async () => {
   vi.setSystemTime(Date.now() + 600_000);
   await vi.advanceTimersByTimeAsync(20_100);
   expect(more.is).toBe("open");
+});
+
+test("the end of the login is told once, and then nothing is tried any more", async () => {
+  session = "login";
+  newest().onclose?.({ code: 1006 });
+  // Two attempts are refused before the first answer is here.
+  vi.advanceTimersByTime(0);
+  newest().onclose?.({ code: 1006 });
+  vi.advanceTimersByTime(700);
+  newest().onclose?.({ code: 1006 });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect([loggedOut, Socket.all.length]).toEqual([1, 3]);
 });

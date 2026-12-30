@@ -384,10 +384,10 @@ export class Hub {
 
   private async checkLogin() {
     const state = await sessionState();
-    if (state === "login" || state === "setup") {
-      clearTimeout(this.retry);
-      this.events.loggedOut();
-    }
+    // Two refused attempts ask twice, but it is told once.
+    if (this.stopped || (state !== "login" && state !== "setup")) return;
+    this.stop();
+    this.events.loggedOut();
   }
 
   private async checkAlive(within = ALIVE_WITHIN) {
