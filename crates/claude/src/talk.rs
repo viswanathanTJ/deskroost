@@ -508,6 +508,9 @@ fn of_agent(path: &Path) -> bool {
     path.parent().is_some_and(|p| p.ends_with(AGENTS))
 }
 
+/// Claude Code writes this for itself, after something that needs no answer. The terminal does not show it.
+const FILLER: &str = "No response requested.";
+
 fn line(raw: &[u8]) -> Option<Line> {
     let v: Value = serde_json::from_slice(raw).ok()?;
     let yes = |key: &str| v.get(key).and_then(Value::as_bool) == Some(true);
@@ -534,15 +537,25 @@ fn line(raw: &[u8]) -> Option<Line> {
             }
         }
         "assistant" => {
+            // Then what Claude writes between its steps comes as a thought, and a real one is empty.
+            let told = text_at(&v, "thinkingDisplay") == Some("updates");
+            let by_itself =
+                v.pointer("/message/model").and_then(Value::as_str) == Some("<synthetic>");
             for b in v.pointer("/message/content")?.as_array()? {
                 let what = match text_at(b, "type") {
+                    Some("text") if by_itself && text_at(b, "text") == Some(FILLER) => continue,
                     Some("text") => What::Text {
                         text: text_at(b, "text")?.to_owned(),
                     },
                     // Newer models keep their thoughts to themselves.
-                    Some("thinking") => match text_at(b, "thinking") {
-                        Some(t) if !t.is_empty() => What::Thinking { text: t.to_owned() },
-                        _ => continue,
+                    Some("thinking") => match text_at(b, "thinking").map(str::trim) {
+                        None | Some("") => continue,
+                        Some(t) if told => What::Text { text: t.to_owned() },
+                        Some(t) => What::Thinking { text: t.to_owned() },
+                    },
+                    Some(kind) if kind.ends_with("_tool_result") => match server_result(b) {
+                        Some(r) => r,
+                        None => continue,
                     },
                     Some("tool_use" | "server_tool_use") => {
                         let mut input = b.get("input").cloned().unwrap_or_default();
@@ -572,6 +585,24 @@ fn line(raw: &[u8]) -> Option<Line> {
             Some("compact_boundary") => found.push(note("Claude shortened the chat")),
             Some("local_command") => {
                 found.extend(said(text_at(&v, "content").unwrap_or_default(), 0, None));
+            }
+            // What Claude Code itself tells in the terminal.
+            Some(
+                kind @ ("informational"
+                | "model_refusal_fallback"
+                | "permission_retry"
+                | "scheduled_task_fire"
+                | "away_summary"),
+            ) if !yes("isMeta") => {
+                let text = no_colours(text_at(&v, "content").unwrap_or_default());
+                let recap = if kind == "away_summary" {
+                    "Recap: "
+                } else {
+                    ""
+                };
+                if !text.trim().is_empty() {
+                    found.push(note(format!("{recap}{}", cut(text.trim()))));
+                }
             }
             _ => {}
         },
@@ -627,6 +658,29 @@ fn result(b: &Value) -> Option<What> {
     })
 }
 
+/// Of a tool that ran at Anthropic, such as a web search. Some answers only Claude can read.
+fn server_result(b: &Value) -> Option<What> {
+    let content = b.get("content")?;
+    let text = match content.as_array() {
+        Some(pages) => {
+            let page = |p: &Value| {
+                let title = text_at(p, "title").unwrap_or_default();
+                Some(format!("{title} {}", text_at(p, "url")?).trim().to_owned())
+            };
+            pages.iter().filter_map(page).collect::<Vec<_>>().join("\n")
+        }
+        None => text_at(content, "text")
+            .or_else(|| text_at(content, "error_code"))
+            .unwrap_or_default()
+            .to_owned(),
+    };
+    Some(What::Result {
+        call: text_at(b, "tool_use_id")?.to_owned(),
+        text: cut(&text),
+        error: text_at(content, "type").is_some_and(|t| t.ends_with("_error")),
+    })
+}
+
 fn note(text: impl Into<String>) -> What {
     What::Note { text: text.into() }
 }
@@ -672,15 +726,18 @@ fn said(text: &str, pictures: u32, origin: Option<&str>) -> Option<What> {
         let args = between(text, "command-args").unwrap_or_default();
         return user(format!("{name} {args}").trim().to_owned());
     }
-    for tag in [
+    let printed: Vec<&str> = [
         "local-command-stdout",
         "local-command-stderr",
         "bash-stdout",
-    ] {
-        if let Some(out) = between(text, tag) {
-            let out = no_colours(out);
-            return (!out.trim().is_empty()).then(|| note(cut(out.trim())));
-        }
+        "bash-stderr",
+    ]
+    .iter()
+    .filter_map(|tag| between(text, tag))
+    .collect();
+    if !printed.is_empty() {
+        let out = no_colours(&printed.join("\n"));
+        return (!out.trim().is_empty()).then(|| note(cut(out.trim())));
     }
     if let Some(run) = between(text, "bash-input") {
         return user(format!("! {run}"));
@@ -1538,6 +1595,79 @@ mod tests {
         };
         assert!(input["command"].as_str().unwrap().len() < 6100);
         assert_eq!(words(&items[1..]), ["= done", "> also this"]);
+    }
+
+    #[test]
+    fn what_the_terminal_shows_is_not_left_out() {
+        let of = |v: Value| words(&line(v.to_string().as_bytes()).unwrap().items);
+        let claude = |display: &str, block: Value| {
+            of(
+                json!({"type": "assistant", "thinkingDisplay": display, "message": {"content": [block]}}),
+            )
+        };
+        let thought = |text: &str| json!({"type": "thinking", "thinking": text});
+        // Written between two steps.
+        assert_eq!(
+            claude("updates", thought("An hour left.\n\n")),
+            ["An hour left."]
+        );
+        assert_eq!(claude("updates", thought("")), [""; 0]);
+        let real = json!({"type": "assistant", "message": {"content": [thought("Hm.")]}});
+        let real = line(real.to_string().as_bytes()).unwrap().items;
+        assert!(matches!(&real[0].what, What::Thinking { text } if text == "Hm."));
+
+        // Tools that run at Anthropic answer in Claude's own entry.
+        let answer = |kind: &str, content: Value| {
+            let b = json!({"type": kind, "tool_use_id": "s", "content": content});
+            let v = json!({"type": "assistant", "message": {"content": [b]}});
+            let found = line(v.to_string().as_bytes()).unwrap().items;
+            match &found[0].what {
+                What::Result { call, text, error } => (call.clone(), text.clone(), *error),
+                other => panic!("{other:?}"),
+            }
+        };
+        let is = |text: &str, error| ("s".to_owned(), text.to_owned(), error);
+        let hidden = json!({"type": "advisor_redacted_result", "encrypted_content": "Eo"});
+        assert_eq!(answer("advisor_tool_result", hidden), is("", false));
+        let pages =
+            json!([{"type": "web_search_result", "title": "Tea", "url": "https://tea.example"}]);
+        assert_eq!(
+            answer("web_search_tool_result", pages),
+            is("Tea https://tea.example", false)
+        );
+        let failed = json!({"type": "web_search_tool_result_error", "error_code": "unavailable"});
+        assert_eq!(
+            answer("web_search_tool_result", failed),
+            is("unavailable", true)
+        );
+
+        let system = |kind: &str| {
+            let v = json!({"type": "system", "subtype": kind, "content": "Usage limit reached"});
+            line(v.to_string().as_bytes())
+                .unwrap()
+                .items
+                .into_iter()
+                .map(|i| i.what)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(system("informational"), [note("Usage limit reached")]);
+        assert_eq!(system("away_summary"), [note("Recap: Usage limit reached")]);
+        assert_eq!(system("turn_duration"), []);
+
+        let ran = |text: &str| said(text, 0, None);
+        let both = "<bash-stdout>one</bash-stdout><bash-stderr>two</bash-stderr>";
+        assert_eq!(ran(both), Some(note("one\ntwo")));
+        let failed = "<bash-stdout></bash-stdout><bash-stderr>no such file</bash-stderr>";
+        assert_eq!(ran(failed), Some(note("no such file")));
+
+        // Claude Code writes this for itself.
+        let filler = |model: &str| {
+            of(
+                json!({"type": "assistant", "message": {"model": model, "content": [{"type": "text", "text": "No response requested."}]}}),
+            )
+        };
+        assert_eq!(filler("<synthetic>"), [""; 0]);
+        assert_eq!(filler("claude-opus-5-6"), ["No response requested."]);
     }
 
     #[test]

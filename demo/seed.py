@@ -26,12 +26,14 @@ def talk(chat, cwd):
         add("assistant", [{"type": "tool_use", "id": call, "name": name, "input": given}])
         add("user", [{"type": "tool_result", "tool_use_id": call, "content": out}])
     say = lambda t: add("assistant", [{"type": "text", "text": t}])
+    # What Claude writes between its steps is kept as a thought.
+    between = lambda t: add("assistant", [{"type": "thinking", "thinking": t + "\n\n", "signature": ""}], thinkingDisplay="updates")
     if chat == "orders":
         for n in range(1, 60):
             add("user", f"Question {n} about the orders page: which part is slow?"); say(f"Part {n} is fine. It answers in **{n + 20} ms** and needs no change.\n\n- one query\n- `{n}` rows")
         add("user", "Orders are slow when a customer has many of them. Find out why and fix it.")
         step("Read", {"file_path": f"{cwd}/src/orders/list.rs"}, "148 lines"); step("Grep", {"pattern": "order_items"}, "9 matches")
-        say("One query runs per order to load its items. For 400 orders that is **401 queries**. I'll load all items in a single one.")
+        between("One query runs per order to load its items. For 400 orders that is **401 queries**. I'll load all items in a single one.")
         step("Edit", {"file_path": f"{cwd}/src/orders/list.rs", "old_string": "let ids = ids(&orders);\nfor order in &mut orders {\n    order.items = items_of(&db, order.id).await?;\n}", "new_string": "let ids = ids(&orders);\nlet items = items_of_all(&db, &ids).await?;\nattach(&mut orders, items);"}, "ok")
         step("Bash", {"command": "cargo test orders", "description": "Run the tests of the orders"}, "test result: ok. 23 passed; 0 failed")
         say("All tests pass.\n\n| Orders | Before | Now |\n|---|---:|---:|\n| 40 | 0.4 s | 30 ms |\n| 400 | 3.8 s | 90 ms |\n\n```rust\nlet items = items_of_all(&db, &ids).await?;\nattach(&mut orders, items);\n```\n\nNow measuring it with 400 orders.")
