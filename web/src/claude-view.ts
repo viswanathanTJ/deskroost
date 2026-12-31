@@ -37,6 +37,8 @@ const MODES: [RegExp, Mode][] = [
   [/\bbypass permissions on/, "all"],
   [/\bmanual mode on/, "ask"],
 ];
+/** What earlier versions show while Claude asks first, which has no name there. */
+const ASKS = /^\s*(\? for shortcuts|esc to interrupt)/;
 /** Claude Code writes the keys of its list over the line with the mode while the list has the keyboard. */
 const COVERED = /↑\/↓ to select|\benter to view\b/;
 const covers = (l: string) => COVERED.test(plain(l)) && !hasMode(l);
@@ -48,7 +50,7 @@ export function uncovered(foot: string[], before: string[]): string[] {
 }
 
 export interface Below {
-  /** Not known while something else stands in its place. */
+  /** Not known while something else stands in its place, or a low terminal has no room for it. */
   mode: Mode | null;
   /** Such as `4 background tasks`. */
   background: string[];
@@ -90,7 +92,7 @@ export function below(foot: string[]): Below {
     if (tight) [what = "", facts = ""] = tight.slice(1);
     agents.unshift({ name, what, facts, here: !"○◯".includes(m[1] ?? ""), label: tight ? `${name}  ${what}` : label });
   }
-  return { mode: MODES.find(([m]) => m.test(line))?.[1] ?? (foot.some(covers) ? null : "ask"), background, agents, elsewhere, above, more };
+  return { mode: MODES.find(([m]) => m.test(line))?.[1] ?? (lines.some((l) => ASKS.test(l)) && !foot.some(covers) ? "ask" : null), background, agents, elsewhere, above, more };
 }
 
 export interface Running {

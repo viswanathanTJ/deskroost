@@ -304,6 +304,35 @@ impl TmuxServer {
         shown.map(|id| PaneId(id.to_owned())).collect()
     }
 
+    /// Makes the windows of these panes as high as tmux makes a new one. A window keeps the size of who
+    /// looked at it last, and in a low one Claude Code leaves out what the chat view reads from it.
+    /// Those that somebody looks at keep their size.
+    pub async fn make_room(&self, panes: &[PaneId]) {
+        const ROWS: u16 = 24;
+        let tree = self.tree();
+        let in_terminals: Vec<&WindowId> = tree
+            .sessions
+            .iter()
+            .filter(|s| s.other_clients > 0)
+            .flat_map(|s| s.windows.iter().map(|w| &w.id))
+            .collect();
+        let low = tree.sessions.iter().flat_map(|s| &s.windows).filter(|w| {
+            w.rows < ROWS
+                && w.panes.iter().any(|p| panes.contains(&p.id))
+                && !in_terminals.contains(&&w.id)
+        });
+        for w in low {
+            let id = &w.id.0;
+            // tmux itself checks it, because the list of windows may be a moment old.
+            let free = "#{?#{@deskroost-size},0,#{!=:#{window-size},manual}}";
+            let grow =
+                format!("resize-window -t {id} -y {ROWS} ; set-option -wqu -t {id} window-size");
+            if let Err(e) = self.once(&["if-shell", "-F", "-t", id, free, &grow]).await {
+                tracing::debug!("a low window stays low: {e:?}");
+            }
+        }
+    }
+
     /// These are rare, so a `tmux` of their own is fine, and no command line has to be quoted.
     async fn create(
         &self,

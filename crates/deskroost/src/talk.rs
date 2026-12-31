@@ -189,6 +189,8 @@ pub async fn answer(
 /// Fills in what each chat has at work, as its screen tells. A question hides that part of the screen,
 /// so then only the commands count.
 pub async fn count_running(tmux: &TmuxServer, claude: &Arc<ClaudeMonitor>, chats: &mut [Chat]) {
+    let panes: Vec<PaneId> = chats.iter().filter_map(|c| c.pane.clone()).collect();
+    tmux.make_room(&panes).await;
     let looks = chats.iter().map(async |c| {
         let pane = c.pane.as_ref().filter(|_| c.id.is_some())?;
         Some(screen(&tmux.screen(pane).await.ok()?, None).foot)

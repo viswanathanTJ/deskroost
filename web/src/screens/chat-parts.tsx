@@ -54,7 +54,7 @@ const MODE: Record<Mode, [string, string]> = {
 };
 export function ModeButton({ screen, press, disabled }: { screen: Screen | null; press(key: Key): void; disabled: boolean }) {
   const mode = screen && below(screen.foot).mode;
-  const [name, what] = mode ? MODE[mode] : ["Mode", ""];
+  const [name, what] = mode ? MODE[mode] : ["Mode", screen ? "Claude's terminal does not show it now" : ""];
   return (
     <button data-does="mode" className={`btn ghost tmode ${mode ?? ""}`} title={`${what ? `${what}. ` : ""}Next mode: Shift+Tab`} aria-label={`Mode: ${name}. Change it`} disabled={disabled} onClick={() => press("shift_tab")}>
       <i aria-hidden />

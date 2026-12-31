@@ -31,6 +31,10 @@ test("mode, background work and agents, without the user's status line", () => {
   ]);
   expect(below(["  ⏸ manual mode on"]).mode).toBe("ask");
   expect(b.elsewhere).toBe("2 agents");
+  // A low terminal has no room for the line with the mode, and nothing may be claimed then.
+  expect(below([]).mode).toBe(null);
+  expect(below(["  Model: Opus 5.6 | Ctx: 249.1k"]).mode).toBe(null);
+  expect(below(["  Model: Opus 5.6", "  esc to interrupt"]).mode).toBe("ask");
   expect(below(["  ? for shortcuts"])).toEqual({ mode: "ask", background: [], agents: [], elsewhere: null, above: 0, more: 0 });
   expect(below(["  ⏵⏵ auto mode on", "", "  ◯ main", "❯ ● general-purpose  Measuring agent opera… 5h 32m 29s · ↓ 210.9k tokens"]).agents[1]).toEqual({ name: "general-purpose", what: "Measuring agent opera…", facts: "5h 32m 29s · ↓ 210.9k tokens", here: true, label: "general-purpose  Measuring agent opera…" });
 });

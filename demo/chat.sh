@@ -1,6 +1,6 @@
 # Stands in for an AI chat. All text is made up. chat.sh NAME running|waiting|idle [MINUTES]
 # Like Claude Code it can be closed, opened again with --resume demo-NAME, written to, and branched with /branch [NAME].
-# What is written while it works waits, and the up arrow takes it back.
+# What is written while it works waits, and the up arrow takes it back. Shift+Tab goes to the next mode.
 name= state= part= mode=auto resumed= since= branched= typed= over= queue=()
 while [ $# -gt 0 ]; do
   case $1 in
@@ -10,6 +10,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# Without a name it is a new chat.
+[ -n "$name" ] || name=new-$$ state=idle since=0
 read -r -a st < "/proc/$$/stat"
 declare -A note=([running]=busy [waiting]=waiting [idle]=idle) ago=([running]=340 [waiting]=130 [idle]=${since:+$((since * 60))})
 [ -n "${ago[idle]}" ] || ago[idle]=$([ -n "$resumed" ] && echo 0 || echo 2700)
@@ -63,9 +65,11 @@ draw() {
 }
 bar() { local w=${size#* }; printf '%s' "$d"; printf '─%.0s' $(seq "$w"); printf '%s\n' "$o"; }
 foot() { local q; for q in "${queue[@]}"; do printf '%s❯%s %s\n  %s⎿  Queued%s\n' "$d" "$o" "$q" "$d" "$o"; done
-  [ "$state" = waiting ] || { bar; printf '%s❯\u00a0%s%s\n' "$d" "$o" "${typed:-${queue:+$'\e[2mPress up to edit queued messages\e[0m'}}"; bar; }; printf '  %s%s%s\n' "$d" "$name" "$o"; case $mode in plan) printf '  ⏸ plan mode on (shift+tab to cycle)\n';; *) printf '  ⏵⏵ auto mode on (shift+tab to cycle)\n';; esac
+  [ "$state" = waiting ] || { bar; printf '%s❯\u00a0%s%s\n' "$d" "$o" "${typed:-${queue:+$'\e[2mPress up to edit queued messages\e[0m'}}"; bar; }; local up=2
+  # As the real one, it leaves out what is below in a low terminal.
+  [ "${size% *}" -lt 11 ] || { up=4; printf '  %s%s%s\n' "$d" "$name" "$o"; case $mode in plan) printf '  ⏸ plan mode on (shift+tab to cycle)\n';; manual) printf '  ⏸ manual mode on\n';; acceptEdits) printf '  ⏵⏵ accept edits on (shift+tab to cycle)\n';; *) printf '  ⏵⏵ auto mode on (shift+tab to cycle)\n';; esac; }
   # The cursor stands where the next letter goes.
-  [ "$state" = waiting ] || printf '\e[4A\e[%sG\e[?25h' $((3 + ${#typed})); }
+  [ "$state" = waiting ] || printf '\e[%sA\e[%sG\e[?25h' $up $((3 + ${#typed})); }
 all() { size=$(stty size); draw; [ $state = running ] && echo; foot; }
 works() { write user "$1"; state=running ago[running]=0 over=$((SECONDS + 4)); report; }
 entered() { # LINE
@@ -87,7 +91,7 @@ while :; do
     while :; do
       case $k in
       $'\n' | $'\r') entered "$typed";;
-      $'\e') read -r -s -N2 -t 0.05 k; [[ $k = ?A ]] && back;;
+      $'\e') read -r -s -N2 -t 0.05 k; case $k in ?A) back;; ?Z) case $mode in auto) mode=manual;; manual) mode=acceptEdits;; acceptEdits) mode=plan;; *) mode=auto;; esac;; esac;;
       $'\x15') typed=;;
       $'\x7f') typed=${typed%?};;
       *) typed+=$k;;

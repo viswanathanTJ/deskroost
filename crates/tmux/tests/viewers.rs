@@ -382,3 +382,66 @@ async fn another_size_policy_is_respected() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(window(&t, "main"), "100x30");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_that_was_left_low_gets_room_again() {
+    let t = Tmux::with_session(80, 24, "exec cat");
+    let other = t.session("other", 80, 24, "exec cat");
+    let server = t.connect().await;
+    let size = |id: &str| t.format(id, "#{window_width}x#{window_height} #{@deskroost-size}");
+    let (a, _) = open(&server, "%0").await;
+    let (b, _) = open(&server, &other).await;
+    for low in [&a, &b] {
+        let wanted = PaneInput::Size(Some((60, 9)));
+        low.input.send(wanted).await.unwrap();
+    }
+    let known = |id: &str, rows: u16| {
+        let tree = server.tree();
+        let mut windows = tree.sessions.iter().flat_map(|s| &s.windows);
+        windows.any(|w| w.rows == rows && w.panes.iter().any(|p| p.id.0 == id))
+    };
+    wait_async("the low windows", || {
+        (known("%0", 9) && known(&other, 9)).then_some(())
+    })
+    .await;
+
+    server.make_room(&[pane("%0")]).await;
+    assert_eq!(size("%0"), "60x9 1", "somebody looks at it");
+
+    drop((a, b));
+    wait_async("nobody to look", || {
+        (size("%0") == "60x9 " && size(&other) == "60x9 ").then_some(())
+    })
+    .await;
+    server.make_room(&[pane("%0")]).await;
+    assert_eq!(size("%0"), "60x24 ");
+    assert_eq!(size(&other), "60x9 ", "it was not asked for");
+
+    // The next viewer decides again.
+    let (c, _) = open(&server, "%0").await;
+    let wanted = PaneInput::Size(Some((70, 12)));
+    c.input.send(wanted).await.unwrap();
+    wait_async("the size of the next viewer", || {
+        (size("%0") == "70x12 1").then_some(())
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_low_terminal_of_the_user_keeps_its_size() {
+    let t = Tmux::with_session(80, 24, "exec cat");
+    let _terminal = Terminal::attach(&t, "main", 100, 11);
+    let size = || t.format("%0", "#{window_width}x#{window_height}");
+    wait_for("the size of the terminal", || {
+        (size() == "100x10").then_some(())
+    });
+    let server = t.connect().await;
+    wait_async("the terminal to be known", || {
+        let tree = server.tree();
+        let s = tree.sessions.first()?;
+        (s.other_clients == 1 && s.windows[0].rows == 10).then_some(())
+    })
+    .await;
+    server.make_room(&[pane("%0")]).await;
+    assert_eq!(size(), "100x10");
+}
