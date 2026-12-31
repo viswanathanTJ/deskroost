@@ -14,3 +14,4 @@ html.phone .pwrbar .two{min-width:calc(100% - 44px)} html.phone .pwrbar .row{wid
 .maxw2>.empty{padding:20px;text-align:left;background:var(--s1);border-radius:var(--r2)}
 .pw-problem{margin:12px 20px 0;flex:none}
 .srow.sched .tag{margin-left:0}
+.pw-head{align-items:center;margin-top:16px}

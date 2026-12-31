@@ -47,12 +47,6 @@ export function Power() {
         <h1 className="only-d">Power</h1>
         {pc && <span className="fg2 ell">{pc.name}</span>}
         <span className="grow" />
-        {ready && (
-          <button className="btn pri" onClick={() => setOpen({ kind: "edit", schedule: FRESH })}>
-            <Icon name="plus" />
-            Add schedule
-          </button>
-        )}
       </div>
       <div className="sbody">
         {!ready ? (
@@ -68,7 +62,13 @@ export function Power() {
             <Refused state={power} pc={pc.name} />
             <Tiles state={power} onPick={(action) => setOpen({ kind: "now", action })} />
             {power.display && <Screen display={power.display} pc={pc.name} />}
-            <h2>Schedules</h2>
+            <div className="row pw-head">
+              <h2 className="grow">Schedules</h2>
+              <button className="btn pri" onClick={() => setOpen({ kind: "edit", schedule: FRESH })}>
+                <Icon name="plus" />
+                Add schedule
+              </button>
+            </div>
             <Schedules state={power} chats={now} pc={pc.name} onOpen={setOpen} />
             <h2>Turning on again</h2>
             <div className="srows">
@@ -498,7 +498,7 @@ function Schedules({ state, chats, pc, onOpen }: { state: State; chats: ChatsNow
   // Compared by the clock, because one zone can have two names.
   const now = Date.now();
   const elsewhere = wall(now, state.zone).time !== wall(now, null).time;
-  if (!state.schedules.length) return <div className="empty">No schedules for {pc}.</div>;
+  if (!state.schedules.length) return <div className="empty">No schedules for {pc}. One can power it off at a time, or when all Claude chats have finished.</div>;
   return (
     <>
       <div className="srows">
