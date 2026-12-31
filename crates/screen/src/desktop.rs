@@ -9,7 +9,7 @@ use futures_util::StreamExt;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::unix::pipe,
-    time::timeout,
+    time::{Instant, sleep, timeout},
 };
 use zbus::{
     Connection, Proxy,
@@ -22,7 +22,13 @@ use crate::{MAX_CLIPBOARD, Said, Screen};
 const CAST: &str = "org.gnome.Mutter.ScreenCast";
 const CONTROL: &str = "org.gnome.Mutter.RemoteDesktop";
 const DISPLAYS: &str = "org.gnome.Mutter.DisplayConfig";
+const SAVER: &str = "org.gnome.ScreenSaver";
+/// The page knows it by these words and offers to turn the screen on.
+const OFF: &str = "the screen of this PC is blank";
+const LOGIN: &str = "org.freedesktop.login1";
 const ANSWER: Duration = Duration::from_secs(5);
+/// GNOME allows sharing a moment after the screen is on again.
+const AWAKE_WITHIN: Duration = Duration::from_secs(2);
 const PASTED: Duration = Duration::from_millis(300);
 const QUIET: Duration = Duration::from_millis(80);
 const SHIFT: u32 = 42;
@@ -86,6 +92,40 @@ async fn proxy(
         .await
 }
 
+/// GNOME shares nothing while the screen is off. The viewer is asked before it is turned on.
+async fn is_on(c: &Connection) -> anyhow::Result<()> {
+    let saver = proxy(c, SAVER, "/org/gnome/ScreenSaver", SAVER).await?;
+    // Not every GNOME has it, and then nothing is in the way.
+    if !matches!(saver.call("GetActive", &()).await, Ok(true)) {
+        return Ok(());
+    }
+    match locked().await {
+        Ok(false) => bail!(OFF),
+        Ok(true) => bail!("the screen of this PC is locked. Unlock it there first"),
+        Err(e) => {
+            tracing::warn!("cannot tell whether the screen is locked: {e:#}");
+            bail!("the screen of this PC is off. Press a key there first");
+        }
+    }
+}
+
+async fn locked() -> anyhow::Result<bool> {
+    let c = Connection::system().await?;
+    let user = format!("/org/freedesktop/login1/user/_{}", unsafe {
+        libc::getuid()
+    });
+    let user = proxy(&c, LOGIN, user, "org.freedesktop.login1.User").await?;
+    let (_, session): (String, OwnedObjectPath) = user.get_property("Display").await?;
+    let session = proxy(
+        &c,
+        LOGIN,
+        session.as_str(),
+        "org.freedesktop.login1.Session",
+    )
+    .await?;
+    Ok(session.get_property("LockedHint").await?)
+}
+
 fn screens(monitors: &[Monitor], logical: &[Logical]) -> Vec<Screen> {
     let mut all: Vec<Screen> = logical
         .iter()
@@ -131,6 +171,7 @@ impl Desktop {
         let c = connect()
             .await
             .context("nobody is logged in to the desktop of this PC")?;
+        is_on(&c).await?;
         let displays = proxy(&c, DISPLAYS, "/org/gnome/Mutter/DisplayConfig", DISPLAYS).await?;
         let (_, monitors, logical, _): (u32, Vec<Monitor>, Vec<Logical>, Props) = displays
             .call("GetCurrentState", &())
@@ -141,7 +182,14 @@ impl Desktop {
         let screen = screen.context("this PC has no screen that is on")?.clone();
 
         let all = proxy(&c, CONTROL, "/org/gnome/Mutter/RemoteDesktop", CONTROL).await?;
-        let path: OwnedObjectPath = all.call("CreateSession", &()).await?;
+        let start = Instant::now();
+        let path: OwnedObjectPath = loop {
+            match all.call("CreateSession", &()).await {
+                Ok(path) => break path,
+                Err(e) if start.elapsed() > AWAKE_WITHIN => return Err(e.into()),
+                Err(_) => sleep(Duration::from_millis(100)).await,
+            }
+        };
         let control = proxy(
             &c,
             CONTROL,

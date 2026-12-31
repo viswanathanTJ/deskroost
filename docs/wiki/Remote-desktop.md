@@ -25,5 +25,8 @@ moving drags, sliding scrolls and two fingers zoom.
 Hold the phone sideways for a larger picture, or press the full screen button. **Sharp**, **Normal** and **Light** trade quality for data. On a slow
 connection the quality goes down by itself; pick one to raise it again. Copied text goes both ways.
 
+When the screen of the PC is blank, DeskRoost asks before it turns it on, as people near it then see the desktop too. A locked
+screen stays locked: unlock it there first.
+
 GNOME shows its orange sharing mark on the PC while someone watches. Sound, files, the login screen and other desktops
 are not supported.

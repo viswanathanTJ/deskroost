@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PaneLink } from "../hub";
 import { type About, code, Player, type Quality, type Say, typed } from "../remote";
 import { follow, gain, hold, inView } from "../pad";
+import { send } from "../powerParts";
 import { hub, useApp, useCurrentPc } from "../state";
 import { Dialog, DialogHead, Icon, Segments, Switch, toast } from "../ui";
 
@@ -79,6 +80,8 @@ function Start({ name, online, go }: { name: string; online: boolean; go(): void
   );
 }
 
+/** As crates/screen says it. */
+const BLANK = "the screen of this PC is blank";
 const LEAVE = "Ctrl+Shift+Esc";
 /** A phone keyboard only reports what changed in a field, so there is always something to erase. */
 const FILL = "    ";
@@ -113,6 +116,14 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
   const [about, setAbout] = useState<About | null>(null);
   const [live, setLive] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
+  const blank = !live && trouble === BLANK;
+  const [turning, setTurning] = useState(false);
+  /** The picture comes by itself: opening it is tried every second. */
+  const turnOn = async () => {
+    setTurning(true);
+    if (await send({ do: "screen", on: true })) setTrouble(null);
+    setTurning(false);
+  };
   const [quality, setQuality] = useState(kept);
   const [only, setOnly] = useState(false);
   const [how, setHow] = useState(keptFinger);
@@ -630,8 +641,20 @@ function Live(p: { pc: string; name: string; screen: string; pick(screen: string
         {(trouble || !live) && (
           <div className="rdover" role="status">
             <div className="card">
-              <b>{trouble ? "No picture" : `Connecting to ${p.name}…`}</b>
-              {trouble && <p className="mut">{trouble}</p>}
+              {blank ? (
+                <>
+                  <b>The screen of {p.name} is blank</b>
+                  <p className="mut">Turn it on to go on? People near it will see the desktop.</p>
+                  <button className="btn pri" autoFocus disabled={turning} onClick={() => void turnOn()}>
+                    <Icon name="monitor" /> {turning ? "Turning on…" : "Turn on and connect"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <b>{trouble ? "No picture" : `Connecting to ${p.name}…`}</b>
+                  {trouble && <p className="mut">{trouble}</p>}
+                </>
+              )}
               {end}
             </div>
           </div>
