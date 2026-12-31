@@ -81,9 +81,11 @@ export async function openTerminal(kind: Kind, where: Where = null): Promise<boo
   try {
     if (kind === "claude") {
       toast("Starting Claude in a new tab…");
+      // Who is in the terminals stays there.
+      const asChat = getState().screen !== "terminal";
       const from = where === null ? (currentWindow()?.panes.find((p) => p.id === currentPane())?.cwd ?? null) : where || null;
       const pane = await runInTab(from, "claude", revealSoon);
-      if (pane) chatSoon(pc, pane);
+      if (pane && asChat) chatSoon(pc, pane);
       return !!pane;
     }
     const at = { beside: where === null ? currentPane() : null, folder: where || null };

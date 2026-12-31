@@ -12,7 +12,7 @@ const KINDS: { kind: Kind; name: string; about: string; key: string; mark: strin
   { kind: "normal", name: "Normal terminal", about: "Your shell without tmux. It ends when DeskRoost restarts.", key: "T", mark: "SH" },
   { kind: "tmux", name: "tmux window", about: "In the session you are in. Also there over ssh.", key: "W", mark: "TM" },
   { kind: "session", name: "New tmux session", about: "A separate group of windows.", key: "S", mark: "TM" },
-  { kind: "claude", name: "Claude chat", about: "Opens as chat, in a tmux window.", key: "C", mark: "AI" },
+  { kind: "claude", name: "Claude chat", about: "Claude in a tmux window. Opens in the view you are in.", key: "C", mark: "AI" },
 ];
 const MOST = 4;
 
