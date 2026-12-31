@@ -94,6 +94,10 @@ Paste, drop or add a picture (PNG, JPEG, GIF, WebP) in the message box to send i
 In a terminal, paste or drop it too: the picture goes to the PC, and its path is pasted, which Claude Code takes for the picture.
 All keys: [Shortcuts](Shortcuts.md).
 
+**Without a connection** a message waits and says so. It goes out by itself when the PC can be reached again, also when you look at
+another chat meanwhile, and is typed only once. After 10 minutes it comes back into the message box. Keep the page open until then.
+Answers to Claude's questions do not wait, as another question may be there by then.
+
 ## Sleeping chats
 
 A Claude that waits for nothing still holds its memory, and so do its helper programs. DeskRoost closes it when you have not used

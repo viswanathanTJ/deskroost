@@ -14,7 +14,7 @@ export type Req =
   | { do: "rules" }
   | { do: "set_rules"; rules: Rules }
   | { do: "sleep"; chats: ChatId[] }
-  | { do: "wake"; chat: ChatId; text: string; pictures: string[] }
+  | { do: "wake"; chat: ChatId; text: string; pictures: string[]; once?: string }
   | { do: "keep"; chat: ChatId; on: boolean }
   | { do: "drafts"; chats: ChatId[] }
   | { do: "forget"; chat: ChatId };

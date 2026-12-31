@@ -46,6 +46,9 @@ pub enum Req {
         /// As in [`crate::talk::Req::Say`].
         #[serde(default)]
         pictures: Vec<String>,
+        /// As in [`crate::talk::Req::Say`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        once: Option<String>,
     },
     /// Never lets it sleep by itself, or allows it again.
     Keep {

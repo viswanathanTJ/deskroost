@@ -39,6 +39,7 @@ import {
 import { picturesIn } from "../files";
 import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, takePictures, usePictures } from "../pictures";
 import { ACTIVE_HOURS, type ChatOrder, isActive, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
+import { steady } from "../steady";
 import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, hasAnswers, runningIn, taskView, uncovered } from "../claude-view";
 import { between, canSpeak, hintsFor, listen, type Listening, type Voice } from "../voice";
@@ -65,12 +66,21 @@ interface Kept {
   older: number | null;
   next: Place | null;
   /** Sent from here and not in the chat yet. */
-  sent: { id: number; text: string; pictures: Picture[]; /** The PC said that it waits. */ waited?: boolean }[];
+  sent: { id: number; text: string; pictures: Picture[]; /** The PC said that it waits. */ waited?: boolean; /** The PC cannot be reached. */ offline?: boolean }[];
   draft: string;
 }
 /** Chats that were open stay ready. */
 const KEPT = new Map<string, Kept>();
 const MOST_KEPT = 12;
+/** The page that shows a chat. A message may arrive when its chat was left, or opened again. */
+const SHOWN = new Map<string, { change(c: Partial<Kept>): void; now(): Kept }>();
+const keep = (key: string, kept: Kept) => {
+  KEPT.delete(key);
+  KEPT.set(key, kept);
+  for (const k of KEPT.keys()) if (KEPT.size > MOST_KEPT) KEPT.delete(k);
+};
+/** Messages of a chat go out one after the other. */
+const TURNS = new Map<string, Promise<void>>();
 /** A page that stays open for days must not grow without end. */
 const MOST_ITEMS = 1500;
 const EMPTY: Kept = { items: [], rows: [], older: null, next: null, sent: [], draft: "" };
@@ -100,13 +110,18 @@ function useTalk(pc: string, id: string, seat: Seat | null, mark: { current: num
   const put = useCallback(
     (change: Partial<Kept>) => {
       now.current = { ...now.current, ...change };
-      KEPT.delete(key);
-      KEPT.set(key, now.current);
-      for (const k of KEPT.keys()) if (KEPT.size > MOST_KEPT) KEPT.delete(k);
+      keep(key, now.current);
       setKept(now.current);
     },
     [key],
   );
+  useLayoutEffect(() => {
+    const me = { change: put, now: () => now.current };
+    SHOWN.set(key, me);
+    return () => {
+      if (SHOWN.get(key) === me) SHOWN.delete(key);
+    };
+  }, [key, put]);
   const pane = seat?.pane;
   const pid = seat?.pid;
   const [trouble, setTrouble] = useState("");
@@ -761,22 +776,39 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
       const mine = { id: ++numbers, text, pictures };
       stuck.current = true;
       put({ sent: [...now.current.sent, mine] });
-      const gone = () => put({ sent: now.current.sent.filter((s) => s.id !== mine.id) });
+      const key = `${pc} ${talk}`;
+      const kept = () => SHOWN.get(key)?.now() ?? KEPT.get(key) ?? EMPTY;
+      const change = (c: Partial<Kept>) => {
+        const shown = SHOWN.get(key);
+        if (shown) shown.change(c);
+        else keep(key, { ...kept(), ...c });
+      };
+      const gone = () => change({ sent: kept().sent.filter((s) => s.id !== mine.id) });
+      const offline = (offline: boolean) => change({ sent: kept().sent.map((s) => (s.id === mine.id ? { ...s, offline } : s)) });
+      const before = TURNS.get(key);
+      let next = () => {};
+      TURNS.set(key, new Promise((r) => (next = r)));
+      await before;
       try {
         const files = pictures.flatMap((p) => p.path ?? []);
+        const once = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join("-");
         // Its PC keeps the message until Claude can take it, also when this page is closed by then.
-        if (asleep || !seat) await wake(pc, id, text, files);
-        else await hub.request(pc, { op: "talk", do: "say", at: seat, text, pictures: files });
+        const ask = (): Promise<unknown> => (asleep || !seat ? wake(pc, id, text, files, once) : hub.request(pc, { op: "talk", do: "say", at: seat, text, pictures: files, once }));
+        await steady(ask, { waits: () => offline(true), ready: () => hub.online() });
+        offline(false);
         // A command such as /model answers on Claude's screen, not as a message.
         if (/^[/!#]/.test(text)) window.setTimeout(gone, 1500);
       } catch (e) {
         gone();
         giveBack(`${pc} ${id}`, pictures);
-        put({ draft: now.current.draft ? `${text}\n${now.current.draft}` : text });
+        const { draft } = kept();
+        change({ draft: draft ? `${text}\n${draft}` : text });
         toast(`Not sent: ${e instanceof Error ? e.message : "no answer"}`, "err");
+      } finally {
+        next();
       }
     },
-    [pc, id, seat, live, put, now],
+    [pc, id, talk, seat, live, put, now],
   );
   /** Takes back all that waits, into the message box, or drops `only` this one. `false`: nothing waited any more. */
   const takeBack = useCallback(
@@ -941,7 +973,7 @@ function Talk(p: Chosen & { seat: Seat | null; side: SideState; running: number;
               {w.text}
               </span>
               <span className="twaiting">
-                <small className="mut">waits</small>
+                {w.mine?.offline && w.waits === null ? <small className="c-amber" role="status">No connection. Sends by itself</small> : <small className="mut">waits</small>}
                 {seat && w.waits !== null && (
                   <button className="btn ghost icon" title="Cancel this message. ↑ in the empty message box takes back all that waits, to change it" aria-label={`Cancel the waiting message ${w.text.slice(0, 60)}`} disabled={taking !== null} onPointerDown={(e) => e.preventDefault()} onClick={() => void takeBack(w.waits)}>
                     <Icon name="x" />

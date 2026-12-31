@@ -23,7 +23,7 @@ export async function letSleep(pc: PcId, chats: Chat[]) {
     failed(e);
   }
 }
-export const wake = (pc: PcId, chat: string, text = "", pictures: string[] = []) => hub.request(pc, { op: "sleep", do: "wake", chat, text, pictures });
+export const wake = (pc: PcId, chat: string, text = "", pictures: string[] = [], once?: string) => hub.request(pc, { op: "sleep", do: "wake", chat, text, pictures, once });
 export const wakeUp = (pc: PcId, c: Chat) => void (c.id && wake(pc, c.id).catch(failed));
 export const forget = (pc: PcId, chat: string) => void hub.request(pc, { op: "sleep", do: "forget", chat }).catch(failed);
 export function keepAwake(pc: PcId, c: Chat, on: boolean) {

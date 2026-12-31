@@ -110,7 +110,9 @@ pub async fn answer(
             .await
         }
         Req::Pictures => blocking(|| picture_folder(true).map(Reply::Pictures)).await,
-        Req::Say { at, text, pictures } => {
+        Req::Say {
+            at, text, pictures, ..
+        } => {
             if (text.trim().is_empty() && pictures.is_empty()) || text.len() > LONGEST {
                 return Err(ApiError::BadRequest("text".into()));
             }

@@ -21,6 +21,7 @@ use deskroost_tmux::{TmuxServer, TmuxTarget};
 use tokio::sync::{Notify, broadcast};
 use tokio::task::spawn_blocking;
 
+use crate::once::Once;
 use crate::sleep::Naps;
 use crate::{git, talk};
 
@@ -44,6 +45,7 @@ pub struct LocalPc {
     home: PathBuf,
     claude: Arc<ClaudeMonitor>,
     naps: Arc<Naps>,
+    said: Once,
     metrics: Arc<Metrics>,
     files: Arc<Files>,
     space: Arc<Space>,
@@ -70,6 +72,7 @@ impl LocalPc {
         let (claude, metrics) = (Arc::new(claude), Arc::new(metrics));
         let pc = Arc::new(Self {
             naps: Naps::start(tmux.clone(), claude.clone(), metrics.clone(), &data),
+            said: Once::default(),
             tmux,
             shells: Shells::start(),
             home: home.clone(),
@@ -294,16 +297,39 @@ impl AgentBackend for LocalPc {
                 let power = power.ok_or_else(|| ApiError::Unavailable("still starting".into()))?;
                 return power.request(req).await.map(AgentReply::Power);
             }
-            AgentReq::Sleep(req) => return self.naps.answer(req).await.map(AgentReply::Sleep),
-            AgentReq::Talk(req) => {
-                let req = match self.naps.before(req).await? {
-                    Some(req) => req,
-                    // It sleeps, and gets the message when it is awake.
-                    None => return Ok(AgentReply::Talk(deskroost_proto::talk::Reply::Done)),
+            AgentReq::Sleep(mut req) => {
+                let once = match &mut req {
+                    deskroost_proto::sleep::Req::Wake { once, .. } => once.take(),
+                    _ => None,
                 };
-                return talk::answer(&self.tmux, &self.claude, req)
-                    .await
-                    .map(AgentReply::Talk);
+                let naps = self.naps.clone();
+                let work = async move { naps.answer(req).await.map(AgentReply::Sleep) };
+                return match once {
+                    Some(name) => self.said.run(name, work).await,
+                    None => work.await,
+                };
+            }
+            AgentReq::Talk(mut req) => {
+                let once = match &mut req {
+                    deskroost_proto::talk::Req::Say { once, .. } => once.take(),
+                    _ => None,
+                };
+                let (naps, tmux) = (self.naps.clone(), self.tmux.clone());
+                let claude = self.claude.clone();
+                let work = async move {
+                    let req = match naps.before(req).await? {
+                        Some(req) => req,
+                        // It sleeps, and gets the message when it is awake.
+                        None => return Ok(AgentReply::Talk(deskroost_proto::talk::Reply::Done)),
+                    };
+                    talk::answer(&tmux, &claude, req)
+                        .await
+                        .map(AgentReply::Talk)
+                };
+                return match once {
+                    Some(name) => self.said.run(name, work).await,
+                    None => work.await,
+                };
             }
             AgentReq::Git(req) => return git::answer(req).await.map(AgentReply::Git),
             AgentReq::MoveWindow {

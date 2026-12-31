@@ -22,7 +22,7 @@ export type Req =
   /** What waits until Claude has time for it: all of it, or `only` this one. `sent` tells how to send those with pictures again. */
   | { do: "take_back"; chat: string; at: Seat; only: string | null; sent: { waits: string; text: string; pictures: string[] }[] }
   | { do: "pictures" }
-  | { do: "say"; at: Seat; text: string; pictures: string[] }
+  | { do: "say"; at: Seat; text: string; pictures: string[]; once?: string }
   | { do: "press"; at: Seat; key: Key }
   | { do: "agent"; at: Seat; act: AgentAct; row: number; label: string; total: number }
   | { do: "stop_task"; at: Seat; name: string; newer: number; of: number };

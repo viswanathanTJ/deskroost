@@ -196,6 +196,7 @@ impl Naps {
                 chat,
                 text,
                 pictures,
+                ..
             } => {
                 let empty = text.trim().is_empty() && pictures.is_empty();
                 self.wake(chat, (!empty).then_some((text, pictures)))?;
@@ -241,14 +242,24 @@ impl Naps {
                 self.now().looked.insert(id, report::now());
                 Ok(Some(req))
             }
-            said::Req::Say { at, text, pictures } => {
+            said::Req::Say {
+                at,
+                text,
+                pictures,
+                once,
+            } => {
                 let asleep = self.now().kept.naps.iter().find_map(|n| {
                     let here = n.chat.pane.as_ref() == Some(&at.pane) && n.chat.pid == at.pid;
                     n.chat.id.clone().filter(|_| here)
                 });
                 match asleep {
                     Some(chat) => self.wake(chat, Some((text, pictures))).map(|()| None),
-                    None => Ok(Some(said::Req::Say { at, text, pictures })),
+                    None => Ok(Some(said::Req::Say {
+                        at,
+                        text,
+                        pictures,
+                        once,
+                    })),
                 }
             }
             _ => Ok(Some(req)),
@@ -531,7 +542,12 @@ impl Naps {
                     return Ok(());
                 };
                 let at = Seat { pane, pid: c.pid };
-                let say = said::Req::Say { at, text, pictures };
+                let say = said::Req::Say {
+                    at,
+                    text,
+                    pictures,
+                    once: None,
+                };
                 talk::answer(&self.tmux, &self.claude, say)
                     .await
                     .map_err(told)?;

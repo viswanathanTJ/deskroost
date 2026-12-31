@@ -3,6 +3,7 @@
 mod agent;
 mod config;
 mod git;
+mod once;
 mod sleep;
 mod talk;
 

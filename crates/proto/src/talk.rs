@@ -48,6 +48,9 @@ pub enum Req {
         /// Files in the folder that `Pictures` names. They come before the text.
         #[serde(default)]
         pictures: Vec<String>,
+        /// Names this message, so that the PC types it once when it is sent again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        once: Option<String>,
     },
     /// Takes back what waits until Claude has time for it. Claude Code gives back all of it at once, so
     /// what should stay is sent again. Only for a PC that tells [`Screen::waits`]: an older one leaves
