@@ -271,11 +271,13 @@ function moveThisTab(by: 1 | -1) {
   if (to) moveTab(w.id, to, by > 0);
   else toast(`This is the ${by > 0 ? "last" : "first"} tab here`);
 }
-/** Starts Claude in a new tab and opens its chat when it is known. */
+/** Starts Claude in a new tab and opens its chat when it is known, or its terminal on the Terminal screen. */
 export const inShell = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 export async function startChat(folder: string | null, command = "claude", says = "Starting Claude in a new tab…") {
   toast(says);
-  const pc = getState().pc;
+  const { pc, screen } = getState();
+  // Who is in the terminals stays there.
+  if (screen === "terminal") return void (await runInTab(folder, command, revealSoon));
   const pane = await runInTab(folder, command);
   if (!pane || !pc) return;
   const until = Date.now() + 25_000;
@@ -624,7 +626,7 @@ const RUN: Record<Does, (n: number, way: Way) => void> = {
   move_left: () => moveThisTab(-1),
   move_right: () => moveThisTab(1),
   waiting: waitingOrSay,
-  new: () => (onChats() ? newChat() : void newTab()),
+  new: () => (onChats() || getState().screen === "terminal" ? newChat() : void newTab()),
   choose: () => show("newterm"),
   close: () => {
     const s = getState();

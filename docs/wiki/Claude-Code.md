@@ -64,6 +64,7 @@ everybody goes on seeing what they see. Click the button again to leave the tabs
 The list of chats is in the side bar: the lowest of the four icons at the edge, or `Ctrl+;`, then `L`.
 
 **+** starts a chat in a folder you used before, or in any other: type a path such as `~/code/`. It gets its own tmux tab. After the folder, choose **New chat** or one of its earlier chats to go on with it. **Options** are added to the `claude` command, such as `--model opus`.
+On the Terminal screen **+** (or `Ctrl+;`, then `+`) does the same, opens the chat as a terminal, and also has **Terminal without Claude** for the folder.
 
 To go on with a chat from any folder, type part of its name in the same field: `desk` finds `desk-voice` and `desk-brag`. Folders come
 first, then at most three chats. `c:` in front finds only chats, and all of them: `c:desk`, or `c:` alone for the latest. The name is the one

@@ -73,7 +73,7 @@ export const TABLE: KeyRow[] = [
   { keys: ["Tab"], group: "Tabs", does: "last", what: all("The tab before") },
   { keys: ["<"], group: "Tabs", does: "move_left", what: { terminal: "Move this tab to the left", chat: "Move this tab to the left" } },
   { keys: [">"], group: "Tabs", does: "move_right", what: { terminal: "Move this tab to the right", chat: "Move this tab to the right" } },
-  { keys: ["+"], group: "Tabs", does: "new", what: { terminal: "New tab, same folder", chat: "New chat", other: "New tab" } },
+  { keys: ["+"], group: "Tabs", does: "new", what: { terminal: "Chat or terminal in any folder", chat: "New chat", other: "New tab" } },
   { keys: ["n"], group: "Tabs", does: "choose", what: all("Choose what to open") },
   { keys: ["Q"], group: "Tabs", does: "close", what: { terminal: "Close this tab", chat: "End this chat" } },
   { keys: ["w"], group: "Go to", does: "swap", what: { terminal: "Show as chat", chat: "Show as terminal", other: "Chats" } },

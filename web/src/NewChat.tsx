@@ -1,11 +1,12 @@
 // Where a new chat starts: a folder used before, or any other by its path. Or an earlier chat, by its name.
+// The same on the Terminal screen, where all of it opens as a terminal.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Entry, isHidden, join, nameOf, parentOf, shown, sorted, typedPath } from "./files";
 import { listAll, sentence } from "./files-api";
-import { inShell, startChat } from "./keys";
+import { inShell, newTab, startChat } from "./keys";
 import { chatsFor, foldersFor } from "./recent";
-import { chatsInOrder, getState, go, hub, openChat, useApp, useCurrentPc } from "./state";
+import { chatsInOrder, currentPane, currentWindow, getState, go, hub, openChat, showPane, useApp, useCurrentPc } from "./state";
 import type { Earlier, Recent } from "./talk";
 import { chatName, Dialog, duration, Icon, focusFirst } from "./ui";
 
@@ -14,20 +15,23 @@ const MOST = 200;
 /** A new chat, or an earlier one to go on with. */
 function start(folder: string, id: string | null, options = "") {
   const s = getState();
-  if (s.screen !== "chats") go("chats");
+  const inTerminal = s.screen === "terminal";
+  if (!inTerminal && s.screen !== "chats") go("chats");
   // Two programs must not write to one chat.
-  if (id && s.data[s.pc ?? ""]?.chats?.some((c) => c.id === id)) return void openChat(id);
+  const known = id && s.data[s.pc ?? ""]?.chats?.find((c) => c.id === id);
+  if (known) return inTerminal && known.pane ? showPane(known.pane) : openChat(id);
   void startChat(folder, ["claude", ...(id ? ["--resume", inShell(id)] : []), options.trim()].filter(Boolean).join(" "));
 }
 
 /** First the folder, then a new chat there or one of its earlier ones. */
 export function NewChat({ onClose }: { onClose(): void }) {
   const [folder, setFolder] = useState<string | null>(null);
+  const inTerminal = useApp((s) => s.screen === "terminal");
   const goOn = (e: Earlier) => {
     onClose();
     start(e.folder, e.id);
   };
-  return folder === null ? <WhichFolder onClose={onClose} choose={setFolder} goOn={goOn} /> : <WhichChat folder={folder} onClose={onClose} back={() => setFolder(null)} />;
+  return folder === null ? <WhichFolder title={inTerminal ? "New tab" : "New chat"} onClose={onClose} choose={setFolder} goOn={goOn} /> : <WhichChat folder={folder} onClose={onClose} back={() => setFolder(null)} />;
 }
 
 function WhichChat({ folder, onClose, back }: { folder: string; onClose(): void; back(): void }) {
@@ -35,6 +39,7 @@ function WhichChat({ folder, onClose, back }: { folder: string; onClose(): void;
   const phone = useApp((s) => s.phone);
   const id = pc?.id ?? "";
   const running = useApp((s) => s.data[id]?.chats);
+  const inTerminal = useApp((s) => s.screen === "terminal");
   const [all, setAll] = useState<Earlier[] | null>(null);
   const [text, setText] = useState("");
   const [options, setOptions] = useState("");
@@ -54,15 +59,17 @@ function WhichChat({ folder, onClose, back }: { folder: string; onClose(): void;
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const found = (all ?? []).filter((e) => words.every((w) => e.title.toLowerCase().includes(w)));
   // While searching, the first match is what Enter should take.
-  const rows: (Earlier | null)[] = words.length ? [...found, null] : [null, ...found];
+  const fresh: (null | "shell")[] = inTerminal ? [null, "shell"] : [null];
+  const rows: (Earlier | null | "shell")[] = words.length ? [...found, ...fresh] : [...fresh, ...found];
   const row = Math.min(at, rows.length - 1);
   useEffect(() => {
     list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
   }, [row, text]);
   const live = (e: Earlier) => running?.some((c) => c.id === e.id);
-  const run = (e: Earlier | null) => {
+  const run = (e: Earlier | null | "shell") => {
     onClose();
-    start(folder, e?.id ?? null, options);
+    if (e === "shell") void newTab(folder);
+    else start(folder, e?.id ?? null, options);
   };
   const keys = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
@@ -113,13 +120,16 @@ function WhichChat({ folder, onClose, back }: { folder: string; onClose(): void;
         </button>
       </div>
       <div className="pall ncl" id="ncl" role="listbox" aria-label="New or earlier chat" ref={list}>
-        {rows.map((e, i) => (
-          <button key={e?.id ?? "new"} id={`nc-${i}`} className="pali" role="option" aria-selected={i === row} tabIndex={-1} onClick={() => run(e)}>
-            <Icon name={e ? "clock" : "plus"} className={e ? "mut" : "c-blue"} />
-            <bdi className="grow ell">{e ? e.title : "New chat"}</bdi>
-            {e && <small>{live(e) ? "running" : `${duration(Date.now() - e.at)} ago`}</small>}
-          </button>
-        ))}
+        {rows.map((e, i) => {
+          const old = e === "shell" ? null : e;
+          return (
+            <button key={old?.id ?? (e ? "shell" : "new")} id={`nc-${i}`} className="pali" role="option" aria-selected={i === row} tabIndex={-1} onClick={() => run(e)}>
+              <Icon name={old ? "clock" : e ? "term" : "plus"} className={old ? "mut" : "c-blue"} />
+              <bdi className="grow ell">{old ? old.title : e ? "Terminal without Claude" : "New chat"}</bdi>
+              {old && <small>{live(old) ? "running" : `${duration(Date.now() - old.at)} ago`}</small>}
+            </button>
+          );
+        })}
         {!all && <div className="empty">Loading earlier chats…</div>}
         {all && !found.length && <div className="empty">{all.length ? "No earlier chat matches." : "No earlier chats in this folder."}</div>}
       </div>
@@ -172,8 +182,8 @@ export function WhichFolder({ onClose, choose, goOn, title = "New chat" }: { onC
     let here = true;
     const s = getState();
     const chats = chatsInOrder(s.data[id]);
-    // The folder of the open chat first, so Enter alone starts another one there.
-    const open = chats.find((c) => c.id && c.id === s.chat);
+    // The folder of the open chat or terminal first, so Enter alone starts another one there.
+    const open = s.screen === "terminal" ? currentWindow()?.panes.find((p) => p.id === currentPane()) : chats.find((c) => c.id && c.id === s.chat);
     const now = [...(open ? [open] : []), ...chats].map((c) => ({ path: c.cwd, at: 0 }));
     const put = (known: Recent[]) => {
       const seen = new Set<string>();

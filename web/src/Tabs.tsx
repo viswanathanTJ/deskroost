@@ -108,15 +108,9 @@ export function Tabs({ view, w, hasChat, children }: { view: "terminal" | "chat"
       </div>
       <FoldedTabs tabs={folded} from={tabs.length} chatOf={(t) => chatOf(t, chats)} open={openTab} />
       <div className="plus">
-        {inChat ? (
-          <button className="btn" data-does="new" aria-label="New chat" title="New chat (Alt+N)" disabled={!ready} onClick={newChat}>
-            <Icon name="plus" />
-          </button>
-        ) : (
-          <button className="btn" data-does="new" aria-label="New tab" title="New tab of the same kind, in the same folder (Ctrl+Shift+T)" disabled={!ready} onClick={() => void newTab()}>
-            <Icon name="plus" />
-          </button>
-        )}
+        <button className="btn" data-does="new" aria-label={inChat ? "New chat" : "New tab"} title={inChat ? "New chat (Alt+N)" : "Open a chat or terminal in any folder (Ctrl+; then +). Ctrl+Shift+T: a terminal in this folder"} disabled={!ready} onClick={newChat}>
+          <Icon name="plus" />
+        </button>
         <button className="btn" id="newterm" data-does="choose" aria-label="Choose what to open" aria-haspopup="dialog" title="Choose what to open, and where (Ctrl+; then N)" disabled={!ready} onClick={() => openOverlay("newterm")}>
           <Icon name="chevd" />
         </button>
