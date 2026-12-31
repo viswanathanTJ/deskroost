@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use deskroost_proto::power::{
-    Action, Blocker, Entry, Keep, Outcome, Permission, Permissions, Reply, Req, State,
+    Action, Blocker, Display, Entry, Keep, Outcome, Permission, Permissions, Reply, Req, State,
 };
 use deskroost_proto::{AgentBackend, AgentReply, AgentReq, ApiError, ChatState, Millis};
 use tokio::sync::{Notify, watch};
@@ -80,6 +80,7 @@ struct Seen {
     loads: VecDeque<(Millis, f32)>,
     can: Permissions,
     others: Vec<Blocker>,
+    display: Option<Display>,
     gnome: bool,
     refreshed_at: Millis,
     /// DeskRoost's own locks are let go for a suspend, since then.
@@ -183,6 +184,16 @@ impl Power {
                     Ok(())
                 })?;
                 self.act(action, &entry).await?;
+            }
+            Req::Screen { on } => {
+                let done = self.system.screen(on).await;
+                self.read_display().await;
+                done?;
+            }
+            Req::BlankAfter { seconds } => {
+                let done = self.system.blank_after(seconds).await;
+                self.read_display().await;
+                done?;
             }
             Req::Save { schedule } => self.change(|core| core.save(schedule, now))?,
             Req::Delete { id } => self.change(|core| core.delete(id, now))?,
@@ -388,6 +399,12 @@ impl Power {
         done
     }
 
+    async fn read_display(&self) {
+        let display = self.system.display().await;
+        locked(&self.seen).display = display;
+        self.publish();
+    }
+
     async fn refresh(&self) {
         let now = (self.clock)().at;
         {
@@ -398,15 +415,17 @@ impl Power {
             seen.refreshed_at = now;
         }
         let system = self.system.clone();
-        let (can, others, gnome) = tokio::join!(
+        let (can, others, display, gnome) = tokio::join!(
             self.system.permissions(),
             self.system.blockers(),
+            self.system.display(),
             tokio::task::spawn_blocking(move || system.is_gnome()),
         );
         {
             let mut seen = locked(&self.seen);
             seen.can = can;
             seen.others = others.unwrap_or_default();
+            seen.display = display;
             seen.gnome = gnome.unwrap_or(false);
         }
         self.hold();
@@ -425,6 +444,7 @@ impl Power {
             state.awake.battery = seen.facts.battery;
             state.awake.screen_unsupported = seen.gnome;
             state.others.clone_from(&seen.others);
+            state.display = seen.display;
             state.can = seen.can.clone();
         }
         locked(&self.held).core.show(&mut state);

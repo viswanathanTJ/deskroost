@@ -1,6 +1,6 @@
 import "./power.css";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Action, AwakeOption, Keep, Rule, Schedule, State, When } from "../power";
+import type { Action, AwakeOption, Display, Keep, Rule, Schedule, State, When } from "../power";
 import { ask, chatsNow, Countdown, send, useNow } from "../powerParts";
 import {
   ACTIONS,
@@ -67,6 +67,7 @@ export function Power() {
             {power.runs_hub && <HubNote pc={pc.name} />}
             <Refused state={power} pc={pc.name} />
             <Tiles state={power} onPick={(action) => setOpen({ kind: "now", action })} />
+            {power.display && <Screen display={power.display} pc={pc.name} />}
             <h2>Schedules</h2>
             <Schedules state={power} chats={now} pc={pc.name} onOpen={setOpen} />
             <h2>Turning on again</h2>
@@ -293,6 +294,46 @@ function Tiles({ state, onPick }: { state: State; onPick(a: Action): void }) {
         ))}
       </div>
       {missing("suspend") && <p className="hint">This PC cannot suspend.</p>}
+    </>
+  );
+}
+
+/** The times that GNOME itself offers, in seconds. */
+const BLANK = [60, 120, 180, 240, 300, 480, 600, 720, 900, 0];
+const blankText = (s: number) => (s === 0 ? "Never" : s % 60 ? `${s} seconds` : s === 60 ? "1 minute" : `${s / 60} minutes`);
+
+function Screen({ display: d, pc }: { display: Display; pc: string }) {
+  const [busy, setBusy] = useState(false);
+  const turn = async () => {
+    setBusy(true);
+    await send({ do: "screen", on: d.off }, d.off ? "The screen is on." : d.locks ? "The screen is off and locked." : "The screen is off.");
+    setBusy(false);
+  };
+  const times = BLANK.includes(d.blank_after) ? BLANK : [d.blank_after, ...BLANK];
+  const off = d.locks
+    ? "Also locks it, as this PC is set. Then it can only be unlocked there, with the password."
+    : "Programs go on. It is not locked: a key or the mouse there turns it on again, and so do you from here.";
+  return (
+    <>
+      <h2>Screen</h2>
+      <div className="srows">
+        <Row title={d.locked ? "The screen is locked" : d.off ? "The screen is off" : "The screen is on"} help={d.locked ? `Unlock it at ${pc}, with the password.` : d.off ? `People near ${pc} see the desktop when you turn it on.` : off}>
+          {!d.locked && (
+            <button className="btn" disabled={busy} onClick={() => void turn()}>
+              <Icon name="monitor" /> {d.off ? "Turn on" : "Turn off"}
+            </button>
+          )}
+        </Row>
+        <Row title="Turn off by itself" help="After this time without use. The same setting as Screen Blank in the settings of the PC.">
+          <select className="inp" aria-label="Turn the screen off after" value={d.blank_after} onChange={(e) => void send({ do: "blank_after", seconds: Number(e.target.value) })}>
+            {times.map((s) => (
+              <option key={s} value={s}>
+                {blankText(s)}
+              </option>
+            ))}
+          </select>
+        </Row>
+      </div>
     </>
   );
 }

@@ -4,6 +4,8 @@
 
 - **Keep awake**: for a time, until all chats finish, or whenever a chat runs. Also with the lid closed. On battery it stops
   below 20% unless you change that.
+- **Screen** (GNOME): turn it off or on now, and choose after which time without use it turns itself off. It is locked too only
+  when the PC is set so. A locked screen can only be unlocked at the PC.
 - **Schedules**: power off, restart or suspend at a time.
 - The lock that keeps the PC awake lasts 60 seconds longer than DeskRoost itself, so that a restart does not put the PC to sleep.
 

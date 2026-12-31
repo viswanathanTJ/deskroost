@@ -585,6 +585,7 @@
             "restart": "unknown",
             "suspend": "unknown"
           },
+          "display": null,
           "history": [],
           "others": [],
           "pending": [],

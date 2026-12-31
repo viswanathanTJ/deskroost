@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use deskroost_proto::power::{Action, Battery, Blocker, Permission, Permissions};
+use deskroost_proto::power::{Action, Battery, Blocker, Display, Permission, Permissions};
 use deskroost_proto::{ApiError, Millis};
 use tokio::process::Command;
 
@@ -89,13 +89,85 @@ impl System {
         })
     }
 
-    async fn lock(&self) -> Result<(), ApiError> {
-        let sessions = self.sessions().await.map_err(ApiError::Unavailable)?;
+    /// The one of this user at the screen.
+    async fn at_screen(&self) -> Result<Option<Session>, String> {
         // SAFETY: always succeeds and touches no memory.
         let me = unsafe { libc::getuid() }.to_string();
-        let mine = |s: &&Session| s.user == me && s.screen && s.kind == "user";
-        let mut all = sessions.iter().filter(mine);
-        let session = all.clone().find(|s| s.active).or_else(|| all.next());
+        let mut all = self.sessions().await?;
+        all.retain(|s| s.user == me && s.screen && s.kind == "user");
+        let at = all.iter().position(|s| s.active).unwrap_or(0);
+        Ok((at < all.len()).then(|| all.swap_remove(at)))
+    }
+
+    async fn saver(&self, method: &[&str]) -> Result<String, String> {
+        let name = "org.gnome.ScreenSaver";
+        let mut args = vec!["--user", "--auto-start=no", "call", name];
+        args.extend(["/org/gnome/ScreenSaver", name]);
+        args.extend(method);
+        self.run("busctl", &args).await
+    }
+
+    /// Only GNOME can be asked.
+    pub async fn display(&self) -> Option<Display> {
+        let get =
+            async |schema: &str, key: &str| self.run("gsettings", &["get", schema, key]).await;
+        let (off, session, locks, after) = tokio::join!(
+            self.saver(&["GetActive"]),
+            self.at_screen(),
+            get("org.gnome.desktop.screensaver", "lock-enabled"),
+            get("org.gnome.desktop.session", "idle-delay"),
+        );
+        Some(Display {
+            off: match off.ok()?.trim() {
+                "b true" => true,
+                "b false" => false,
+                _ => return None,
+            },
+            locked: session.ok()??.locked,
+            locks: locks.ok()?.trim() == "true",
+            blank_after: after.ok()?.trim().rsplit(' ').next()?.parse().ok()?,
+        })
+    }
+
+    pub async fn screen(&self, on: bool) -> Result<(), ApiError> {
+        let no = |why: &str| Err(ApiError::Unavailable(why.into()));
+        // Read now: what is known may be some seconds old.
+        let Some(now) = self.display().await else {
+            return no(
+                "The screen of this PC cannot be turned on or off from here. It needs GNOME and someone logged in.",
+            );
+        };
+        if now.off != on {
+            return Ok(());
+        }
+        // GNOME would open a locked screen without the password.
+        if on && now.locked {
+            return no("The screen of this PC is locked. Unlock it there first.");
+        }
+        if !on && now.locks {
+            return self.lock().await;
+        }
+        let to = if on { "false" } else { "true" };
+        let done = self.saver(&["SetActive", "b", to]).await;
+        done.map(|_| ()).map_err(|said| {
+            let to = if on { "on" } else { "off" };
+            ApiError::Unavailable(format!("The screen was not turned {to}. ({said})"))
+        })
+    }
+
+    pub async fn blank_after(&self, seconds: u32) -> Result<(), ApiError> {
+        if seconds != 0 && !(30..=24 * 3600).contains(&seconds) {
+            return Err(ApiError::BadRequest("seconds".into()));
+        }
+        let to = seconds.to_string();
+        let args = ["set", "org.gnome.desktop.session", "idle-delay", &to];
+        let done = self.run("gsettings", &args).await;
+        done.map(|_| ())
+            .map_err(|said| ApiError::Unavailable(format!("The time was not changed. ({said})")))
+    }
+
+    async fn lock(&self) -> Result<(), ApiError> {
+        let session = self.at_screen().await.map_err(ApiError::Unavailable)?;
         let session = session.ok_or_else(|| {
             ApiError::Unavailable(
                 "Nobody is logged in at the screen of this PC, so there is nothing to lock.".into(),
@@ -256,6 +328,7 @@ struct Session {
     /// Has a graphical screen that can be locked.
     screen: bool,
     active: bool,
+    locked: bool,
     /// Used within the last minutes and not locked.
     busy: bool,
 }
@@ -273,6 +346,8 @@ impl Session {
             kind: get("Class")?.to_owned(),
             screen: matches!(get("Type"), Some("wayland" | "x11")),
             active,
+            // Not known counts as locked, so that nothing opens it.
+            locked: get("LockedHint") != Some("no"),
             busy: active && get("IdleHint") == Some("no") && get("LockedHint") != Some("yes"),
         })
     }

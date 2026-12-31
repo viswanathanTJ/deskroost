@@ -23,6 +23,15 @@ pub enum Req {
         action: Action,
         phone: bool,
     },
+    /// Turns the screen on or off. Only for a PC whose [`State::display`] is set: an older one leaves
+    /// the hub on a request it does not know.
+    Screen {
+        on: bool,
+    },
+    /// The screen turns itself off after this many seconds without use, never with 0. As above.
+    BlankAfter {
+        seconds: u32,
+    },
     /// Id 0 makes a new schedule.
     Save {
         schedule: Schedule,
@@ -150,6 +159,19 @@ pub struct State {
     pub pending: Vec<Pending>,
     /// Newest first.
     pub history: Vec<Entry>,
+    /// `None` when it cannot be turned on and off from here.
+    #[serde(default)]
+    pub display: Option<Display>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Display {
+    pub off: bool,
+    pub locked: bool,
+    /// Turning it off also locks it, as the desktop of this PC is set.
+    pub locks: bool,
+    /// Seconds without use. 0: never.
+    pub blank_after: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

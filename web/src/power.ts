@@ -65,6 +65,16 @@ export interface State {
   schedules: { schedule: Schedule; next: Millis | null }[];
   pending: Pending[];
   history: Entry[];
+  /** Missing on an older PC, `null` when it cannot be turned on and off from here. */
+  display?: Display | null;
+}
+export interface Display {
+  off: boolean;
+  locked: boolean;
+  /** Turning it off also locks it. */
+  locks: boolean;
+  /** Seconds without use. 0: never. */
+  blank_after: number;
 }
 export type Req =
   | { do: "state" }
@@ -72,6 +82,8 @@ export type Req =
   | { do: "awake"; keep: Keep | null }
   | { do: "set"; option: AwakeOption; on: boolean }
   | { do: "now"; action: Action; phone: boolean }
+  | { do: "screen"; on: boolean }
+  | { do: "blank_after"; seconds: number }
   | { do: "save"; schedule: Schedule }
   | { do: "delete"; id: number }
   | { do: "turn"; id: number; on: boolean }

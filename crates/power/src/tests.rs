@@ -987,3 +987,58 @@ async fn a_scheduled_suspend_respects_keep_awake() {
     b.pass(20).await;
     assert_eq!(b.fakes.acted(), ["systemctl --no-ask-password suspend"]);
 }
+
+const SAVER: &str = r#"case "$*" in
+*GetActive) echo "b $(cat "$DIR/off")";;
+*"SetActive b "*) echo "${!#}" > "$DIR/off";;
+*) echo 's "yes"';;
+esac"#;
+const SETTINGS: &str = r#"[ "$1" = set ] && echo "$4" > "$DIR/delay"
+case $3 in idle-delay) echo "uint32 $(cat "$DIR/delay")";; lock-enabled) cat "$DIR/locks";; esac"#;
+
+#[tokio::test]
+async fn the_screen_is_turned_off_and_on_but_never_unlocked() {
+    let b = Bench::new("2026-12-28 12:00");
+    let write = |name: &str, text: &str| std::fs::write(b.fakes.0.path().join(name), text).unwrap();
+    b.fakes.put("busctl", SAVER);
+    b.fakes.put("gsettings", SETTINGS);
+    for (name, text) in [("off", "false"), ("delay", "300"), ("locks", "false")] {
+        write(name, text);
+    }
+    let me = unsafe { libc::getuid() };
+    let session = |locked: &str| {
+        format!(
+            "[ \"$1\" = list-sessions ] && echo '2 x' || printf 'Id=2\\nUser={me}\\nClass=user\\nType=wayland\\nActive=yes\\nIdleHint=no\\nLockedHint={locked}\\n'"
+        )
+    };
+    b.fakes.put("loginctl", &session("no"));
+    let display = |off, blank_after| Display {
+        off,
+        blank_after,
+        ..Display::default()
+    };
+    b.ask(Req::Screen { on: false }).await.unwrap();
+    assert_eq!(b.now().display, Some(display(true, 300)));
+    b.ask(Req::Screen { on: true }).await.unwrap();
+    assert_eq!(b.now().display, Some(display(false, 300)));
+    b.ask(Req::BlankAfter { seconds: 0 }).await.unwrap();
+    assert_eq!(b.now().display, Some(display(false, 0)));
+    assert!(b.ask(Req::BlankAfter { seconds: 5 }).await.is_err());
+
+    // It locks as well when the desktop is set so.
+    write("locks", "true");
+    b.ask(Req::Screen { on: false }).await.unwrap();
+    assert_eq!(b.fakes.acted(), ["loginctl lock-session 2"]);
+
+    // Neither locked nor unknown is opened.
+    write("off", "true");
+    for locked in ["yes", ""] {
+        b.fakes.put("loginctl", &session(locked));
+        let why = b.ask(Req::Screen { on: true }).await.unwrap_err();
+        assert!(why.to_string().contains("locked"), "{why}");
+        assert_eq!(b.fakes.read("off").trim(), "true");
+    }
+    b.fakes.put("loginctl", "exit 1");
+    assert!(b.ask(Req::Screen { on: true }).await.is_err());
+    assert_eq!(b.fakes.read("off").trim(), "true");
+}
