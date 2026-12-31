@@ -1,6 +1,6 @@
 import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { crumbs, type Entry, type Folder, type Found, isHidden, isIn, items, join, nameOf, parentOf, pathIn, type Places, shown, type Sort, sorted } from "../../files";
-import { ask, copyLink, copyText, download, listAll, sentence, upload } from "../../files-api";
+import { ask, copyLink, copyText, download, filesDropped, listAll, sentence, upload } from "../../files-api";
 import type { DriveSample } from "../../proto";
 import { newTab } from "../../keys";
 import { folderIsFile, openFile, go as openScreen, setState, useApp, useCurrentPc, usePcData } from "../../state";
@@ -325,10 +325,7 @@ export function Browse({ place, setPlace }: DiskTab) {
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setDropping(false);
-    const dropped = [...e.dataTransfer.items].filter((i) => i.kind === "file");
-    const folders = dropped.filter((i) => i.webkitGetAsEntry()?.isDirectory).length;
-    if (folders) toast("Folders cannot be uploaded yet. Drop the files in them instead.", "err");
-    send(dropped.filter((i) => !i.webkitGetAsEntry()?.isDirectory).flatMap((i) => i.getAsFile() ?? []));
+    send(filesDropped(e.dataTransfer));
   };
   const more = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();

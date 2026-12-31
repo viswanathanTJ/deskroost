@@ -134,6 +134,13 @@ export function upload(pc: PcId, folder: string, files: File[]) {
   put([...kept, ...files.map((file): Upload => ({ key: nextKey++, pc, folder, file, sent: 0, state: "waiting", error: null }))]);
   next();
 }
+/** The files that were let go here. Folders among them are left out, and the user is told. */
+export function filesDropped(data: DataTransfer): File[] {
+  const dropped = [...data.items].filter((i) => i.kind === "file");
+  const isFolder = (i: DataTransferItem) => !!i.webkitGetAsEntry()?.isDirectory;
+  if (dropped.some(isFolder)) toast("Folders cannot be uploaded yet. Drop the files in them instead.", "err");
+  return dropped.filter((i) => !isFolder(i)).flatMap((i) => i.getAsFile() ?? []);
+}
 export function stopUpload(key: number) {
   change(key, { state: "stopped" });
   answers.get(key)?.("skip");

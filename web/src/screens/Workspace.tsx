@@ -1,6 +1,6 @@
 // What a chat works on: the files of its folder, what changed in them, and one file beside the messages.
 
-import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { closeDoc, growDoc, NONE, openDoc } from "../docs";
 import { languageOf, painter, type Piece } from "../code";
 import { later, tellClaude, toBox } from "../focus";
@@ -8,7 +8,7 @@ import { useKept, useLoad } from "./again";
 import { Title } from "./Side";
 import { Pieces } from "./Painted";
 import { type Entry, isIn, join, nameOf, parentOf, shown, sorted, tidy } from "../files";
-import { ask, sentence } from "../files-api";
+import { ask, filesDropped, sentence, upload } from "../files-api";
 import { inTab } from "../new-tab";
 import { findNames, locate, openPath, tabAddress } from "../open-path";
 import { fitting } from "../paths";
@@ -18,6 +18,7 @@ import { Icon, Segments, shortPath } from "../ui";
 import { addDocked, claudesIn, dockedIn, madeFor, setDock, dockOf, shownIn } from "../docks";
 import { closeTab } from "./ending";
 import { DockedPane } from "./Terminal";
+import { useUploads, Work } from "./disk/browse-jobs";
 import { FileBody } from "./disk/FileView";
 import { kindOf } from "./disk/preview";
 
@@ -137,12 +138,15 @@ const branchText = (git: GitView["git"]) => {
   const { branch, ahead, behind } = git.state;
   return [branch ?? "No branch", ahead > 0 && `${ahead} to push`, behind > 0 && `${behind} to pull`].filter(Boolean).join(" · ");
 };
-function PartHead({ name, text, again }: { name: string; text?: string; again(): void }) {
+function PartHead({ name, text, again, children }: { name: string; text?: string; again(): void; children?: ReactNode }) {
   const phone = useApp((s) => s.phone);
   const load = (
-    <button className="btn ghost icon" aria-label="Load again" title="Load again" onClick={again}>
-      <Icon name="refresh" />
-    </button>
+    <>
+      {children}
+      <button className="btn ghost icon" aria-label="Load again" title="Load again" onClick={again}>
+        <Icon name="refresh" />
+      </button>
+    </>
   );
   if (!phone) return (
     <>
@@ -209,10 +213,53 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
     for (const path of marks.keys()) for (let p = parentOf(path); p !== "/" && !all.has(p); p = parentOf(p)) all.add(p);
     return all;
   }, [marks]);
+  const picker = useRef<HTMLInputElement>(null);
+  /** The folder that the chosen files go to. */
+  const into = useRef(cwd);
+  const choose = (folder: string) => {
+    into.current = folder;
+    picker.current?.click();
+  };
+  const send = (folder: string, files: File[]) => {
+    if (!files.length) return;
+    // What arrives in it is to be seen.
+    if (folder !== cwd) toggle(folder, true);
+    upload(pc, folder, files);
+  };
+  /** The folder below the files that are dragged over the panel. */
+  const [over, setOver] = useState<string | null>(null);
+  const folderAt = (e: DragEvent) => {
+    const row = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-path]") : null;
+    const { path, folder } = row?.dataset ?? {};
+    return path === undefined ? cwd : folder ? path : parentOf(path);
+  };
+  const arrived = useUploads().filter((u) => u.state === "done" && u.pc === pc && isIn(u.folder, cwd)).length;
+  useEffect(() => {
+    if (!arrived) return;
+    const timer = setTimeout(() => {
+      setAgain((n) => n + 1);
+      void look();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [arrived]);
   // The list of a folder is read again when files came or went.
   const names = [...marks.values()].map((c) => `${c.what} ${c.path}`).join("\n");
   return (
-    <>
+    <div
+      className="wfiles"
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setOver(folderAt(e));
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null)}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setOver(null);
+        send(folderAt(e), filesDropped(e.dataTransfer));
+      }}
+    >
       <PartHead
         name="Files"
         text={shortPath(cwd)}
@@ -220,9 +267,23 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
           setAgain((n) => n + 1);
           void look();
         }}
+      >
+        <button className="btn ghost icon" aria-label="Upload files" title={`Upload files to ${shown(nameOf(cwd))}. Or drop them on a folder here`} onClick={() => choose(cwd)}>
+          <Icon name="up" />
+        </button>
+      </PartHead>
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          send(into.current, [...(e.target.files ?? [])]);
+          e.target.value = "";
+        }}
       />
       <FindFile pc={pc} cwd={cwd} text={text} hits={hits} then={then} unfold={unfold} />
-      <div className="tfill">
+      <div className={`tfill ${over === cwd ? "brdrop" : ""}`}>
       {searched ? <Hits cwd={cwd} text={text} found={found} now={now} then={then} unfold={unfold} /> : <div
         className="wrows"
         role="tree"
@@ -238,16 +299,19 @@ export function Files({ pc, cwd, view, now, then }: { pc: string; cwd: string; v
               if (next?.dataset.path && parentOf(next.dataset.path) === path) next.focus();
             } else if (k === "ArrowRight" && folder) toggle(path, true);
             else if (k === "ArrowLeft" && folder && open.has(path)) toggle(path, false);
+            else if (k === "u") choose(folder ? path : parentOf(path));
             else if (k === "ArrowLeft") [...e.currentTarget.querySelectorAll<HTMLElement>("[data-row]")].find((r) => r.dataset.path === parentOf(path))?.focus();
             else return false;
             return true;
           })
         }
       >
-        <Level pc={pc} folder={cwd} depth={0} open={open} toggle={toggle} marks={marks} touched={touched} now={now} at={at} then={then} fresh={`${again} ${names}`} />
+        <Level pc={pc} folder={cwd} depth={0} open={open} toggle={toggle} marks={marks} touched={touched} now={now} at={at} then={then} fresh={`${again} ${names}`} over={over} choose={choose} />
       </div>}
       </div>
-    </>
+      {over !== null && <p className="tnote" role="status">Let go to upload to “{shown(nameOf(over))}”</p>}
+      <Work pc={pc} jobs={[]} />
+    </div>
   );
 }
 
@@ -372,7 +436,7 @@ function Hits({ cwd, text, found, now, then, unfold }: { cwd: string; text: stri
     </>
   );
 }
-function Level(p: { pc: string; folder: string; depth: number; open: Set<string>; toggle(path: string): void; marks: Map<string, Change>; touched: Set<string>; now: string | undefined; at: string | null; then?(): void; fresh: string }) {
+function Level(p: { pc: string; folder: string; depth: number; open: Set<string>; toggle(path: string): void; marks: Map<string, Change>; touched: Set<string>; now: string | undefined; at: string | null; then?(): void; fresh: string; over: string | null; choose(folder: string): void }) {
   const { pc, folder, depth, open, marks } = p;
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [problem, setProblem] = useState("");
@@ -402,7 +466,7 @@ function Level(p: { pc: string; folder: string; depth: number; open: Set<string>
         const c = marks.get(path);
         const row = (
           <button
-            className={`wrow ${e.name.startsWith(".") ? "dim" : ""}`}
+            className={`wrow ${e.name.startsWith(".") ? "dim" : ""} ${p.over === path ? "over" : ""}`}
             style={indent}
             role="treeitem"
             tabIndex={(p.at === null ? depth === 0 && i === 0 : p.at === path) ? 0 : -1}
@@ -423,7 +487,14 @@ function Level(p: { pc: string; folder: string; depth: number; open: Set<string>
         );
         return (
           <Fragment key={path}>
-            {row}
+            {isFolder ? (
+              <div className="wline" role="none">
+                {row}
+                <button className="btn ghost icon" tabIndex={-1} aria-label={`Upload files to ${shown(e.name)}`} title={`Upload files to ${shown(e.name)} (U)`} onClick={() => p.choose(path)}>
+                  <Icon name="up" />
+                </button>
+              </div>
+            ) : row}
             {isFolder && open.has(path) && <Level {...p} folder={path} depth={depth + 1} />}
           </Fragment>
         );

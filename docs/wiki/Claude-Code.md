@@ -4,7 +4,7 @@
 
 ## Around a chat
 
-- **Files**: the folder of the chat. A file opens beside the messages. The field at the top finds files and folders by name (`Ctrl+;`, then `⇧F`), and opens a path that you paste.
+- **Files**: the folder of the chat. A file opens beside the messages. The field at the top finds files and folders by name (`Ctrl+;`, then `⇧F`), and opens a path that you paste. The arrow at the top uploads files from your device to the folder of the chat; the arrow on the row of a folder (or `U`) uploads to that one, and so does dropping files on it.
 - **Changes**: what is different from the last commit in git, file by file. DeskRoost only looks: to commit or undo something, ask Claude or use a terminal.
 - **Running agents**, and the list of **all chats**.
 - **Terminal**, below the messages. It is open when a terminal runs beside Claude; else **Terminal** at the bottom opens one in the folder of the chat. It has: the other splits of the same tmux tab, and new terminals. `exit` in the last one closes the panel. A new one is a tmux tab of its own, so it is on the Terminal screen too. Splits keep their size, so that Claude's does not get smaller.
