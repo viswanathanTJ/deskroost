@@ -423,8 +423,7 @@ html.phone .pali{min-height:48px}
 .vrow:hover{background:var(--s2)} .vrow.hl{background:var(--s2)}
 .vrow b.v{font:650 calc(var(--fs) + 3px)/1.2 var(--mono)}
 .vrow small{color:var(--mut);grid-column:1/-1}
-.vrow .bar,.vrow .spark{grid-column:1/-1;margin:6px 0 2px}
-.spark{width:100%;height:28px;display:block} .spark polyline{fill:none;stroke:var(--cyan);stroke-width:1.75;vector-effect:non-scaling-stroke}
+.vrow .bar,.vrow .vgraph{grid-column:1/-1;margin:6px 0 2px} .vgraph{display:block;height:34px;border-bottom:1px solid var(--bd2)} .vnote{margin:0;padding:4px 12px 8px;color:var(--mut);font-size:var(--fs2)}
 
 /* ---------- monitor (dense on purpose, 13px mono) ---------- */
 .mon{flex:1;min-height:0;display:grid;gap:14px 12px;padding:10px var(--pad) 14px;font:var(--fs2)/1.5 var(--mono);grid-template:"cpu cpu" minmax(170px,26%) "left proc" minmax(0,1fr) / minmax(330px,34%) minmax(0,1fr)}
@@ -733,6 +732,7 @@ html.phone #pwrfix{bottom:calc(72px + var(--sab))} html.phone #gohint{bottom:cal
 .rsi .rsh .num{font-size:var(--fs2);flex:none} .rsi .rsh .grow{min-width:0}
 .rsm{display:block;height:44px;border-radius:6px;overflow:hidden;background:var(--s1)} .rsi[aria-current=true] .rsm{background:var(--s2)}
 .mini{display:block;width:100%;height:100%} .mini .a{fill:currentColor;fill-opacity:.28} .mini .l{fill:none;stroke:currentColor;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.mini .second{color:var(--cyan)}
 .c-amber.mini,.mini.c-amber{color:var(--amber)}
 .rsp{display:flex;flex-direction:column;min-width:0;min-height:0}
 .rsbody{flex:1;overflow-y:auto;min-height:0;padding:0 var(--pad) 24px}

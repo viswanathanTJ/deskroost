@@ -8,7 +8,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { closeThisSplit, closeThisTab, newChat, newTab, openOverlay, SHORTCUTS, split, swapView, toggleRail, textBy, waitingOrSay, zoom } from "./keys";
 import { reloadPage } from "./Install";
 import { send } from "./powerParts";
-import type { Limits } from "./proto";
+import { nice } from "./chart";
+import type { Limits, Sample } from "./proto";
+import { Spark } from "./Spark";
 import { drivePercent, fullest, limitNow, limitsInView, mainDrives, memPercent, memUsed, netSpeed, partName, swapPercent, useWarnings } from "./shell";
 import {
   currentText,
@@ -16,6 +18,7 @@ import {
   go,
   PHONE_BAR,
   type Prefs,
+  RECENT_MS,
   SCREENS,
   type Screen,
   selectPc,
@@ -235,7 +238,7 @@ const resets = (name: string, w: Limits["five_hour"]) =>
   limitNow(w) == null ? `${name}: no current reading` : `${name} resets in ${duration((w?.resets_at ?? 0) - Date.now())}`;
 
 export function Vitals({ at, onClose }: Opened & { at?: HTMLElement }) {
-  const { sample: s } = usePcData();
+  const { sample: s, recent } = usePcData();
   const pc = useCurrentPc();
   const limits = useApp(limitsInView);
   const disk = fullest(s);
@@ -245,8 +248,15 @@ export function Vitals({ at, onClose }: Opened & { at?: HTMLElement }) {
     go(screen);
     onClose();
   };
-  const row = (name: string, value: string, small: string, screen: Screen, share?: number | null, limits?: [number, number], is?: "warn" | "crit") => {
+  /** The last minutes. Without `max` the graph is as high as the largest value. */
+  const graph = (of: ((s: Sample) => number | null)[], max?: number) => {
+    const lines = of.map((f) => recent.map((x) => ({ at: x.at, v: f(x) })));
+    const to = recent.at(-1)?.at ?? 0;
+    return <Spark lines={lines} from={to - RECENT_MS} to={to} max={max ?? nice(Math.max(1024, ...lines.flat().map((p) => p.v ?? 0)))} />;
+  };
+  const row = (name: string, value: string, small: string, screen: Screen, share?: number | null, limits?: [number, number], is?: "warn" | "crit", spark?: React.ReactNode) => {
     const l = is ?? level(share, ...(limits ?? []));
+    const colour = `var(--${l === "crit" ? "red" : l === "warn" ? "amber" : "blue"})`;
     return (
       <button className="vrow" onClick={open(screen)}>
         <span className="fg2">{name}</span>
@@ -254,10 +264,16 @@ export function Vitals({ at, onClose }: Opened & { at?: HTMLElement }) {
           {value}
           {l && " !"}
         </b>
-        {share != null && (
-          <span className="bar">
-            <i style={{ width: `${share}%`, background: `var(--${l === "crit" ? "red" : l === "warn" ? "amber" : "blue"})` }} />
+        {spark ? (
+          <span className="vgraph" style={{ color: colour }}>
+            {spark}
           </span>
+        ) : (
+          share != null && (
+            <span className="bar">
+              <i style={{ width: `${share}%`, background: colour }} />
+            </span>
+          )
         )}
         <small>{small}</small>
       </button>
@@ -280,6 +296,9 @@ export function Vitals({ at, onClose }: Opened & { at?: HTMLElement }) {
               .join(" · "),
             "resources",
             s.cpu_percent,
+            undefined,
+            undefined,
+            graph([(x) => x.cpu_percent], 100),
           )}
           {row(
             "RAM",
@@ -287,8 +306,11 @@ export function Vitals({ at, onClose }: Opened & { at?: HTMLElement }) {
             s.swap_total ? "" : "no swap",
             "resources",
             memPercent(s),
+            undefined,
+            undefined,
+            graph([memPercent], 100),
           )}
-          {s.swap_total > 0 && row("Swap", `${bytes(s.swap_used)} of ${bytes(s.swap_total)}`, "", "resources", swapPercent(s), [50, 80])}
+          {s.swap_total > 0 && row("Swap", `${bytes(s.swap_used)} of ${bytes(s.swap_total)}`, "", "resources", swapPercent(s), [50, 80], undefined, graph([swapPercent], 100))}
           {hottest && row("Hottest", `${Math.round(hottest.value)} °C`, partName(hottest.name), "resources", undefined, undefined, hottest.crit ? "crit" : "warn")}
           {full.map((d) => d !== disk && <Fragment key={d.mount}>{row("Disk", percent(drivePercent(d)), `${d.mount}, ${bytes(d.available)} free`, "disk", drivePercent(d))}</Fragment>)}
           {disk &&
@@ -309,6 +331,10 @@ export function Vitals({ at, onClose }: Opened & { at?: HTMLElement }) {
               .map((n) => n.name)
               .join(" · "),
             "resources",
+            undefined,
+            undefined,
+            undefined,
+            graph([(x) => netSpeed(x, "rx_bps"), (x) => netSpeed(x, "tx_bps")]),
           )}
           {limits &&
             row(
@@ -317,6 +343,7 @@ export function Vitals({ at, onClose }: Opened & { at?: HTMLElement }) {
               `${resets("5-hour", limits.five_hour)} · ${resets("weekly", limits.seven_day)}`,
               "usage",
             )}
+          <p className="vnote">The graphs show the last 5 minutes.</p>
         </div>
       ) : (
         <p className="empty">No readings yet.</p>

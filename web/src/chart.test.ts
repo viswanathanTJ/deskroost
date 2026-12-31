@@ -3,7 +3,9 @@ import { forecast, nice, paths, runs } from "./chart";
 
 it("time without samples is a hole, not a line", () => {
   const at = (...t: number[]) => t.map((at) => ({ at, v: 1 }));
-  expect(runs(at(0, 2, 4, 60, 62)).map((r) => r.length)).toEqual([3, 2]);
+  expect(runs(at(0, 2_000, 4_000, 60_000, 62_000)).map((r) => r.length)).toEqual([3, 2]);
+  // No page was open for a while.
+  expect(runs(at(0, 2_000, 4_000, 14_000, 24_000, 26_000, 28_000, 30_000)).length).toBe(1);
   expect(runs([{ at: 0, v: 1 }, { at: 2, v: null }, { at: 4, v: 3 }]).map((r) => r.length)).toEqual([1, 1]);
   expect(runs([])).toEqual([]);
   expect(paths(at(0, 10), 0, 10, 2).line).toBe("M0.00 50.00L100.00 50.00");

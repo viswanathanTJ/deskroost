@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { nice, paths, type Point } from "../chart";
+import { Spark } from "../Spark";
 import type { Chat, Process, Sample } from "../proto";
 import { drivePercent, memPercent, memUsed } from "../shell";
 import { hub, showPane, useApp, useCurrentPc, usePcData } from "../state";
@@ -231,13 +232,9 @@ function Mini({ samples, graph, colour }: { samples: Sample[]; graph?: Graph; co
   const last = samples.at(-1);
   const series = graph?.series[0];
   if (!graph || !series || !last) return <span className="rsm" />;
-  const p = paths(points(samples, series), last.at - RANGES.live, last.at, topOf(samples, graph));
   return (
     <span className="rsm" style={{ color: `var(--${colour})` }}>
-      <svg className="mini" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path className="a" d={p.area} />
-        <path className="l" d={p.line} />
-      </svg>
+      <Spark lines={[points(samples, series)]} from={last.at - RANGES.live} to={last.at} max={topOf(samples, graph)} />
     </span>
   );
 }

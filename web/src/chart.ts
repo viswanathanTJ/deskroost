@@ -5,6 +5,8 @@ export interface Point {
   v: number | null;
 }
 
+/** A PC measures every 2 s while a page is open, else every 10 s. Going from one to the other is no hole. */
+const NO_HOLE = 25_000;
 /** Runs of points without a hole. A hole is a missing value or a pause of three usual steps. */
 export function runs(points: Point[]): { at: number; v: number }[][] {
   const steps = points.slice(1).map((p, i) => p.at - (points[i]?.at ?? 0));
@@ -13,7 +15,7 @@ export function runs(points: Point[]): { at: number; v: number }[][] {
   let run: { at: number; v: number }[] = [];
   let last = Number.NaN;
   for (const { at, v } of points) {
-    if (v === null || at - last > usual * 3) {
+    if (v === null || at - last > Math.max(usual * 3, NO_HOLE)) {
       if (run.length) out.push(run);
       run = [];
     }

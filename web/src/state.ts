@@ -57,7 +57,7 @@ export interface PcData {
 }
 const NOTHING: PcData = { tmux: null, chats: null, limits: null, sample: null, recent: [], files: null, space: null, power: null };
 const RECENT = 150;
-const RECENT_MS = 5 * 60_000;
+export const RECENT_MS = 5 * 60_000;
 
 export type Prefs = "look" | "bar" | "sleep" | "pcs" | "login";
 
