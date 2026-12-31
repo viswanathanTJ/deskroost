@@ -91,6 +91,7 @@ nothing. What Claude has read already cannot be taken back. A PC with an older D
 A tab that you close does not come back.
 
 Paste, drop or add a picture (PNG, JPEG, GIF, WebP) in the message box to send it along. It stays in `~/.cache/deskroost/pictures` for a week.
+In a terminal, paste or drop it too: the picture goes to the PC, and its path is pasted, which Claude Code takes for the picture.
 All keys: [Shortcuts](Shortcuts.md).
 
 ## Sleeping chats

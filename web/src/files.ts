@@ -174,3 +174,9 @@ export function typedPath(text: string, home: string): { folder: string; start: 
 }
 
 export const items = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "item" : "items"}`;
+
+/** Text that comes along, as from a word processor, is what was meant. */
+export function picturesIn(data: DataTransfer | null): File[] {
+  if (!data || data.types.includes("text/plain")) return [];
+  return [...data.files].filter((f) => f.type.startsWith("image/"));
+}

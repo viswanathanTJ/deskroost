@@ -36,7 +36,8 @@ import {
   stepText,
   workText,
 } from "../talk";
-import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, picturesIn, takePictures, usePictures } from "../pictures";
+import { picturesIn } from "../files";
+import { ACCEPT, addPictures, dropPicture, giveBack, type Picture, takePictures, usePictures } from "../pictures";
 import { ACTIVE_HOURS, type ChatOrder, isActive, ORDERS, pickChats, put as putAt, seated } from "../chat-order";
 import { markOf, bytes, chatName, duration, Icon, modelName, Segments, shortPath, StateMark, toast } from "../ui";
 import { below, hasAnswers, runningIn, taskView, uncovered } from "../claude-view";

@@ -38,14 +38,32 @@ export const usePictures = (chat: string) =>
     () => picturesOf(chat),
   );
 
+/** Its ending, or `null` after the user was told why it cannot be sent. */
+function kindOf(file: File): string | null {
+  const kind = KINDS[file.type];
+  if (!kind) toast("Claude can only look at PNG, JPEG, GIF and WebP pictures", "err");
+  else if (file.size > LARGEST) toast("This picture is larger than 20 MB", "err");
+  else return kind;
+  return null;
+}
+const newId = () => `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+/** For a terminal, one after the other: `arrived` gets the path of each on the PC. */
+export async function sendPictures(pc: PcId, files: File[], arrived: (path: string) => void) {
+  const slow = setTimeout(() => toast("Sending the picture…"), 700);
+  for (const file of files) {
+    const kind = kindOf(file);
+    if (!kind) continue;
+    await send(pc, `${newId()}.${kind}`, file, new AbortController().signal).then(arrived, (e: unknown) => toast(`The picture did not arrive: ${sentence(e)}`, "err"));
+  }
+  clearTimeout(slow);
+}
 export function addPictures(pc: PcId, chat: string, files: File[]) {
   for (const file of files) {
-    const kind = KINDS[file.type];
-    if (!kind) toast("Claude can only look at PNG, JPEG, GIF and WebP pictures", "err");
-    else if (file.size > LARGEST) toast("This picture is larger than 20 MB", "err");
-    else if (picturesOf(chat).length >= MOST) toast(`${MOST} pictures fit in one message`, "err");
+    const kind = kindOf(file);
+    if (!kind) continue;
+    if (picturesOf(chat).length >= MOST) toast(`${MOST} pictures fit in one message`, "err");
     else {
-      const id = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+      const id = newId();
       const p: Picture = { id, url: URL.createObjectURL(file), path: null, stop: new AbortController() };
       put(chat, [...picturesOf(chat), p]);
       send(pc, `${id}.${kind}`, file, p.stop.signal).then(
@@ -78,9 +96,3 @@ export function takePictures(chat: string): Picture[] {
   return taken;
 }
 export const giveBack = (chat: string, pictures: Picture[]) => put(chat, [...pictures, ...picturesOf(chat)]);
-
-/** Text that comes along, as from a word processor, is what was meant. */
-export function picturesIn(data: DataTransfer | null): File[] {
-  if (!data || data.types.includes("text/plain")) return [];
-  return [...data.files].filter((f) => f.type.startsWith("image/"));
-}

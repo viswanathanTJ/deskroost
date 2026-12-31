@@ -5,6 +5,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { type ITheme, Terminal } from "@xterm/xterm";
 import type { PaneLink } from "../hub";
+import { picturesIn } from "../files";
 import { linkProvider, openLink } from "./links";
 import type { Picking } from "./pick";
 
@@ -166,8 +167,8 @@ export interface PaneTerm {
   dispose(): void;
 }
 
-/** `press` tells what a key sends. */
-export function createTerm(host: HTMLElement, px: number, font: string, link: () => PaneLink | null, press: (data: string) => string, copied: (trouble?: string) => void, answers = false): PaneTerm {
+/** `press` tells what a key sends, and `pictures` gets those that are pasted or dropped. */
+export function createTerm(host: HTMLElement, px: number, font: string, link: () => PaneLink | null, press: (data: string) => string, pictures: (files: File[]) => void, copied: (trouble?: string) => void, answers = false): PaneTerm {
   const look = themeFromPage(font);
   const term = new Terminal({
     allowProposedApi: true,
@@ -260,8 +261,10 @@ export function createTerm(host: HTMLElement, px: number, font: string, link: ()
     e.preventDefault();
     e.stopImmediatePropagation();
     const s = data?.getData("text/plain");
+    const found = picturesIn(data);
     if (s && mayType(s)) link()?.paste(s);
-    // A picture: Claude takes it from the clipboard of its own PC when it gets the key.
+    else if (found.length) mayType("picture") && pictures(found);
+    // The browser has nothing that it can give. Claude may find it in the clipboard of its own PC when it gets the key.
     else if (!s && e.type === "paste") term.input("\x16");
   };
   const onPaste = (e: ClipboardEvent) => paste(e, e.clipboardData);

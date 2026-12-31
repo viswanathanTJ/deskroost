@@ -26,6 +26,7 @@ import {
 } from "../state";
 import { copied } from "../CopyBox";
 import { NapStrip } from "../naps";
+import { sendPictures } from "../pictures";
 import { markOf, duration, Icon, shortPath, StateMark, toast } from "../ui";
 import { Tabs } from "../Tabs";
 import { closeSplit, Ending } from "./ending";
@@ -356,7 +357,9 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
       if (data === "\x02" && runs() === "ssh") return "\x01";
       return mods.size && data.length === 1 ? keyBytes(data, useMods(), false) : data;
     };
-    const t = createTerm(el, px, font, () => link, press, (trouble) => (trouble ? toast(trouble, "err") : toast("Copied")), isNormal(id));
+    // Claude Code takes the path of a picture for the picture itself. The clipboard of the browser is out of its reach.
+    const pictures = (files: File[]) => void sendPictures(pc, files, (path) => link?.paste(path));
+    const t = createTerm(el, px, font, () => link, press, pictures, (trouble) => (trouble ? toast(trouble, "err") : toast("Copied")), isNormal(id));
     made.current = t;
     link = hub.openPane(pc, id, {
       snapshot(cols, rows, data) {
