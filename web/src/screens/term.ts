@@ -166,7 +166,7 @@ export interface PaneTerm {
   dispose(): void;
 }
 
-/** `press` tells what a key sends. Nothing: the page took it. */
+/** `press` tells what a key sends. */
 export function createTerm(host: HTMLElement, px: number, font: string, link: () => PaneLink | null, press: (data: string) => string, copied: (trouble?: string) => void, answers = false): PaneTerm {
   const look = themeFromPage(font);
   const term = new Terminal({
@@ -200,11 +200,7 @@ export function createTerm(host: HTMLElement, px: number, font: string, link: ()
 
   const text = new TextEncoder();
   let replaying = 0;
-  term.onData((data) => {
-    if ((replaying && isAnswer(data)) || !mayType(data)) return;
-    const keys = press(data);
-    if (keys) link()?.type(text.encode(keys));
-  });
+  term.onData((data) => !(replaying && isAnswer(data)) && mayType(data) && link()?.type(text.encode(press(data))));
   // Old mouse reports are bytes, not text.
   term.onBinary((data) => mayType(data) && link()?.type(Uint8Array.from(data, (c) => c.charCodeAt(0))));
   // The prefix keeps Ctrl+A for itself, so this is how the program gets one.

@@ -13,8 +13,6 @@ import {
   isNormal,
   selectPane,
   selectWindow,
-  showChat,
-  showPane,
   stepPane,
   currentText,
   setText,
@@ -26,12 +24,10 @@ import {
   usePcData,
   windowsOf,
 } from "../state";
-import { ChatPicker } from "../ChatPicker";
 import { copied } from "../CopyBox";
 import { NapStrip } from "../naps";
 import { markOf, duration, Icon, shortPath, StateMark, toast } from "../ui";
 import { Tabs } from "../Tabs";
-import { inEmptyLine } from "./claude-line";
 import { closeSplit, Ending } from "./ending";
 import { find } from "./find";
 import { picking } from "./pick";
@@ -338,8 +334,6 @@ function useMods(): Set<Mod> {
   return used;
 }
 
-const LEFT = ["\x1b[D", "\x1bOD"];
-
 function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits: boolean; chat: Chat | null; focused: boolean; at: number; of: number; zoomed: boolean; /** Below a chat: keeps the line with the cursor in view. */ docked?: boolean }) {
   const { pc, place, px, chat, focused } = p;
   const id: PaneId = place.pane.id;
@@ -351,10 +345,6 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
   const linked = useRef<PaneLink | null>(null);
   const [live, setLive] = useState(false);
   const [gone, setGone] = useState(false);
-  /** Choosing another chat. */
-  const [choosing, setChoosing] = useState(false);
-  const claude = useRef(chat);
-  claude.current = chat;
 
   useEffect(() => {
     const el = host.current;
@@ -364,11 +354,6 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
     const press = (data: string) => {
       // As in the user's tmux settings: Ctrl+B is Ctrl+A for a tmux at the other end of ssh.
       if (data === "\x02" && runs() === "ssh") return "\x01";
-      // Claude Code lists the chats of all folders there, and moves this one to the background for it.
-      if (LEFT.includes(data) && claude.current && inEmptyLine(t.term)) {
-        setChoosing(true);
-        return "";
-      }
       return mods.size && data.length === 1 ? keyBytes(data, useMods(), false) : data;
     };
     const t = createTerm(el, px, font, () => link, press, (trouble) => (trouble ? toast(trouble, "err") : toast("Copied")), isNormal(id));
@@ -521,15 +506,6 @@ function Pane(p: { pc: string; place: Place; px: number; size: Size | null; fits
         </NapStrip>
       )}
       <div className="xt" ref={host} />
-      {choosing && chat && (
-        <ChatPicker
-          here={chat.id}
-          cwd={chat.cwd}
-          show={(c) => (c.pane ? showPane(c.pane) : showChat(c))}
-          own={() => linked.current?.type(new TextEncoder().encode(LEFT[0]))}
-          onClose={() => setChoosing(false)}
-        />
-      )}
       {gone ? <div className="stale">This split was closed.</div> : !live && <div className="stale">Connecting…</div>}
     </section>
   );

@@ -74,8 +74,7 @@ chat when it still runs, or resumes it in its own folder. A PC with an older Des
 you choose is put at the cursor, and the rest of the message stays. The **/** button does the same.
 
 `↑` in an empty message box brings back what you wrote before. `←` shows the other chats of the same folder, and `←` once more those of all
-folders. On a phone both are buttons in the empty box. In a terminal `←` does the same in Claude's empty input line. Claude Code's own list,
-which always has the chats of all folders, is the last entry there.
+folders. On a phone both are buttons in the empty box. On the Terminal screen `←` goes to Claude Code, which shows its own list.
 
 **What you write while Claude works waits** until Claude has time for it, and is shown as **waits** below the messages, also when you wrote it
 on another device or in the terminal. `×` cancels one message. `↑` in the empty message box takes back all of them, to change them or to send

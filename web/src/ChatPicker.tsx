@@ -1,16 +1,15 @@
-// Left in an empty message box, and in Claude's empty input line in a terminal: the other chats of this folder.
-// Left once more: those of all folders.
+// Left in an empty message box: the other chats of this folder. Left once more: those of all folders.
+// In a terminal the key belongs to Claude Code, which has a list of its own.
 
 import { useEffect, useRef, useState } from "react";
 import { folderOf, inFolder, pickChats } from "./chat-order";
 import { lastUse } from "./naps";
-import type { Chat } from "./proto";
 import { isFolded } from "./sleep";
 import { chatsInOrder, showChat, useApp, usePcData } from "./state";
 import { chatName, Dialog, DialogHead, folderName, MARK_TEXT, markOf, Segments, shortPath, StateMark } from "./ui";
 
-export function ChatPicker(p: { here: string | null; cwd: string; /** Opens the chosen one. */ show?(c: Chat): void; /** Claude Code's own list, in a terminal. */ own?(): void; onClose(): void }) {
-  const { here, onClose, show = showChat, own } = p;
+export function ChatPicker(p: { here: string | null; cwd: string; onClose(): void }) {
+  const { here, onClose } = p;
   const data = usePcData();
   const phone = useApp((s) => s.phone);
   const order = useApp((s) => s.look.chatOrder);
@@ -57,7 +56,7 @@ export function ChatPicker(p: { here: string | null; cwd: string; /** Opens the 
               aria-current={c.id === here}
               onClick={() => {
                 onClose();
-                if (c.id !== here) show(c);
+                if (c.id !== here) showChat(c);
               }}
             >
               <StateMark state={markOf(c)} label={false} />
@@ -72,17 +71,6 @@ export function ChatPicker(p: { here: string | null; cwd: string; /** Opens the 
             </button>
           ))}
           {!shown.some((c) => c.id !== here) && <p className="cpnone">No other chat {every ? "is open" : "in this folder"}.</p>}
-          {own && (
-            <button
-              className="li cpown"
-              onClick={() => {
-                onClose();
-                own();
-              }}
-            >
-              Claude Code's own list
-            </button>
-          )}
         </div>
         {!phone && (
           <div className="palkeys">
