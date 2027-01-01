@@ -80,6 +80,8 @@ entered() { # LINE
   elif [[ $1 = /branch* ]]; then local to=${1#/branch}; to=${to# }; branch "${to:-$name-branch}"; ago[idle]=0; report
   else works "$1"; fi
 }
+# Esc alone.
+stopped() { write user "[Request interrupted by user]"; state=idle ago[idle]=0 over=; report; }
 back() { local q; for q in "${queue[@]}"; do waits popAll "$q"; typed+=${typed:+$'\n'}$q; done; queue=(); }
 stty -icanon -echo
 all
@@ -91,7 +93,7 @@ while :; do
     while :; do
       case $k in
       $'\n' | $'\r') entered "$typed";;
-      $'\e') read -r -s -N2 -t 0.05 k; case $k in ?A) back;; ?Z) case $mode in auto) mode=manual;; manual) mode=acceptEdits;; acceptEdits) mode=plan;; *) mode=auto;; esac;; esac;;
+      $'\e') read -r -s -N2 -t 0.05 k; case $k in '') [ "$state" != running ] || stopped;; ?A) back;; ?Z) case $mode in auto) mode=manual;; manual) mode=acceptEdits;; acceptEdits) mode=plan;; *) mode=auto;; esac;; esac;;
       $'\x15') typed=;;
       $'\x7f') typed=${typed%?};;
       *) typed+=$k;;

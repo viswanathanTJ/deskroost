@@ -27,6 +27,8 @@
 | `↑` in an empty message box | Takes back what still waits for Claude. Else what you wrote before, and `↓` goes back |
 | `←` in an empty message box | To another chat of this folder: `↑` `↓` choose, `Enter` or `→` opens, `←` shows all folders, `Esc` goes back |
 | `Esc` in the message box | To the messages: arrows, `PageUp`, `PageDown`, `Home` and `End` scroll. Typing goes back to the box |
+| `Esc` twice in the message box while Claude works | Stops Claude. The first one only asks, for 3 seconds |
+| `Shift+Tab` twice in the message box | The next mode, such as **Plan**. Each further one goes on to the next, until you pause for 3 seconds |
 | `PageUp`, `PageDown`, `Shift+↑`, `Shift+↓` in the message box | Scroll the messages while writing |
 | `Alt+N` | On the Chats screen: new chat: choose a recent folder, type a path, or find an earlier chat by its name |
 | `Alt+V` | On the Chats screen: speak into the message box, and stop listening. `Esc` takes the words back |

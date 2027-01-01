@@ -48,9 +48,10 @@ import { ChatPicker } from "../ChatPicker";
 import { freed, goesOnAs, held, isAsleep, isAway, isClosed, isFolded, unused } from "../sleep";
 import { Tabs } from "../Tabs";
 import { PhoneUsage } from "../TopItems";
-import { Ask, Context, ModeButton, ModelButton, Notices, TaskCard, Waits, Working } from "./chat-parts";
+import { Again, Ask, Context, ModeButton, ModelButton, Notices, TaskCard, Waits, Working } from "./chat-parts";
 import { type Links, Markdown } from "./disk/Markdown";
 import { askToEnd, closeTab } from "./ending";
+import { type By, useTwice } from "../twice";
 import { sticks } from "./stick";
 import { useSwipe } from "./swipe";
 import { useCarry } from "./carry";
@@ -1450,6 +1451,11 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     area.current?.focus();
   };
   const busy = live?.state === "running";
+  // Send becomes Stop in the same place, and both keys are easily hit.
+  const stopping = useTwice(busy);
+  const stop = (by: By) => stopping.press(by, () => press("escape"));
+  const changing = useTwice(!asks, true);
+  const nextMode = (by: By) => changing.press(by, () => press("shift_tab"));
   const keys = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
     const does = (f: () => void) => {
@@ -1481,8 +1487,9 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
     const page = e.key === "PageUp" ? -1 : e.key === "PageDown" ? 1 : 0;
     const line = e.shiftKey && !text ? (e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0) : 0;
     if (messages && (page || line)) return does(() => messages.scrollBy({ top: page * messages.clientHeight * 0.85 + line * 80, behavior: e.repeat ? "instant" : "smooth" }));
-    if (e.key === "Tab" && e.shiftKey) return does(() => press("shift_tab"));
-    if (e.key === "Escape") return does(() => (busy ? press("escape") : document.querySelector<HTMLElement>(".tscroll")?.focus()));
+    // A key that is held down is pressed once.
+    if (e.key === "Tab" && e.shiftKey) return does(() => e.repeat || nextMode("key"));
+    if (e.key === "Escape") return does(() => e.repeat || (busy ? stop("key") : document.querySelector<HTMLElement>(".tscroll")?.focus()));
     if (e.key === "Enter" && !e.shiftKey && !phone) return does(() => send());
   };
   const stops = busy && !text.trim() && !pictures.length;
@@ -1582,7 +1589,7 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
         <button className="btn ghost" title="Commands and skills" aria-label="Commands and skills" onClick={() => put(withSlash(text, area.current?.selectionStart ?? text.length))}>
           <b className="mono">/</b>
         </button>
-        <ModeButton screen={p.screen} press={press} disabled={asks} />
+        <ModeButton screen={p.screen} next={(sure) => (sure ? press("shift_tab") : nextMode("tap"))} asks={changing.asks} disabled={asks} />
         <ModelButton name={modelName(live?.model ?? null)} effort={p.screen?.status?.effort ?? null} say={p.say} disabled={asks} />
         <span className="grow" />
         <Context status={p.screen?.status} />
@@ -1592,9 +1599,12 @@ function Composer(p: { pc: string; id: string; agent: { name: string; what: stri
             {voice !== "off" && <span role="status">{SAYS[voice]}</span>}
           </button>
         )}
-        <button data-does={stops ? "stop" : undefined} className={`btn icon ${stops ? "tstop" : "pri"}`} aria-label={stops ? (p.agent ? "Stop this agent" : "Stop Claude") : "Send"} title={stops ? (p.agent ? "Stop this agent (Esc)" : "Stop (Esc)") : "Send (Enter)"} disabled={!stops && ((!text.trim() && !pictures.length) || asks)} onClick={() => (stops ? press("escape") : send())}>
-          <Icon name={stops ? "stop" : "send"} />
-        </button>
+        <span className="ttwice">
+          <button data-does={stops ? "stop" : undefined} className={`btn icon ${stops ? "tstop" : "pri"} ${stops && stopping.asks ? "asks" : ""}`} aria-label={stops ? (p.agent ? "Stop this agent" : "Stop Claude") : "Send"} title={stops ? (p.agent ? "Stop this agent: click twice, or Esc twice" : "Stop: click twice, or Esc twice") : "Send (Enter)"} disabled={!stops && ((!text.trim() && !pictures.length) || asks)} onClick={(e) => (!stops ? send() : e.isTrusted ? stop("tap") : press("escape"))}>
+            <Icon name={stops ? "stop" : "send"} />
+          </button>
+          <Again by={stopping.asks} name="Esc" does={p.agent ? "to stop this agent" : "to stop Claude"} />
+        </span>
       </div>
     </div>
   );

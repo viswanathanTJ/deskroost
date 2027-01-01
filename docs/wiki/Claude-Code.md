@@ -77,6 +77,10 @@ you choose is put at the cursor, and the rest of the message stays. The **/** bu
 `↑` in an empty message box brings back what you wrote before. `←` shows the other chats of the same folder, and `←` once more those of all
 folders. On a phone both are buttons in the empty box. On the Terminal screen `←` goes to Claude Code, which shows its own list.
 
+**Stopping Claude and changing its mode take two presses**, so that a slip does neither: tap **Stop** or the mode twice, or press `Esc` or
+`Shift+Tab` twice. The first press only asks, for 3 seconds. After `Ctrl+;` one key is enough: `Q` stops, `⇧A` changes the mode. On the
+Terminal screen all keys go to Claude Code as they are.
+
 **What you write while Claude works waits** until Claude has time for it, and is shown as **waits** below the messages, also when you wrote it
 on another device or in the terminal. `×` cancels one message. `↑` in the empty message box takes back all of them, to change them or to send
 nothing. What Claude has read already cannot be taken back. A PC with an older DeskRoost has to be updated first.

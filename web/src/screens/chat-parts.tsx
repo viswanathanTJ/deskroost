@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { below, type Mode, notices, onwards, question, type TaskView, working } from "../claude-view";
 import type { Key, Screen, Status } from "../talk";
 import { useApp } from "../state";
+import type { By } from "../twice";
 import { count, Icon } from "../ui";
 
 export function Working({ lines, idle }: { lines: string[]; idle: boolean }) {
@@ -52,14 +53,31 @@ const MODE: Record<Mode, [string, string]> = {
   auto: ["Auto", "Claude works on, and risky steps are checked"],
   all: ["No questions", "Everything runs without asking"],
 };
-export function ModeButton({ screen, press, disabled }: { screen: Screen | null; press(key: Key): void; disabled: boolean }) {
+/** Over a button that does something only the second time. */
+export function Again({ by, name, does }: { by: By | null; name: string; does: string }) {
+  const phone = useApp((s) => s.phone);
+  return (
+    <span className="tagain" role="status">
+      {by && (
+        <span>
+          <b>{by === "key" ? name : phone ? "Tap" : "Click"} again</b> {does}
+        </span>
+      )}
+    </span>
+  );
+}
+/** `next` gets `true` when it was no slip: a key after `Ctrl+;` presses the button by script. */
+export function ModeButton({ screen, next, asks, disabled }: { screen: Screen | null; next(sure: boolean): void; asks: By | null; disabled: boolean }) {
   const mode = screen && below(screen.foot).mode;
   const [name, what] = mode ? MODE[mode] : ["Mode", screen ? "Claude's terminal does not show it now" : ""];
   return (
-    <button data-does="mode" className={`btn ghost tmode ${mode ?? ""}`} title={`${what ? `${what}. ` : ""}Next mode: Shift+Tab`} aria-label={`Mode: ${name}. Change it`} disabled={disabled} onClick={() => press("shift_tab")}>
-      <i aria-hidden />
-      {name}
-    </button>
+    <span className="ttwice">
+      <button data-does="mode" className={`btn ghost tmode ${mode ?? ""} ${asks ? "asks" : ""}`} title={`${what ? `${what}. ` : ""}Next mode: click twice, or Shift+Tab twice`} aria-label={`Mode: ${name}. Change it`} disabled={disabled} onClick={(e) => next(!e.isTrusted)}>
+        <i aria-hidden />
+        {name}
+      </button>
+      <Again by={asks} name="Shift+Tab" does="for the next mode" />
+    </span>
   );
 }
 
